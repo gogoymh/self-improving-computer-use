@@ -254,15 +254,18 @@ impl WspRunner {
                 continue;
             }
 
-            // Cross-check on Holdout 5 to prevent overfitting / catastrophic forgetting
-            let (full_summary, _) = evaluate_all_benchmarks(
+            // Cross-check on Holdout 3 to prevent overfitting / catastrophic forgetting
+            // (reuse already-evaluated Exploration 5 results to avoid redundant forward passes)
+            let (holdout_summary, _) = evaluate_all_benchmarks(
                 &cand_engine,
                 data_root,
-                &BenchmarkId::ALL,
+                &BenchmarkId::HOLDOUT,
                 &eval_no_trace,
                 "d3.1-nano-wsp-v1",
             )?;
             drop(cand_engine);
+
+            let full_summary = combine_eval_summaries(exp_summary, holdout_summary, "d3.1-nano-wsp-v1");
 
             let cand_holdout_pct = full_summary.holdout_avg_pct;
             // Strict Holdout Generalization Gate: must not regress below baseline Holdout Avg (3),
@@ -367,6 +370,49 @@ impl WspRunner {
             final_summary: best_summary,
             iterations,
         })
+    }
+}
+
+fn combine_eval_summaries(
+    exp: ModelEvalSummary,
+    holdout: ModelEvalSummary,
+    model_label: &str,
+) -> ModelEvalSummary {
+    let mut benchmarks = exp.benchmarks;
+    benchmarks.extend(holdout.benchmarks);
+
+    let vals: Vec<f64> = benchmarks.iter().filter_map(|r| r.accuracy_pct).collect();
+    let overall_evaluated_avg_pct = if vals.is_empty() {
+        None
+    } else {
+        Some(vals.iter().sum::<f64>() / vals.len() as f64)
+    };
+
+    let total_samples: usize = benchmarks.iter().map(|r| r.sample_count).sum();
+    let weighted_latency: f64 = benchmarks
+        .iter()
+        .map(|r| r.avg_latency_ms * r.sample_count as f64)
+        .sum();
+    let avg_latency_ms = if total_samples > 0 {
+        weighted_latency / total_samples as f64
+    } else {
+        0.0
+    };
+
+    ModelEvalSummary {
+        model_name: model_label.to_string(),
+        model_path: holdout.model_path,
+        checkpoint_sha256: holdout.checkpoint_sha256,
+        device: holdout.device,
+        preprocessing_mode: holdout.preprocessing_mode,
+        seed: holdout.seed,
+        timestamp_utc: holdout.timestamp_utc,
+        exploration_avg_pct: exp.exploration_avg_pct,
+        holdout_avg_pct: holdout.holdout_avg_pct,
+        overall_evaluated_avg_pct,
+        peak_rss_mb: exp.peak_rss_mb.max(holdout.peak_rss_mb),
+        avg_latency_ms,
+        benchmarks,
     }
 }
 

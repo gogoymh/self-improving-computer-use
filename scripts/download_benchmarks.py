@@ -165,13 +165,24 @@ def download_datasets_server_rows(repo: str, config: str, split: str, n: int, se
     meta = fetch_json(meta_url)
     total = int(meta.get("num_rows_total", 100))
     rng = random.Random(seed)
-    # Fetch a deterministic contiguous slice of up to 60 rows then sample n deterministically
-    max_off = max(0, total - min(60, total))
-    offset = rng.randint(0, max_off) if max_off > 0 else 0
-    length = min(60, total)
-    url = f"https://datasets-server.huggingface.co/rows?dataset={urllib.parse.quote(repo)}&config={urllib.parse.quote(config)}&split={urllib.parse.quote(split)}&offset={offset}&length={length}"
-    data = fetch_json(url)
-    rows = [r["row"] for r in data.get("rows", [])]
+    # Fetch a deterministic contiguous slice of at least max(n, 100) rows (paginated in chunks of 100)
+    # then sample n deterministically.
+    fetch_len = min(max(100, n), total)
+    max_off = max(0, total - fetch_len)
+    start_offset = rng.randint(0, max_off) if max_off > 0 else 0
+    rows: list[dict] = []
+    remaining = fetch_len
+    cur_offset = start_offset
+    while remaining > 0:
+        chunk = min(50, remaining)
+        url = f"https://datasets-server.huggingface.co/rows?dataset={urllib.parse.quote(repo)}&config={urllib.parse.quote(config)}&split={urllib.parse.quote(split)}&offset={cur_offset}&length={chunk}"
+        data = fetch_json(url)
+        batch = [r["row"] for r in data.get("rows", [])]
+        if not batch:
+            break
+        rows.extend(batch)
+        cur_offset += len(batch)
+        remaining -= len(batch)
     rng.shuffle(rows)
     return rows[:n], total
 
@@ -281,11 +292,14 @@ def fetch_mind2web(out_root: Path, n: int, seed: int) -> None:
     slug = "multimodal-mind2web"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
-    rows, total = download_datasets_server_rows("osunlp/Multimodal-Mind2Web", "default", "test_task", n, seed)
+    # Over-fetch so rows without valid pos_candidates still leave n usable samples
+    rows, total = download_datasets_server_rows("osunlp/Multimodal-Mind2Web", "default", "test_task", n + 36, seed)
     rng = random.Random(seed + 3)
 
     samples = []
     for i, r in enumerate(rows):
+        if len(samples) >= n:
+            break
         img_w = r.get("screenshot", {}).get("width", 1280) or 1280
         img_h = r.get("screenshot", {}).get("height", 2000) or 2000
 
