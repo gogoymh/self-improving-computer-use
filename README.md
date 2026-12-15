@@ -59,25 +59,27 @@ All numbers below are **real measured outputs** from single-forward-pass native 
 
 ### 10-Benchmark Comparison (`seed = 42`)
 
-| Benchmark | Role | Dataset Repo (`split`) | `n` | `omlab/VLX-Decide-1.0-2B` (baseline) | `vllm-sr/d3.1-nano` (baseline) | [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (WSP v1) | Delta (Acc / GT Prob) |
-|---|---|---|---:|---:|---:|---:|---:|
-| **ScreenSpot-v2** | Exploration | `OS-Copilot/ScreenSpot-v2` (`desktop_v2`) | 16 | **87.50%** (14/16) | 81.25% (13/16) | 81.25% (13/16) | `0.00%` / `0.5957 -> 0.6496` (**+0.0539**) |
-| **ScreenSpot-Pro** | Exploration | `TIGER-Lab/ScreenSpot-Pro` (`test`) | 16 | 68.75% (11/16) | 68.75% (11/16) | 68.75% (11/16) | `0.00%` / `0.3677 -> 0.4030` (**+0.0354**) |
-| **OSWorld-G** | Exploration | `MMInstruction/OSWorld-G` (`test`) | 16 | **100.00%** (16/16) | 93.75% (15/16) | 93.75% (15/16) | `0.00%` / `0.6000 -> 0.6474` (**+0.0474**) |
-| **Multimodal-Mind2Web** | Exploration | `osunlp/Multimodal-Mind2Web` (`test_task`) | 13 | **61.54%** (8/13) | 53.85% (7/13) | 53.85% (7/13) | `0.00%` / `0.4289 -> 0.4565` (**+0.0276**) |
-| **GUI-360°** | Exploration | `vyokky/GUI-360` (`test`) | 16 | **50.00%** (8/16) | 31.25% (5/16) | 31.25% (5/16) | `0.00%` / `0.1817 -> 0.1962` (**+0.0145**) |
-| **UI-Vision** | Holdout | `ServiceNow/ui-vision` (`element_grounding_basic`) | 16 | **75.00%** (12/16) | 37.50% (6/16) | 37.50% (6/16) | `0.00%` / `0.2867 -> 0.3043` (**+0.0177**) |
-| **VenusBench-GD** | Holdout | `inclusionAI/VenusBench-GD` (`element_grounding_desktop`) | 16 | **100.00%** (16/16) | 75.00% (12/16) | 75.00% (12/16) | `0.00%` / `0.4333 -> 0.4758` (**+0.0424**) |
-| **OmniAct** | Holdout | `Writer/omniact` (`test`) | 16 | **81.25%** (13/16) | 56.25% (9/16) | 56.25% (9/16) | `0.00%` / `0.3944 -> 0.4327` (**+0.0383**) |
-| **OSWorld-Verified** | E2E Release | `xlangai/OSWorld` (`verified`) | 0 | `env-required`* | `env-required`* | `env-required`* | n/a |
-| **VisualWebArena** | E2E Release | `VisualWebArena` (`test`) | 0 | `env-required`* | `env-required`* | `env-required`* | n/a |
-| **Exploration Avg (5)** | Aggregate | `seed = 42` | 77 | **73.56%** | 65.77% | 65.77% | `0.00%` / `0.4348 -> 0.4705` (**+0.0357**) |
-| **Holdout Avg (3)** | Aggregate | `seed = 42` | 48 | **85.42%** | 56.25% | 56.25% | `0.00%` / `0.3715 -> 0.4043` (**+0.0328**) |
-| **Overall Evaluated Avg (8)** | Aggregate | `seed = 42` | 125 | **78.00%** | 62.20% | 62.20% | `0.00%` / `0.4111 -> 0.4457` (**+0.0346**) |
-| **Peak RSS (MB)** | Memory | macOS `rusage` / `mach` | — | 8,607.25 MB | 8,597.03 MB | 8,625.09 MB | `+28.06 MB` |
-| **Avg Latency (ms/sample)** | Latency | Metal `BF16`, `FastCpu` | — | 1,404.36 ms | 1,430.70 ms | 1,497.76 ms | `+67.06 ms` |
+| Benchmark | VLX-Decide-2B | d3.1-nano | **computer-use-2b-v1** | GT Prob |
+|---|---:|---:|---:|---:|
+| **ScreenSpot-v2** (`16`) | 87.5% | 81.3% | **81.3%** | `0.60 -> 0.65` |
+| **ScreenSpot-Pro** (`16`) | 68.8% | 68.8% | **68.8%** | `0.37 -> 0.40` |
+| **OSWorld-G** (`16`) | 100.0% | 93.8% | **93.8%** | `0.60 -> 0.65` |
+| **Mind2Web** (`13`) | 61.5% | 53.8% | **53.8%** | `0.43 -> 0.46` |
+| **GUI-360°** (`16`) | 50.0% | 31.3% | **31.3%** | `0.18 -> 0.20` |
+| **UI-Vision**\* (`16`) | 75.0% | 37.5% | **37.5%** | `0.29 -> 0.30` |
+| **VenusBench-GD**\* (`16`) | 100.0% | 75.0% | **75.0%** | `0.43 -> 0.48` |
+| **OmniAct**\* (`16`) | 81.3% | 56.3% | **56.3%** | `0.39 -> 0.43` |
+| **Exploration Avg (5)** | 73.6% | 65.8% | **65.8%** | `0.43 -> 0.47` |
+| **Holdout Avg (3)**\* | 85.4% | 56.3% | **56.3%** | `0.37 -> 0.40` |
+| **Overall Avg (8)** | 78.0% | 62.2% | **62.2%** | `0.41 -> 0.45` |
+| **Peak RSS** | 8.61 GB | 8.60 GB | **8.63 GB** | — |
+| **Avg Latency** | 1.40 s | 1.43 s | **1.50 s** | — |
 
-*\*`OSWorld-Verified` (369 tasks) and `VisualWebArena` (910 tasks) require live Ubuntu/macOS VM or Docker web-app clusters not running locally. The harness is implemented and records `status: "env_required"` instead of fabricating scores.*
+> **Notes**:
+> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 125` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
+> - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
+> - **E2E Release (`env-required`)**: `OSWorld-Verified` (`xlangai/OSWorld` / `verified`, 369 tasks) and `VisualWebArena` (`VisualWebArena` / `test`, 910 tasks) require live Ubuntu/macOS VM or Docker web-app clusters not running locally; the harness records `status: "env_required"` instead of fabricating scores.
+> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json).
 
 ### WSP v1 Iteration Summary (`reports/wsp-v1-report.json`)
 
