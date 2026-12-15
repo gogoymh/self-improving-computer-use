@@ -13,7 +13,7 @@
    - 로컬 추론 엔진(`candle` 기반 순수 Rust `safetensors` 추론), 시각 전처리(Set-of-Marks), 벤치마크 평가 하네스, WSP 오케스트레이터와 가중치 편집기를 **모두 Rust 기반**으로 구축한다.
    - `safetensors` zero-copy 메모리 매핑(mmap), 가중치 복제 최소화, 단일 포워드 패스 중간 버퍼 재사용을 통해 일반 노트북(RAM 16GB 이하, GPU 없는 CPU-only 포함)에서도 스왑 없이 안정적으로 상주할 수 있는 메모리 효율을 달성한다.
 3. **듀얼 트랙 베이스 모델 및 라이선스 정책**:
-   - **1차 메인 배포 타깃(순수 Apache 2.0)**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)(`Qwen/Qwen3.5-2B` 기반 2.21B 멀티모달 Decision Model, 순수 `Apache 2.0` 라이선스)를 메인 베이스 모델로 채택한다. 커스텀 리드아웃이 간결(`modeling_d3.py` 322줄)하고 표준 `safetensors`를 사용하므로 Rust `candle` 네이티브 추론으로 직접 구현한다. 네이티브 `bbox` 스키마가 없으므로 Rust 어댑터에서 Set-of-Marks 오버레이와 정규화 좌표 직렬화를 전처리로 제공한다. WSP 튜닝을 마친 가중치는 원본 `LICENSE`, `NOTICE`, 수정 고지를 포함해 매출 제한 없는 순수 **Apache 2.0** 라이선스로 허깅페이스에 새 모델명으로 공개한다.
+   - **1차 메인 배포 타깃(순수 Apache 2.0)**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)(`Qwen/Qwen3.5-2B` 기반 2.21B 멀티모달 Decision Model, 순수 `Apache 2.0` 라이선스)를 메인 베이스 모델로 채택한다. 커스텀 리드아웃이 간결(`modeling_d3.py` 322줄)하고 표준 `safetensors`를 사용하므로 Rust `candle` 네이티브 추론으로 직접 구현한다. 네이티브 `bbox` 스키마가 없으므로 Rust 어댑터에서 Set-of-Marks 오버레이와 정규화 좌표 직렬화를 전처리로 제공한다. WSP 튜닝을 마친 가중치는 원본 `LICENSE`, `NOTICE`, 수정 고지, 호환 설정 파일과 함께 패키징해 매출 제한 없는 순수 **Apache 2.0** 라이선스로 허깅페이스에 새 모델명으로 직접 업로드한다.
    - **성능 비교 베이스라인**: 로컬에 확보한 [`omlab/VLX-Decide-1.0-2B`](https://huggingface.co/omlab/VLX-Decide-1.0-2B)(2.21B, 네이티브 `bbox`, `point`, `marks`, `media` 지원, `OmAI Model License v1.0 / omai-1.0`)를 성능 상한 비교 베이스라인으로 유지한다. `omai-1.0`은 연 매출 US $10M 미만 상용 이용이 가능하나 파생 가중치에 제5조가 승계되므로 순수 `Apache 2.0`으로 재라이선스하지 않는다.
    - **프로젝트 코드 라이선스**: 본 프로젝트에서 새로 작성하는 모든 Rust 코드는 **Apache 2.0**으로 배포한다.
 4. **macOS(MacBook)와 Windows(GPU 없는 CPU-only 포함) 네이티브 실행**:
@@ -28,12 +28,12 @@
 
 ## 사용자 흐름
 
-### 흐름 1 (Phase 1 핵심): Rust CLI로 공식 벤치마크 10종 베이스라인 측정 및 WSP 반복 튜닝
+### 흐름 1 (Phase 1 핵심): Rust CLI로 공식 벤치마크 10종 베이스라인 측정, WSP 반복 튜닝, 허깅페이스 업로드
 1. 사용자가 Rust CLI에서 메인 모델(`vllm-sr/d3.1-nano`)과 비교 베이스라인(`omlab/VLX-Decide-1.0-2B`), 그리고 WSP 에이전트 백엔드(Claude, Codex, Antigravity, Grok 중 선택)를 설정한다.
 2. 공식 퍼블릭 Computer-Use 벤치마크 10종에서 베이스라인 점수와 실패 사례 리포트를 산출한다.
 3. WSP 루프를 실행하면 상용 AI 에이전트가 **WSP 탐색용 벤치마크 5종**의 경량 서브셋을 기준으로 `실패 사례 분석 → 가중치 검사 및 Weight-Edit 명세/스크립트 생성 → Rust 샌드박스에서 safetensors 직접 편집 → 재평가`를 반복한다.
 4. 탐색용 점수가 오르고 회귀가 없는 후보 체크포인트를 **일반화 및 최종 검증용 벤치마크 5종(홀드아웃)**으로 교차 검증해 과적합 없는 체크포인트만 채택하며, 하락하거나 오류가 난 시도는 즉시 롤백한다.
-5. 목표 성능에 도달하면 `model_publish`로 라이선스, `NOTICE`, 모델 카드를 검증한 뒤 새 모델명으로 허깅페이스에 업로드한다(`d3.1-nano` 파생 모델은 순수 Apache 2.0으로 공개).
+5. 목표 성능에 도달하면 `model_publish`로 `safetensors` 스키마 무결성, 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), `LICENSE`, `NOTICE`, 벤치마크 10종 비교표가 담긴 `README.md`를 검증한 뒤 허깅페이스 허브에 새 모델명으로 직접 업로드한다(`d3.1-nano` 파생 모델은 순수 Apache 2.0으로 공개).
 
 ### 흐름 2 (Phase 2 확장): Rust 단일 바이너리 MCP 서버 기반 로컬 우선 Computer-Use 및 주기적 WSP
 1. 사용자가 macOS 또는 Windows의 MCP 호환 클라이언트(Claude, Codex, Antigravity, Grok 등)에 본 프로젝트의 Rust MCP 바이너리를 등록한다.
@@ -86,10 +86,16 @@
 - 수정 시 전체 모델을 메모리에 중복 복사하지 않고 변경 대상 텐서만 레이어 단위로 스트리밍 기록(copy-on-write 체크포인트)해 디스크와 RAM 사용을 최소화한다.
 - 각 반복 회차마다 실패 패턴 요약, Weight-Edit 명세, 탐색용 5종 전후 점수, 홀드아웃 검증 점수, 채택 또는 롤백 여부를 실험 로그에 남긴다.
 
-#### 4. 허깅페이스 패키징 및 라이선스 컴플라이언스
-- WSP로 튜닝된 `safetensors` 가중치를 새 모델명으로 허깅페이스에 업로드할 수 있는 패키징 도구를 Rust CLI에 제공한다.
-- `vllm-sr/d3.1-nano` 파생 모델은 순수 `Apache 2.0` 패키지로 생성하며 원본 `LICENSE`, `NOTICE`(Qwen3.5-2B, d3-turbo/ultra, Base Labs MIT 고지 포함), 수정 고지 파일 포함을 검증한다.
-- `omlab/VLX-Decide-1.0-2B` 파생 모델은 `omai-1.0`과 `NOTICE` 유지 여부를 검사하고 순수 `Apache 2.0` 오표기를 차단한다.
+#### 4. 허깅페이스 표준 패키징, 생태계 호환성, 직접 업로드 (`model_publish`)
+- **표준 `safetensors` 스키마 무결성 유지**: Rust WSP 엔진이 저장하는 `model.safetensors`는 원본 베이스 모델과 텐서 키 이름, shape, dtype이 100% 일치해야 하며 패키징 전에 자동 검증한다.
+- **Python(`transformers`) 및 Rust(`candle`) 양방향 호환 패키징**:
+  - 별도의 파이썬 코드를 새로 작성하지 않고, 원본 Apache 2.0 저장소(`vllm-sr/d3.1-nano`)의 `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`를 그대로 포함해 패키징하고 튜닝된 `model.safetensors`와 자동 생성된 `README.md`(모델 카드, 베이스 대비 벤치마크 10종 비교표, WSP 변경 요약, 사용 예시)만 교체한다.
+  - 업로드된 모델은 외부 Python 사용자가 `AutoModel.from_pretrained("<user>/<model-name>", trust_remote_code=True)`로 즉시 사용할 수 있어야 하며, 동시에 본 프로젝트의 Rust(`candle`) 바이너리에서도 변환 없이 바로 로드되어야 한다.
+- **라이선스 컴플라이언스 사전 검증**:
+  - `vllm-sr/d3.1-nano` 파생 모델: 순수 `Apache 2.0`으로 패키징하며 원본 `LICENSE`, `NOTICE`(Qwen3.5-2B, d3-turbo/ultra, Base Labs MIT 고지 포함), 수정 고지 파일 포함을 검증한다.
+  - `omlab/VLX-Decide-1.0-2B` 파생 모델: `omai-1.0`과 `NOTICE` 유지 여부를 검사하고 순수 `Apache 2.0` 오표기를 차단한다.
+- **허깅페이스 허브 직접 업로드**:
+  - Rust CLI의 `model_publish`에서 `HF_TOKEN` 인증, 리포지토리 생성, 대용량 `safetensors` 업로드(LFS/Xet 프로토콜), 사전 드라이런(`--dry-run`)을 지원한다.
 
 ### [Phase 2: 후속 서비스 확장]
 
@@ -126,17 +132,20 @@
 2. **Rust `candle` 모델 구현 정합성 (`vllm-sr/d3.1-nano`)**:
    - PyTorch 원본 `modeling_d3.py` 대비 수치 오차가 발생하면 벤치마크와 WSP 결과가 왜곡된다.
    - 구현 초기 단계에서 동일 입력(텍스트 + 이미지)에 대한 PyTorch 레퍼런스 출력과 Rust `candle` 출력의 확률 분포 오차(예: `max_abs_diff < 1e-3`)를 자동 검증하는 패리티 테스트를 필수화한다.
-3. **가중치 손상, 발산(NaN/Inf), 벤치마크 과적합 및 Catastrophic Forgetting**:
+3. **허깅페이스 업로드 및 생태계 호환성 깨짐 방지**:
+   - WSP 편집 중 텐서 키 누락, dtype 변경, 메타데이터(`__metadata__`) 손상이 생기면 Python `transformers` 로드가 실패할 수 있다.
+   - `model_publish`는 업로드 전에 `safetensors` 스키마 일치, 필수 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`, `README.md`) 존재 여부, 대용량 업로드 재시도 및 무결성 해시를 검증한다.
+4. **가중치 손상, 발산(NaN/Inf), 벤치마크 과적합 및 Catastrophic Forgetting**:
    - 가중치 수정은 항상 격리된 copy-on-write 체크포인트에서 실행한다.
    - 추론 출력에 `NaN`이나 `Inf`가 발생하거나, 탐색용 5종에만 과적합되어 홀드아웃 5종(UI-Vision, VenusBench-GD, OmniAct, OSWorld, VisualWebArena) 점수가 하락하면 즉시 폐기하고 직전 안정 버전으로 롤백한다.
-4. **Set-of-Marks 오버레이 가림 및 해상도 손실 (`d3.1-nano`)**:
+5. **Set-of-Marks 오버레이 가림 및 해상도 손실 (`d3.1-nano`)**:
    - ScreenSpot-Pro나 UI-Vision 같은 고밀도 화면에서 라벨 박스가 텍스트를 가리거나 해상도 축소로 좌표 정밀도가 떨어질 수 있다.
    - 라벨 폰트 크기와 투명도 자동 조절, 후보 수 상한 관리, 고밀도 화면 영역 크롭(2단계 줌인) 전략을 어댑터 옵션으로 제공한다.
-5. **macOS/Windows OS 특이점 및 상용 AI 비용/라이선스 리스크**:
+6. **macOS/Windows OS 특이점 및 상용 AI 비용/라이선스 리스크**:
    - macOS Retina(2x)와 Windows DPI 배율(125% 이상) 좌표 변환 테스트와 Windows UTF-8 강제를 필수화한다.
    - WSP 자동 루프에는 최대 반복 횟수, 최대 실행 시간, 상용 API 비용 상한(Budget Cap)을 필수 설정으로 둔다.
    - `model_publish`에서 베이스 모델 계보를 자동 검사해 `d3.1-nano` 파생 모델의 `NOTICE` 누락이나 `VLX-Decide-1.0-2B` 파생 모델의 Apache 2.0 오표기를 사전 차단한다.
-6. **프라이버시 및 민감 정보 노출 (Phase 2)**:
+7. **프라이버시 및 민감 정보 노출 (Phase 2)**:
    - 로컬 화면 트레이스 수집 시 기본 제외 앱/도메인 목록, PII 마스킹, 보관 기간(TTL), 원클릭 전체 삭제 기능을 제공한다.
 
 ---
@@ -150,7 +159,7 @@
 - [ ] Claude, Codex, Antigravity, Grok 중 최소 1개 이상 상용 AI 에이전트를 연결한 Rust WSP 튜닝 루프가 `vllm-sr/d3.1-nano`에서 실행되어, 탐색용 5종 평균 점수를 베이스라인 대비 유의미하게 끌어올리고 홀드아웃 5종에서도 과적합 회귀 없이 일반화 향상을 검증한다.
 - [ ] 가중치 수정의 copy-on-write 실행, `NaN`/`Inf` 감지, 점수 하락 시 자동 롤백 및 실험 로그 기록이 정상 동작한다.
 - [ ] macOS Retina(HiDPI)와 Windows DPI 배율 환경에서 정규화 좌표 변환이 오차 없이 일치한다.
-- [ ] `model_publish`가 `d3.1-nano` 파생 모델을 순수 `Apache 2.0` 허깅페이스 배포 패키지(`LICENSE`, `NOTICE`, 수정 고지 포함)로 생성하며, `VLX-Decide-1.0-2B` 파생 모델에 대한 순수 Apache 2.0 오표기를 차단한다.
+- [ ] `model_publish`가 `d3.1-nano` 파생 모델의 `safetensors` 스키마 무결성과 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), 순수 `Apache 2.0` `LICENSE`/`NOTICE`, 벤치마크 10종 모델 카드를 검증하고 허깅페이스 허브 업로드(및 `--dry-run`)를 수행하며, 업로드된 모델이 Python `transformers`와 Rust `candle` 양쪽에서 정상 로드된다. `VLX-Decide-1.0-2B` 파생 모델에 대한 순수 Apache 2.0 오표기는 차단한다.
 - [ ] `CLAUDE.md`의 `<!-- preconquer:prd:start -->` ~ `<!-- preconquer:prd:end -->` 구역에 `docs/prd/weight-space-programming-for-computer-use-decision-models.md` 참조가 유지되어 있다.
 
 ### Phase 2 (후속 확장 기준)
