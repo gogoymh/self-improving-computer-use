@@ -15,7 +15,8 @@ tags:
 
 Weight-Space Programmed (WSP) **System-1 Computer-Use Decision Model** derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
 
-- **License**: Apache 2.0 ([`LICENSE`](LICENSE), upstream attributions preserved in [`NOTICE`](NOTICE))
+- **License**: [Apache 2.0](LICENSE)
+- **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
 - **Tuning Method**: Pure-Rust Weight-Space Programming (`wsp-cu-dm`) with declarative Weight-Edit IR (`wsp-edit-ir/1`), copy-on-write layer streaming, and automatic holdout rollback
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`
@@ -96,7 +97,6 @@ cargo build --release --features metal
 ./target/release/wsp-cu-dm parity_check --model-dir path/to/computer-use-2b-v1 --device auto
 ```
 
-## License & Attributions
+## License
 
-Distributed under the **Apache License 2.0** ([`LICENSE`](LICENSE)).
-Upstream attributions for `Qwen/Qwen3.5-2B`, `vllm-sr/d3.1-nano`, `vllm-sr/d3-turbo`, `vllm-sr/d3-ultra`, and Base Labs / Baseten (MIT) are preserved in [`NOTICE`](NOTICE).
+- **License**: [Apache 2.0](LICENSE)
