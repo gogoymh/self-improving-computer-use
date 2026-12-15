@@ -698,3 +698,75 @@ fn build_deep_wsp_hypotheses(
 
     out.into_iter().take(max_iterations).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wsp_core::types::{BenchmarkResult, BenchmarkRole, BenchmarkStatus};
+
+    fn dummy_bench(id: BenchmarkId, acc: f64, n: usize, lat: f64) -> BenchmarkResult {
+        BenchmarkResult {
+            benchmark: id,
+            display_name: id.display_name().to_string(),
+            role: id.role(),
+            status: BenchmarkStatus::Evaluated,
+            dataset_repo: "test/repo".to_string(),
+            split: "test".to_string(),
+            seed: 42,
+            sample_count: n,
+            correct_count: ((acc / 100.0) * n as f64).round() as usize,
+            accuracy_pct: Some(acc),
+            mean_gt_prob: Some(0.5),
+            avg_latency_ms: lat,
+            peak_rss_mb: 100.0,
+            note: String::new(),
+            failure_samples: vec![],
+        }
+    }
+
+    #[test]
+    fn test_combine_eval_summaries() {
+        let exp = ModelEvalSummary {
+            model_name: "exp".into(),
+            model_path: "p".into(),
+            checkpoint_sha256: "sha".into(),
+            device: "metal".into(),
+            preprocessing_mode: "som=true".into(),
+            seed: 42,
+            timestamp_utc: "t1".into(),
+            exploration_avg_pct: Some(60.0),
+            holdout_avg_pct: None,
+            overall_evaluated_avg_pct: Some(60.0),
+            peak_rss_mb: 8500.0,
+            avg_latency_ms: 1400.0,
+            benchmarks: vec![
+                dummy_bench(BenchmarkId::ScreenSpotV2, 60.0, 64, 1400.0),
+                dummy_bench(BenchmarkId::ScreenSpotPro, 60.0, 64, 1400.0),
+            ],
+        };
+        let hold = ModelEvalSummary {
+            model_name: "hold".into(),
+            model_path: "p".into(),
+            checkpoint_sha256: "sha".into(),
+            device: "metal".into(),
+            preprocessing_mode: "som=true".into(),
+            seed: 42,
+            timestamp_utc: "t2".into(),
+            exploration_avg_pct: None,
+            holdout_avg_pct: Some(50.0),
+            overall_evaluated_avg_pct: Some(50.0),
+            peak_rss_mb: 8600.0,
+            avg_latency_ms: 1600.0,
+            benchmarks: vec![dummy_bench(BenchmarkId::UiVision, 50.0, 64, 1600.0)],
+        };
+        let combined = combine_eval_summaries(exp, hold, "combined");
+        assert_eq!(combined.model_name, "combined");
+        assert_eq!(combined.benchmarks.len(), 3);
+        assert_eq!(combined.benchmarks[2].role, BenchmarkRole::HoldoutGeneralization);
+        assert_eq!(combined.exploration_avg_pct, Some(60.0));
+        assert_eq!(combined.holdout_avg_pct, Some(50.0));
+        assert!((combined.overall_evaluated_avg_pct.unwrap() - (170.0 / 3.0)).abs() < 1e-6);
+        assert_eq!(combined.peak_rss_mb, 8600.0);
+        assert!((combined.avg_latency_ms - (4400.0 / 3.0)).abs() < 1e-6);
+    }
+}
