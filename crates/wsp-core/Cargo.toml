@@ -1,0 +1,14 @@
+[package]
+name = "wsp-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

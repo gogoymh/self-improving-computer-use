@@ -1,0 +1,86 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetFile {
+    Model,
+    Readout,
+    Pointer,
+}
+
+impl TargetFile {
+    pub fn filename(self) -> &'static str {
+        match self {
+            TargetFile::Model => "model.safetensors",
+            TargetFile::Readout => "readout.safetensors",
+            TargetFile::Pointer => "pointer.safetensors",
+        }
+    }
+}
+
+/// Declarative Weight-Edit IR operations executed by the Rust WSP engine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum WeightEditOp {
+    /// Multiply all elements of `tensor` by `factor`.
+    Scale {
+        target_file: TargetFile,
+        tensor: String,
+        factor: f32,
+    },
+    /// Multiply selected rows of a 2D tensor by `factor`.
+    RowScale {
+        target_file: TargetFile,
+        tensor: String,
+        row_indices: Vec<usize>,
+        factor: f32,
+    },
+    /// Add a rank-r low-rank delta `scale * (u @ v^T)` to a 2D tensor `[rows, cols]`.
+    /// `u` is flattened `[rows * rank]`, `v` is flattened `[cols * rank]`.
+    LowRankDelta {
+        target_file: TargetFile,
+        tensor: String,
+        rank: usize,
+        scale: f32,
+        u: Vec<f32>,
+        v: Vec<f32>,
+    },
+    /// Zero out elements with `|w| < threshold` (magnitude pruning).
+    PruneMagnitude {
+        target_file: TargetFile,
+        tensor: String,
+        threshold: f32,
+    },
+    /// Update `temperature` in `decision_config.json`.
+    TemperatureSet { temperature: f32 },
+}
+
+/// Reproducible declarative Weight-Edit IR recipe.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WeightEditRecipe {
+    pub schema_version: String,
+    pub recipe_id: String,
+    pub base_model: String,
+    pub description: String,
+    pub agent_backend: String,
+    pub ops: Vec<WeightEditOp>,
+}
+
+impl WeightEditRecipe {
+    pub fn new(
+        recipe_id: impl Into<String>,
+        base_model: impl Into<String>,
+        description: impl Into<String>,
+        agent_backend: impl Into<String>,
+        ops: Vec<WeightEditOp>,
+    ) -> Self {
+        Self {
+            schema_version: "wsp-edit-ir/1".to_string(),
+            recipe_id: recipe_id.into(),
+            base_model: base_model.into(),
+            description: description.into(),
+            agent_backend: agent_backend.into(),
+            ops,
+        }
+    }
+}
