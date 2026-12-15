@@ -23,3 +23,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+---
+Derivative Work Modification Notice (Apache License 2.0, Sections 4(b) and 4(d)):
+preconquer/computer-use-2b-v1 is a Weight-Space Programmed (WSP) derivative of vllm-sr/d3.1-nano produced by
+the Preconquer wsp-cu-dm Rust engine. Modified files: readout.safetensors (rank-4
+contrastive readout alignment, scale=0.15) and decision_config.json (temperature=0.85).
+Upstream backbone weights (model.safetensors), Python compatibility files, Apache 2.0
+LICENSE, and all attribution notices above are preserved.
