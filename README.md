@@ -61,24 +61,24 @@ All numbers below are **real measured outputs** from single-forward-pass native 
 
 ### 8-Benchmark Comparison (`seed = 42`)
 
-| Benchmark | VLX-Decide-2B | d3.1-nano | **computer-use-2b-v1** | GT Prob |
-|---|---:|---:|---:|---:|
-| **ScreenSpot-v2** (`64`) | 87.5% | 75.0% | **76.6%** | `0.55 -> 0.59` |
-| **ScreenSpot-Pro** (`64`) | 59.4% | 48.4% | **48.4%** | `0.25 -> 0.28` |
-| **OSWorld-G** (`64`) | 87.5% | 75.0% | **75.0%** | `0.51 -> 0.55` |
-| **Mind2Web** (`64`) | 78.1% | 71.9% | **71.9%** | `0.54 -> 0.58` |
-| **GUI-360°** (`64`) | 40.6% | 18.8% | **20.3%** | `0.16 -> 0.16` |
-| **UI-Vision**\* (`64`) | 48.4% | 45.3% | **42.2%** | `0.27 -> 0.29` |
-| **VenusBench-GD**\* (`64`) | 78.1% | 59.4% | **62.5%** | `0.39 -> 0.42` |
-| **OmniAct**\* (`64`) | 60.9% | 48.4% | **51.6%** | `0.31 -> 0.33` |
-| **Exploration Avg (5)** | 70.6% | 57.8% | **58.4%** | `0.40 -> 0.43` |
-| **Holdout Avg (3)**\* | 62.5% | 51.0% | **52.1%** | `0.32 -> 0.35` |
-| **Overall Avg (8)** | 67.6% | 55.3% | **56.1%** | `0.37 -> 0.40` |
-| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** | — |
-| **Avg Latency** | 1.51 s | 1.47 s | **1.47 s** | — |
+| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
+|---|---:|---:|---:|
+| **ScreenSpot-v2** (`64`) | **87.5%** | 75.0% | 76.6% |
+| **ScreenSpot-Pro** (`64`) | **59.4%** | 48.4% | 48.4% |
+| **OSWorld-G** (`64`) | **87.5%** | 75.0% | 75.0% |
+| **Mind2Web** (`64`) | **78.1%** | 71.9% | 71.9% |
+| **GUI-360°** (`64`) | **40.6%** | 18.8% | 20.3% |
+| **UI-Vision**\* (`64`) | **48.4%** | 45.3% | 42.2% |
+| **VenusBench-GD**\* (`64`) | **78.1%** | 59.4% | 62.5% |
+| **OmniAct**\* (`64`) | **60.9%** | 48.4% | 51.6% |
+| **Exploration Avg (5)** | **70.6%** | 57.8% | 58.4% |
+| **Holdout Avg (3)**\* | **62.5%** | 51.0% | 52.1% |
+| **Overall Avg (8)** | **67.6%** | 55.3% | 56.1% |
+| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** |
+| **Avg Latency** | 1.51 s | **1.47 s** | **1.47 s** |
 
 > **Notes**:
-> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 512` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
+> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json).
 

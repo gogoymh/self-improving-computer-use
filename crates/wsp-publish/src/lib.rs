@@ -71,11 +71,48 @@ fn short_bench_name(display: &str) -> &str {
     }
 }
 
-fn format_pct_1(status: BenchmarkStatus, accuracy_pct: Option<f64>) -> String {
-    match (status, accuracy_pct) {
-        (BenchmarkStatus::Evaluated, Some(v)) => format!("{v:.1}%"),
-        _ => "—".to_string(),
-    }
+/// Format a 3-model comparison row, bolding only the best displayed value(s).
+///
+/// When `higher_is_better` is true (accuracy), the maximum displayed value(s) are bolded.
+/// When `higher_is_better` is false (Peak RSS, Avg Latency), the minimum displayed value(s) are bolded.
+/// Ties at the displayed precision are all bolded.
+fn format_three_model_cells(
+    values: [Option<f64>; 3],
+    decimals: usize,
+    suffix: &str,
+    higher_is_better: bool,
+) -> [String; 3] {
+    let formatted: [Option<(String, f64)>; 3] = values.map(|opt| {
+        opt.filter(|v| v.is_finite()).map(|v| {
+            let num_str = format!("{v:.decimals$}");
+            let displayed_val = num_str.parse::<f64>().unwrap_or(v);
+            (num_str, displayed_val)
+        })
+    });
+
+    let best: Option<f64> = if higher_is_better {
+        formatted
+            .iter()
+            .filter_map(|x| x.as_ref().map(|(_, v)| *v))
+            .reduce(f64::max)
+    } else {
+        formatted
+            .iter()
+            .filter_map(|x| x.as_ref().map(|(_, v)| *v))
+            .reduce(f64::min)
+    };
+
+    std::array::from_fn(|idx| match &formatted[idx] {
+        Some((num_str, displayed_val)) => {
+            let text = format!("{num_str}{suffix}");
+            if best == Some(*displayed_val) {
+                format!("**{text}**")
+            } else {
+                text
+            }
+        }
+        None => "—".to_string(),
+    })
 }
 
 /// Summarize modified files & tensors from `wsp-v1-recipe.json` if present in `checkpoint_dir`.
@@ -150,8 +187,9 @@ fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     (md, short)
 }
 
-/// Generate a compact 5-column Hugging Face Model Card `README.md` with YAML frontmatter,
-/// measured benchmark comparison table, Rust + Python quickstart snippets, and simple Apache 2.0 license line.
+/// Generate a compact 4-column Hugging Face Model Card `README.md` with YAML frontmatter,
+/// measured benchmark comparison table (SOTA-only bolding), Rust + Python quickstart snippets,
+/// and simple Apache 2.0 license line.
 pub fn generate_model_card(
     repo_id: &str,
     license: &str,
@@ -171,12 +209,15 @@ pub fn generate_model_card_for_dir(
 
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
-# {repo_id}\n\n\
-Weight-Space Programmed (WSP) **System-1 Computer-Use Decision Model** derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
+<div align=\"center\">\n\n\
+<img src=\"assets/banner.gif\" alt=\"Weight-Space Programming for Computer-Use Decision Models\" width=\"100%\" />\n\n\
+# Weight-Space Programming for Computer-Use Decision Models\n\n\
+**`{repo_id}`** — Weight-Space Programmed (WSP) System-1 Computer-Use Decision Model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
+</div>\n\n\
 - **License**: [Apache 2.0](LICENSE)\n\
 - **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
-- **Tuning Method**: Pure-Rust Weight-Space Programming (`wsp-cu-dm`) with declarative Weight-Edit IR (`wsp-edit-ir/1`), copy-on-write layer streaming, and automatic holdout rollback\n\
+- **Tuning Method**: Original Rust-native Weight-Space Programming (`wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback\n\
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`wsp-cu-dm`):\n\
@@ -205,19 +246,13 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
         ));
 
         md.push_str(&format!(
-            "| Benchmark | VLX-Decide-2B | d3.1-nano | **{short_name}** | GT Prob |\n\
-|---|---:|---:|---:|---:|\n"
+            "| Benchmark | VLX-Decide-2B | d3.1-nano | {short_name} |\n\
+|---|---:|---:|---:|\n"
         ));
 
         if let Some(d3) = &rep.d3_baseline {
             let mut expl_n = 0usize;
             let mut hold_n = 0usize;
-            let mut expl_base_prob_sum = 0.0f64;
-            let mut expl_v1_prob_sum = 0.0f64;
-            let mut expl_cnt = 0usize;
-            let mut hold_base_prob_sum = 0.0f64;
-            let mut hold_v1_prob_sum = 0.0f64;
-            let mut hold_cnt = 0usize;
 
             for (i, b) in d3.benchmarks.iter().enumerate() {
                 if b.status != BenchmarkStatus::Evaluated {
@@ -226,18 +261,16 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 let vlx_b = rep.vlx_baseline.as_ref().and_then(|m| m.benchmarks.get(i));
                 let v1_b = rep.d3_wsp_v1.as_ref().and_then(|m| m.benchmarks.get(i));
 
-                let vlx_s = vlx_b
-                    .map(|x| format_pct_1(x.status, x.accuracy_pct))
-                    .unwrap_or_else(|| "—".to_string());
-                let d3_s = format_pct_1(b.status, b.accuracy_pct);
-                let v1_s = v1_b
-                    .map(|x| format!("**{}**", format_pct_1(x.status, x.accuracy_pct)))
-                    .unwrap_or_else(|| "—".to_string());
+                let vlx_acc = vlx_b
+                    .filter(|x| x.status == BenchmarkStatus::Evaluated)
+                    .and_then(|x| x.accuracy_pct);
+                let d3_acc = b.accuracy_pct;
+                let v1_acc = v1_b
+                    .filter(|x| x.status == BenchmarkStatus::Evaluated)
+                    .and_then(|x| x.accuracy_pct);
 
-                let prob_s = match (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob)) {
-                    (Some(p0), Some(p1)) => format!("`{p0:.2} -> {p1:.2}`"),
-                    _ => "—".to_string(),
-                };
+                let [vlx_s, d3_s, v1_s] =
+                    format_three_model_cells([vlx_acc, d3_acc, v1_acc], 1, "%", true);
 
                 let star = if b.role == BenchmarkRole::HoldoutGeneralization {
                     "\\*"
@@ -246,162 +279,99 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 };
 
                 match b.role {
-                    BenchmarkRole::Exploration => {
-                        expl_n += b.sample_count;
-                        if let (Some(p0), Some(p1)) =
-                            (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
-                        {
-                            expl_base_prob_sum += p0;
-                            expl_v1_prob_sum += p1;
-                            expl_cnt += 1;
-                        }
-                    }
-                    BenchmarkRole::HoldoutGeneralization => {
-                        hold_n += b.sample_count;
-                        if let (Some(p0), Some(p1)) =
-                            (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
-                        {
-                            hold_base_prob_sum += p0;
-                            hold_v1_prob_sum += p1;
-                            hold_cnt += 1;
-                        }
-                    }
+                    BenchmarkRole::Exploration => expl_n += b.sample_count,
+                    BenchmarkRole::HoldoutGeneralization => hold_n += b.sample_count,
                 }
 
                 md.push_str(&format!(
-                    "| **{}**{} (`{}`) | {} | {} | {} | {} |\n",
+                    "| **{}**{} (`{}`) | {} | {} | {} |\n",
                     short_bench_name(&b.display_name),
                     star,
                     b.sample_count,
                     vlx_s,
                     d3_s,
-                    v1_s,
-                    prob_s
+                    v1_s
                 ));
             }
 
-            let vlx_expl = rep
-                .vlx_baseline
-                .as_ref()
-                .and_then(|m| m.exploration_avg_pct)
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let d3_expl = d3
-                .exploration_avg_pct
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let v1_expl = rep
-                .d3_wsp_v1
-                .as_ref()
-                .and_then(|m| m.exploration_avg_pct)
-                .map(|v| format!("**{v:.1}%**"))
-                .unwrap_or_else(|| "—".into());
-            let expl_prob = if expl_cnt > 0 {
-                format!(
-                    "`{:.2} -> {:.2}`",
-                    expl_base_prob_sum / expl_cnt as f64,
-                    expl_v1_prob_sum / expl_cnt as f64
-                )
-            } else {
-                "—".into()
-            };
+            let [vlx_expl, d3_expl, v1_expl] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().and_then(|m| m.exploration_avg_pct),
+                    d3.exploration_avg_pct,
+                    rep.d3_wsp_v1.as_ref().and_then(|m| m.exploration_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
             md.push_str(&format!(
-                "| **Exploration Avg (5)** | {vlx_expl} | {d3_expl} | {v1_expl} | {expl_prob} |\n"
+                "| **Exploration Avg (5)** | {vlx_expl} | {d3_expl} | {v1_expl} |\n"
             ));
 
-            let vlx_hold = rep
-                .vlx_baseline
-                .as_ref()
-                .and_then(|m| m.holdout_avg_pct)
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let d3_hold = d3
-                .holdout_avg_pct
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let v1_hold = rep
-                .d3_wsp_v1
-                .as_ref()
-                .and_then(|m| m.holdout_avg_pct)
-                .map(|v| format!("**{v:.1}%**"))
-                .unwrap_or_else(|| "—".into());
-            let hold_prob = if hold_cnt > 0 {
-                format!(
-                    "`{:.2} -> {:.2}`",
-                    hold_base_prob_sum / hold_cnt as f64,
-                    hold_v1_prob_sum / hold_cnt as f64
-                )
-            } else {
-                "—".into()
-            };
+            let [vlx_hold, d3_hold, v1_hold] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().and_then(|m| m.holdout_avg_pct),
+                    d3.holdout_avg_pct,
+                    rep.d3_wsp_v1.as_ref().and_then(|m| m.holdout_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
             md.push_str(&format!(
-                "| **Holdout Avg (3)**\\* | {vlx_hold} | {d3_hold} | {v1_hold} | {hold_prob} |\n"
+                "| **Holdout Avg (3)**\\* | {vlx_hold} | {d3_hold} | {v1_hold} |\n"
             ));
 
             let total_n = expl_n + hold_n;
-            let vlx_all = rep
-                .vlx_baseline
-                .as_ref()
-                .and_then(|m| m.overall_evaluated_avg_pct)
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let d3_all = d3
-                .overall_evaluated_avg_pct
-                .map(|v| format!("{v:.1}%"))
-                .unwrap_or_else(|| "—".into());
-            let v1_all = rep
-                .d3_wsp_v1
-                .as_ref()
-                .and_then(|m| m.overall_evaluated_avg_pct)
-                .map(|v| format!("**{v:.1}%**"))
-                .unwrap_or_else(|| "—".into());
-            let total_cnt = expl_cnt + hold_cnt;
-            let all_prob = if total_cnt > 0 {
-                format!(
-                    "`{:.2} -> {:.2}`",
-                    (expl_base_prob_sum + hold_base_prob_sum) / total_cnt as f64,
-                    (expl_v1_prob_sum + hold_v1_prob_sum) / total_cnt as f64
-                )
-            } else {
-                "—".into()
-            };
+            let [vlx_all, d3_all, v1_all] = format_three_model_cells(
+                [
+                    rep.vlx_baseline
+                        .as_ref()
+                        .and_then(|m| m.overall_evaluated_avg_pct),
+                    d3.overall_evaluated_avg_pct,
+                    rep.d3_wsp_v1
+                        .as_ref()
+                        .and_then(|m| m.overall_evaluated_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
             md.push_str(&format!(
-                "| **Overall Avg (8)** | {vlx_all} | {d3_all} | {v1_all} | {all_prob} |\n"
+                "| **Overall Avg (8)** | {vlx_all} | {d3_all} | {v1_all} |\n"
             ));
 
-            let vlx_rss = rep
-                .vlx_baseline
-                .as_ref()
-                .map(|m| format!("{:.2} GB", m.peak_rss_mb / 1024.0))
-                .unwrap_or_else(|| "—".into());
-            let d3_rss = format!("{:.2} GB", d3.peak_rss_mb / 1024.0);
-            let v1_rss = rep
-                .d3_wsp_v1
-                .as_ref()
-                .map(|m| format!("**{:.2} GB**", m.peak_rss_mb / 1024.0))
-                .unwrap_or_else(|| "—".into());
+            let [vlx_rss, d3_rss, v1_rss] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().map(|m| m.peak_rss_mb / 1024.0),
+                    Some(d3.peak_rss_mb / 1024.0),
+                    rep.d3_wsp_v1.as_ref().map(|m| m.peak_rss_mb / 1024.0),
+                ],
+                2,
+                " GB",
+                false,
+            );
             md.push_str(&format!(
-                "| **Peak RSS** | {vlx_rss} | {d3_rss} | {v1_rss} | — |\n"
+                "| **Peak RSS** | {vlx_rss} | {d3_rss} | {v1_rss} |\n"
             ));
 
-            let vlx_lat = rep
-                .vlx_baseline
-                .as_ref()
-                .map(|m| format!("{:.2} s", m.avg_latency_ms / 1000.0))
-                .unwrap_or_else(|| "—".into());
-            let d3_lat = format!("{:.2} s", d3.avg_latency_ms / 1000.0);
-            let v1_lat = rep
-                .d3_wsp_v1
-                .as_ref()
-                .map(|m| format!("**{:.2} s**", m.avg_latency_ms / 1000.0))
-                .unwrap_or_else(|| "—".into());
+            let [vlx_lat, d3_lat, v1_lat] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().map(|m| m.avg_latency_ms / 1000.0),
+                    Some(d3.avg_latency_ms / 1000.0),
+                    rep.d3_wsp_v1.as_ref().map(|m| m.avg_latency_ms / 1000.0),
+                ],
+                2,
+                " s",
+                false,
+            );
             md.push_str(&format!(
-                "| **Avg Latency** | {vlx_lat} | {d3_lat} | {v1_lat} | — |\n\n"
+                "| **Avg Latency** | {vlx_lat} | {d3_lat} | {v1_lat} |\n\n"
             ));
 
             md.push_str(&format!(
                 "> **Notes**:\n\
-> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = {total_n}` total, `seed = {seed}`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to `{repo_id}`.\n\
+> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).\n\n"
             ));
@@ -788,5 +758,51 @@ mod tests {
         assert!(!card.contains("OSWorld-Verified"));
         assert!(!card.contains("VisualWebArena"));
         assert!(!card.contains("env-required"));
+        assert!(card.contains("# Weight-Space Programming for Computer-Use Decision Models"));
+        assert!(card.contains("assets/banner.gif"));
+    }
+
+    #[test]
+    fn test_sota_only_bold_formatting_and_four_column_table() {
+        // Accuracy: higher is better, ties both bolded
+        assert_eq!(
+            format_three_model_cells([Some(87.5), Some(75.0), Some(76.5625)], 1, "%", true),
+            ["**87.5%**", "75.0%", "76.6%"]
+        );
+        assert_eq!(
+            format_three_model_cells([Some(75.0), Some(80.0), Some(80.04)], 1, "%", true),
+            ["75.0%", "**80.0%**", "**80.0%**"]
+        );
+        // RSS & Latency: lower is better, ties at displayed precision both bolded
+        assert_eq!(
+            format_three_model_cells([Some(8.40), Some(8.39), Some(8.32)], 2, " GB", false),
+            ["8.40 GB", "8.39 GB", "**8.32 GB**"]
+        );
+        assert_eq!(
+            format_three_model_cells([Some(1.5095), Some(1.4677), Some(1.4714)], 2, " s", false),
+            ["1.51 s", "**1.47 s**", "**1.47 s**"]
+        );
+
+        // Verify generated table against real workspace report if present
+        let report_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../reports/wsp-v1-report.json");
+        if report_path.is_file() {
+            let report: WspExperimentReport =
+                serde_json::from_str(&fs::read_to_string(&report_path).unwrap()).unwrap();
+            let card = generate_model_card(
+                "preconquer/computer-use-2b-v1",
+                "apache-2.0",
+                Some(&report),
+            );
+            assert!(card.contains("| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |"));
+            assert!(!card.contains("| GT Prob |"));
+            assert!(!card.contains("**computer-use-2b-v1**"));
+            assert!(card.contains("| **ScreenSpot-v2** (`64`) | **87.5%** | 75.0% | 76.6% |"));
+            assert!(card.contains("| **Exploration Avg (5)** | **70.6%** | 57.8% | 58.4% |"));
+            assert!(card.contains("| **Holdout Avg (3)**\\* | **62.5%** | 51.0% | 52.1% |"));
+            assert!(card.contains("| **Overall Avg (8)** | **67.6%** | 55.3% | 56.1% |"));
+            assert!(card.contains("| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** |"));
+            assert!(card.contains("| **Avg Latency** | 1.51 s | **1.47 s** | **1.47 s** |"));
+        }
     }
 }
