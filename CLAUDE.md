@@ -8,3 +8,9 @@
 
 # 코딩 규칙
 <!-- 이 프로젝트에서 에이전트가 따라야 할 규칙을 적어 주세요. -->
+
+<!-- preconquer:prd:start -->
+# PRD
+- [Weight-Space Programming for Computer-Use Decision Models](docs/prd/weight-space-programming-for-computer-use-decision-models.md)
+<!-- preconquer:prd:end -->
+

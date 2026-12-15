@@ -1,0 +1,140 @@
+# Weight-Space Programming for Computer-Use Decision Models
+
+## 배경과 목표
+
+### 배경
+현재 Computer-Use 작업은 Claude, Codex, Antigravity, Grok 같은 대형 상용 AI 모델에 전적으로 의존하는 경우가 많아 토큰 비용과 응답 지연이 크다. 반면 로컬 컴퓨터에서 바로 실행할 수 있는 소형 Decision Model은 빠르고 무료로 추론할 수 있지만, 일반적인 Computer-Use 환경과 사용자의 실제 데스크톱과 웹 작업 패턴에 특화되어 있지 않아 단독 사용 시 정확도가 떨어진다.
+
+### 목표
+1. **Weight-Space Programming(WSP) 기반 특화 모델 제작**: [Awesome-Weight-Space-Programming](https://github.com/Boom5426/Awesome-Weight-Space-Programming)의 방법론(WeightLoop, HypoLoop, iWSP, WeightCode, Scalpel and Brush 등)을 참조해, 상용 AI 에이전트(Claude, Codex, Antigravity, Grok)가 실행 가능한 스크립트로 로컬 Decision Model의 가중치를 직접 검사하고 수정하며 벤치마크 피드백으로 반복 개선한다.
+2. **1차 베이스 모델 및 라이선스 정책**:
+   - 1차 타깃 베이스 모델은 로컬에 이미 확보한 [`omlab/VLX-Decide-1.0-2B`](https://huggingface.co/omlab/VLX-Decide-1.0-2B)(2.21B 파라미터, 단일 포워드 패스 기반 멀티모달 Decision Model)를 사용한다.
+   - `VLX-Decide-1.0-2B` 원본은 **OmAI Model License v1.0 (`omai-1.0`)**을 따르며, 연 매출 US $10M 미만에서는 상용 이용과 판매가 가능하나 파생 가중치 재배포 시 `omai-1.0` 라이선스 사본, `NOTICE`, 수정 고지 및 제5조(매출 상한)가 승계된다. 따라서 WSP로 튜닝한 `VLX-Decide-1.0-2B` 파생 가중치를 허깅페이스에 새 이름으로 공개할 때는 `omai-1.0` 조건을 준수한다.
+   - 본 프로젝트에서 새로 작성하는 **WSP 튜닝 프레임워크, 평가 하네스, MCP 서버, 로컬 Fallback 런타임 코드는 Apache 2.0**으로 배포한다.
+   - 추후 가중치까지 순수 Apache 2.0으로 배포할 수 있도록 베이스 모델을 교체 가능한 어댑터 구조로 설계한다.
+3. **로컬 우선 실행 + 상용 Fallback + 주기적 WSP 자가개선 루프**:
+   - 일상 Computer-Use 작업은 로컬 Decision Model이 우선 처리해 상용 AI 토큰 소모를 줄인다.
+   - 로컬 모델의 신뢰도가 낮거나 실행에 실패할 때만 상용 모델(Claude, Codex, Antigravity, Grok)로 자동 Fallback하고, 상용 모델이 성공한 작업 트레이스를 로컬에 저장한다.
+   - 저장된 트레이스가 일정량 쌓이거나 예약된 유휴 시간이 되면 주기적으로 WSP를 실행해 로컬 모델을 자가 개선한다.
+4. **MCP(Model Context Protocol) 서버화**:
+   - 로컬 의사결정 추론, Fallback 라우팅, 트레이스 수집, 벤치마크 평가, WSP 실행과 롤백, 모델 패키징 기능을 모두 표준 MCP 서버로 제공해 Claude, Codex, Antigravity, Grok 등 MCP 호환 클라이언트에서 바로 연결해 쓸 수 있게 한다.
+
+---
+
+## 사용자 흐름
+
+### 흐름 1: 초기 WSP 튜닝 및 퍼블릭 벤치마크 검증과 배포
+1. 사용자가 로컬 모델 경로(`VLX-Decide-1.0-2B`)와 WSP 에이전트 백엔드(Claude, Codex, Antigravity, Grok 중 선택)를 설정한다.
+2. 공식 퍼블릭 Computer-Use 벤치마크 3종(ScreenSpot-v2/Pro, Multimodal-Mind2Web, OSWorld-G/OSWorld)에서 베이스라인 점수를 측정한다.
+3. WSP 루프를 실행하면 상용 AI 에이전트가 `실패 사례 분석 → 가중치 검사 및 수정 Python 스크립트 작성과 실행 → 벤치마크 재평가`를 반복한다.
+4. 점수가 오르고 회귀가 없는 체크포인트만 채택하며, 하락하거나 오류가 난 시도는 즉시 롤백한다.
+5. 목표 성능에 도달하면 `model_publish`로 라이선스, `NOTICE`, 모델 카드를 자동 검증한 뒤 새 모델명으로 허깅페이스에 업로드한다.
+
+### 흐름 2: MCP 기반 로컬 우선 Computer-Use 및 상용 Fallback
+1. 사용자가 MCP 호환 클라이언트(Claude, Codex, Antigravity, Grok 등)에 본 프로젝트의 MCP 서버를 등록한다.
+2. Computer-Use 스텝마다 클라이언트가 `cu_decide` MCP 툴에 현재 화면(스크린샷과 상태), 지시문, 후보 UI 요소와 액션 목록을 전달한다.
+3. 로컬 Decision Model이 단일 포워드 패스로 후보별 보정 확률 분포를 계산해 반환한다.
+   - **고신뢰(임계값 이상)**: 로컬 모델이 선택한 액션을 즉시 실행한다(상용 AI 토큰 미소모).
+   - **저신뢰 또는 실행 실패**: `needs_fallback: true`를 반환하거나 라우터가 설정된 우선순위의 상용 AI 모델로 자동 전환한다.
+4. 상용 모델이 작업을 해결하면 `cu_record_trace`가 민감 정보를 제외한 `(관찰, 후보, 성공 액션, 결과)` 트레이스를 로컬 저장소에 기록한다.
+
+### 흐름 3: 누적 트레이스 기반 주기적 WSP 자가개선
+1. 로컬 트레이스 저장소에 Fallback 성공 사례가 임계 건수(기본 50건) 이상 쌓이거나 야간 등 예약 스케줄이 도래한다.
+2. 백그라운드(또는 사용자 승인 후)로 WSP 자가개선 루프가 실행되어, 누적 실패셋을 해결하도록 가중치 수정 스크립트를 탐색한다.
+3. 후보 체크포인트는 **누적 실패셋 정확도 향상**과 **퍼블릭 벤치마크 3종 회귀 없음**을 모두 통과해야 한다.
+4. 검증을 통과하면 로컬 기본 모델로 핫스왑하고 전후 지표 및 절감된 토큰 추이를 리포트로 보여준다. 통과하지 못하면 기존 체크포인트를 유지한다.
+
+---
+
+## 주요 요구사항
+
+### 1. 모델 어댑터 및 로컬 추론 엔진
+- `omlab/VLX-Decide-1.0-2B`를 1차 기본 어댑터로 지원하며, `observation(이미지/텍스트/JSON) + instruction + candidates(최대 255개)` 입력에 대해 단일 포워드 패스로 보정된 확률 분포를 반환한다.
+- 베이스 모델 교체 인터페이스(Model Adapter)를 분리해, 추후 순수 Apache 2.0 라이선스 소형 VLM 또는 Decision Model도 동일 파이프라인에 연결할 수 있게 한다.
+- 로컬 CUDA GPU(BF16, Gated DeltaNet) 실행을 기본으로 하되, Apple Silicon Mac 환경을 위해 로컬 CPU/MPS 호환 모드 또는 로컬 네트워크 GPU 워커 연결 옵션을 지원한다.
+
+### 2. 공식 퍼블릭 Computer-Use 벤치마크 3종 평가 하네스
+- 아래 3개 공식 퍼블릭 벤치마크를 표준화된 로더와 평가기로 통합한다.
+  1. **ScreenSpot-v2 (및 ScreenSpot-Pro)**: 데스크톱, 웹, 모바일 GUI 그라운딩(Set-of-Marks 및 후보 UI 요소 선택 정확도)
+  2. **Multimodal-Mind2Web**: 실제 웹사이트 다단계 작업의 후보 DOM과 UI 요소 선택 및 액션 예측
+  3. **OSWorld (OSWorld-G + OSWorld 실행 서브셋)**: 데스크톱 OS 멀티앱 그라운딩(빠른 1차 탐색용) 및 실제 실행 환경 태스크 완료율(최종 검증용)
+- 빠른 반복 탐색용 오프라인 서브셋 평가와 최종 릴리스용 전체 및 실행 검증의 2단계 평가 모드를 제공한다.
+- 모든 평가는 시드, 모델 체크포인트 해시, 데이터셋 버전을 함께 기록해 재현 가능해야 한다.
+
+### 3. WSP 에이전트 튜닝 루프
+- `Awesome-Weight-Space-Programming`의 피드백 루프(WeightLoop, iWSP 등)를 참고해, 에이전트가 가중치 텐서, 레이어, Mixture of Readouts(MoR) 헤드 등을 직접 검사하고 실행 가능한 Python/PyTorch 스크립트로 수정하는 파이프라인을 구현한다.
+- 상용 AI 에이전트 어댑터를 공통 인터페이스로 추상화해 **Claude, Codex, Antigravity, Grok** 중 원하는 에이전트를 선택하거나 성능을 비교할 수 있게 한다.
+- 각 반복 회차마다 수정 스크립트, diff 요약, 수정 전후 벤치마크 점수, 채택 또는 롤백 여부를 실험 로그에 남긴다.
+
+### 4. 로컬 우선 라우팅, 상용 Fallback, 트레이스 수집
+- Fallback 트리거 조건을 설정 파일로 제어할 수 있어야 한다.
+  - Top-1 보정 확률이 임계값 미만(기본 `< 0.70`)
+  - Top-1과 Top-2 확률 마진이 임계값 미만(기본 `< 0.15`)
+  - 액션 실행 후 화면 상태 변화 없음 또는 실행 오류 발생
+- 상용 모델 호출 시 사용자 설정 우선순위에 따라 Claude, Codex, Antigravity, Grok으로 전환한다.
+- 로컬 처리 비율, Fallback 비율, 추정 절감 토큰 수 및 비용을 집계해 조회할 수 있어야 한다.
+- 트레이스 저장 시 비밀번호 입력창, 결제와 인증 화면, 사용자 지정 제외 앱과 도메인은 자동 제외하고 텍스트 내 PII(이메일, 토큰, 키 등)를 마스킹한다.
+
+### 5. 주기적 자동 WSP 자가개선 루프
+- 트리거 조건: 신규 Fallback 성공 트레이스 N건(기본 50건) 누적, 크론 또는 유휴 시간 스케줄, 수동 실행(`wsp_run`).
+- 게이트 조건: 누적 트레이스 홀드아웃 정확도 개선과 공식 퍼블릭 벤치마크 3종 회귀 허용치 이내(예: 각 벤치마크 -0.5pt 이내)를 모두 충족해야 한다.
+- 게이트 통과 시 원자적 체크포인트 교체(핫스왑)를 수행하고, 이전 안정 버전으로 1명령 롤백(`wsp_rollback`)을 지원한다.
+
+### 6. MCP 서버 인터페이스
+- 표준 MCP(Model Context Protocol) 서버를 `stdio`(로컬 에이전트 직접 연결) 및 로컬 `HTTP/SSE` 모드로 제공한다.
+- 핵심 MCP 툴 목록:
+  - `cu_decide`: 현재 관찰, 지시문, 후보 액션을 받아 로컬 모델 결정, 확률 분포, `needs_fallback` 여부를 반환
+  - `cu_record_trace`: 실행된 액션(특히 Fallback 성공 사례)과 결과를 프라이버시 필터링 후 로컬 저장소에 기록
+  - `bench_eval`: 공식 퍼블릭 벤치마크 3종 또는 로컬 홀드아웃 셋 평가 실행 및 결과 반환
+  - `wsp_run`: 지정된 에이전트, 예산, 타깃 데이터셋으로 WSP 튜닝 세션 실행
+  - `wsp_status`: 현재 활성 모델 버전, 누적 트레이스 수, 토큰 절감 통계, 진행 중인 WSP 상태 조회
+  - `wsp_rollback`: 이전 안정 체크포인트로 즉시 롤백
+  - `model_publish`: 허깅페이스 배포용 패키지 생성 및 라이선스와 모델 카드 사전 검증
+
+### 7. 허깅페이스 패키징 및 라이선스 컴플라이언스
+- 튜닝된 모델 가중치를 새 모델명으로 허깅페이스에 업로드할 수 있는 패키징 도구를 제공한다.
+- 베이스 모델의 원본 라이선스를 메타데이터로 추적한다.
+  - `omlab/VLX-Decide-1.0-2B` 기반 파생 모델은 `OmAI Model License v1.0 (omai-1.0)` 사본, 원본 `NOTICE`, 수정 고지 파일이 포함되었는지 자동 검사하며, 순수 `Apache 2.0`으로 잘못 태깅하면 배포를 차단한다.
+  - 순수 `Apache 2.0` 베이스 모델에서 파생된 경우에만 가중치 라이선스를 `Apache 2.0`으로 설정할 수 있다.
+
+---
+
+## 범위에서 제외할 것
+
+- 대규모 멀티노드 GPU 클러스터 기반 사전학습(Pre-training) 및 전통적 대규모 Gradient Descent 파인튜닝 파이프라인
+- 멀티테넌트 클라우드 SaaS 운영 및 사용자 화면과 트레이스 데이터의 외부 서버 자동 업로드
+- 모바일 OS(Android, iOS) 네이티브 제어 드라이버 및 모바일 전용 벤치마크(1차 범위는 데스크톱과 웹 Computer Use에 집중)
+- `omai-1.0` 기반 파생 가중치에 대한 임의의 Apache 2.0 재라이선스
+- 상용 AI 모델 자체의 가중치 수정(상용 모델은 WSP 에이전트 및 Fallback 추론 용도로만 사용)
+
+---
+
+## 예외 상황과 주의점
+
+1. **가중치 손상 및 발산(NaN/Inf, Catastrophic Forgetting)**:
+   - 에이전트가 생성한 가중치 수정 스크립트는 항상 격리된 복사본과 샌드박스 환경에서 실행한다.
+   - 추론 출력에 `NaN`이나 `Inf`가 발생하거나, 로컬 실패셋에만 과적합되어 퍼블릭 벤치마크 점수가 하락하면 즉시 체크포인트를 폐기하고 직전 안정 버전으로 복구한다.
+2. **프라이버시 및 민감 정보 노출**:
+   - 로컬 화면 캡처와 UI 텍스트에 비밀번호, API 키, 금융 정보, 사내 기밀이 포함될 수 있다.
+   - 기본 제외 앱과 도메인 목록(비밀번호 관리자, 은행과 결제 페이지 등)과 정규식 기반 PII 마스킹을 기본 활성화하고, 트레이스 보관 기간(TTL) 설정 및 원클릭 전체 삭제 기능을 제공한다.
+3. **로컬 하드웨어 호환성 (`VLX-Decide-1.0-2B`)**:
+   - `VLX-Decide-1.0-2B` 공식 추론 스택은 CUDA BF16, `flash-linear-attention`, `causal-conv1d`, `Triton`에 의존한다.
+   - Apple Silicon Mac 등 비-CUDA 로컬 환경에서는 실행 전 환경 진단을 수행하고, CPU/MPS 호환 백엔드 또는 로컬 네트워크의 CUDA GPU 워커로 위임하는 경로를 명확히 안내한다.
+4. **상용 AI 비용 폭주 및 무한 Fallback 루프**:
+   - WSP 자동 루프에는 최대 반복 횟수, 최대 실행 시간, 상용 API 비용 상한(Budget Cap)을 필수 설정으로 둔다.
+   - 동일 화면과 동일 스텝에서 연속 Fallback이 반복될 때를 감지하는 Circuit Breaker를 두어 무한 루프를 방지한다.
+5. **라이선스 위반 리스크**:
+   - `omai-1.0` 파생 모델의 상용 활용 시 연 매출 US $10M 한도 안내를 모델 카드와 CLI 경고에 명시하고, 잘못된 라이선스 태그로 허깅페이스에 업로드되는 사고를 사전 검증으로 막는다.
+
+---
+
+## 완료 기준
+
+- [ ] `omlab/VLX-Decide-1.0-2B` 로컬 체크포인트를 모델 어댑터로 로드하고 단일 포워드 패스 추론(`cu_decide`)이 정상 동작한다.
+- [ ] 공식 퍼블릭 Computer-Use 벤치마크 3종(ScreenSpot-v2/Pro, Multimodal-Mind2Web, OSWorld-G/OSWorld)의 베이스라인 점수가 재현 가능한 리포트로 산출된다.
+- [ ] Claude, Codex, Antigravity, Grok 중 최소 1개 이상 상용 AI 에이전트를 연결한 WSP 튜닝 루프가 실행되어, 3종 벤치마크 중 하나 이상에서 베이스라인 대비 측정 가능한 점수 향상을 달성하고 나머지 벤치마크 회귀가 허용치 이내임을 검증한다.
+- [ ] MCP 서버(`stdio` 및 로컬 `HTTP/SSE`)가 기동되고 `cu_decide`, `cu_record_trace`, `bench_eval`, `wsp_run`, `wsp_status`, `wsp_rollback`, `model_publish` 툴이 MCP 클라이언트에서 정상 호출된다.
+- [ ] 로컬 우선 실행에서 저신뢰나 실패 시 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 로컬 처리 비율 및 추정 절감 토큰 집계가 엔드투엔드로 동작한다.
+- [ ] 누적 트레이스 기반 주기적 WSP 자가개선 루프가 실행되어, 검증 통과 시 체크포인트 핫스왑과 미달 시 자동 롤백이 정상 동작한다.
+- [ ] `model_publish`가 허깅페이스 배포 패키지를 생성하며, `VLX-Decide-1.0-2B` 파생 모델에 대해 `omai-1.0` 라이선스, `NOTICE`, 수정 고지 포함 여부를 검증하고 순수 Apache 2.0 오표기를 차단한다.
+- [ ] `CLAUDE.md`의 `<!-- preconquer:prd:start -->` ~ `<!-- preconquer:prd:end -->` 구역에 `docs/prd/weight-space-programming-for-computer-use-decision-models.md` 참조가 유지되어 있다.
