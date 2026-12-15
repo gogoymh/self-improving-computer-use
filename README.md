@@ -44,7 +44,7 @@ flowchart LR
 | `crates/wsp-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, zero-copy `safetensors` mmap loading |
 | `crates/wsp-bench` | Loaders and evaluation harness for all 10 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization + 2 E2E Release) |
 | `crates/wsp-wsp` | Declarative Weight-Edit IR (`wsp-edit-ir/1`), mmap tensor inspector, copy-on-write streaming `safetensors` writer, `NaN`/`Inf` & schema integrity guard, and WSP tuning loop with automatic rollback |
-| `crates/wsp-publish` | Hugging Face Hub packaging verifier, license lineage guard (blocks relabeling `omai-1.0` derivatives as Apache-2.0), model card generator, and `--dry-run` / upload CLI |
+| `crates/wsp-publish` | Hugging Face Hub packaging verifier, license lineage guard, model card generator, and `--dry-run` / upload CLI |
 | `crates/wsp-cli` | Single binary `wsp-cu-dm` exposing `bench_eval`, `wsp_run`, `wsp_apply`, `wsp_inspect`, `model_publish`, and `parity_check` |
 
 ---
@@ -177,7 +177,7 @@ model = AutoModel.from_pretrained(
 ## Credits & License
 
 - **Weight-Space Programming**: Inspired by [`Boom5426/Awesome-Weight-Space-Programming`](https://github.com/Boom5426/Awesome-Weight-Space-Programming)
-- **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache-2.0, built on `Qwen/Qwen3.5-2B`)
-- **Published Model**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (Apache-2.0)
+- **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, built on `Qwen/Qwen3.5-2B`)
+- **Published Model**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (Apache 2.0)
 - **Built for**: [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/)
-- **License**: All Rust code in this repository and the published `preconquer/computer-use-2b-v1` weights are licensed under **Apache-2.0** ([`LICENSE`](LICENSE)). `omlab/VLX-Decide-1.0-2B` (`omai-1.0`) is used strictly as an evaluation comparison baseline, and `model_publish` blocks relabeling `omai-1.0` derivatives as Apache-2.0.
+- **License**: [Apache 2.0](LICENSE)
