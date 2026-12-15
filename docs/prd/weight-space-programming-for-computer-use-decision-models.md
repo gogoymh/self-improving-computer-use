@@ -38,7 +38,7 @@
 3. Computer-Use 스텝마다 클라이언트가 `cu_decide` MCP 툴에 현재 화면(스크린샷과 상태), 지시문, 후보 UI 요소와 액션 목록(좌표, `bbox`, 라벨 포함)을 전달한다.
 4. 모델 어댑터가 OS별 DPI 스케일링을 정규화하고 모델 형식에 맞게 전처리(예: `d3.1-nano`용 Set-of-Marks 오버레이 및 정규화 좌표 직렬화, `VLX-Decide`용 네이티브 `marks` 또는 `text` 스키마 변환)를 수행한 뒤 단일 포워드 패스로 후보별 보정 확률 분포를 계산해 반환한다.
    - **고신뢰(임계값 이상)**: 로컬 모델이 선택한 액션을 즉시 실행한다(상용 AI 토큰 미소모).
-   - **저신뢰, 지연 초과, 또는 실행 실패**: `needs_fallback: true`를 반환하거나 라우터가 설정된 우선순위의 상용 AI 모델로 자동 전환한다.
+   - **저신뢰, 실행 실패, 또는 런타임 오류**: `needs_fallback: true`를 반환하거나 라우터가 설정된 우선순위의 상용 AI 모델로 자동 전환한다.
 5. 상용 모델이 작업을 해결하면 `cu_record_trace`가 민감 정보를 제외한 `(관찰, 후보, 성공 액션, 결과)` 트레이스를 로컬 저장소에 기록한다.
 
 ### 흐름 3: 누적 트레이스 기반 주기적 WSP 자가개선
@@ -59,8 +59,7 @@
 - **무컴파일 설치**: Linux 전용 네이티브 커널(`flash-linear-attention`, `causal-conv1d`, `Triton`)을 필수 설치 항목에서 제외하고, 표준 PyTorch 및 경량 추론 런타임만으로 macOS와 Windows에서 설치와 실행이 완료되어야 한다.
 - **CPU-only 경량 실행 프로파일**:
   - GPU가 없는 환경에서 2B 모델이 일반 노트북 RAM(8GB~16GB) 안에 상주하도록 **양자화 추론(INT8/INT4, 예: torchao 또는 ONNX Runtime)** 옵션을 제공한다.
-  - CPU 비전 인코딩 지연을 줄이기 위해 입력 이미지 해상도 자동 조절 프로파일(예: CPU 모드 기본 0.5~0.8MP, GPU 모드 최대 1.6MP)과 CPU 스레드 수 상한 설정을 제공한다.
-  - 추론 지연 시간 상한(Latency Timeout)을 초과하면 상용 모델 Fallback으로 넘길 수 있게 한다.
+  - CPU 비전 인코딩 부담을 줄이기 위해 입력 이미지 해상도 조절 프로파일(예: CPU 모드 기본 0.5~0.8MP, GPU 모드 최대 1.6MP)과 CPU 스레드 수 상한 설정을 제공한다.
 - **OS 좌표 정규화 및 권한 진단**:
   - macOS Retina(HiDPI)와 Windows 배율(125%, 150%, 200% DPI Scaling) 환경에서 스크린샷 해상도와 실제 OS 클릭 좌표 간의 오차가 없도록 통합 좌표 정규화 계층을 제공한다.
   - macOS 접근성(Accessibility) 및 화면 기록(Screen Recording) 권한과 Windows UI Automation(UIA) 접근 권한 상태를 사전 진단하고, 미허용 시 구체적인 설정 안내를 반환한다.
@@ -93,8 +92,7 @@
 - Fallback 트리거 조건을 설정 파일로 제어할 수 있어야 한다.
   - Top-1 보정 확률이 임계값 미만(기본 `< 0.70`)
   - Top-1과 Top-2 확률 마진이 임계값 미만(기본 `< 0.15`)
-  - 추론 지연 시간이 설정한 상한(예: CPU 모드 3초)을 초과
-  - 액션 실행 후 화면 상태 변화 없음 또는 실행 오류 발생
+  - 액션 실행 후 화면 상태 변화 없음, 실행 오류, 또는 로컬 추론 런타임 오류(OOM 등) 발생
 - 상용 모델 호출 시 사용자 설정 우선순위에 따라 Claude, Codex, Antigravity, Grok으로 전환한다.
 - 로컬 처리 비율, Fallback 비율, 평균 로컬 추론 지연, 추정 절감 토큰 수 및 비용을 집계해 조회할 수 있어야 한다.
 - 트레이스 저장 시 비밀번호 입력창, 결제와 인증 화면, 사용자 지정 제외 앱과 도메인은 자동 제외하고 텍스트 내 PII(이메일, 토큰, 키 등)를 마스킹한다.
@@ -135,9 +133,9 @@
 
 ## 예외 상황과 주의점
 
-1. **GPU 없는 CPU-only 환경의 지연 시간 및 메모리 압박**:
+1. **GPU 없는 CPU-only 환경의 메모리 압박 및 양자화 보정**:
    - 2.21B 모델도 원본 FP32 기준 ~8.8GB, BF16 기준 ~4.4GB를 차지하므로 RAM 8GB~16GB 노트북에서 스왑이 발생할 수 있다.
-   - CPU-only 환경에서는 INT8/INT4 양자화 프로파일과 입력 이미지 해상도 축소, 스레드 상한, 추론 지연 타임아웃 Fallback을 기본 제공한다.
+   - CPU-only 환경에서는 INT8/INT4 양자화 프로파일, 입력 이미지 해상도 축소, 스레드 상한을 기본 제공한다.
    - 양자화 적용 시 확률 보정(calibration)이 틀어질 수 있으므로, 양자화 전후 벤치마크 정확도와 Fallback 임계값 보정 검사를 포함한다.
 2. **macOS와 Windows OS 특이점 (HiDPI, 권한, 경로, 배터리)**:
    - macOS Retina 디스플레이(2x)나 Windows 다중 모니터 및 배율 설정(125% 이상)에서 스크린샷 픽셀 좌표와 클릭 좌표가 어긋날 수 있으므로, 논리 좌표와 물리 좌표 변환 테스트를 필수화한다.
@@ -166,12 +164,12 @@
 ## 완료 기준
 
 - [ ] GPU가 없는 CPU-only 환경(macOS, Windows)과 가속 환경(Apple Silicon MPS, Windows CUDA) 모두에서 Linux 전용 커널 설치 없이 MCP 서버가 기동되고, 메인 어댑터(`vllm-sr/d3.1-nano` + Set-of-Marks 및 좌표 직렬화 전처리)로 단일 포워드 패스 추론(`cu_decide`)이 정상 동작한다.
-- [ ] CPU-only 경량 프로파일(INT8/INT4 양자화, 입력 해상도 조절, 스레드 상한, 지연 시간 초과 시 Fallback)이 16GB 이하 RAM 환경에서 메모리 초과 없이 동작하고, 양자화 전후 정확도 차이가 리포트에 기록된다.
+- [ ] CPU-only 경량 프로파일(INT8/INT4 양자화, 입력 해상도 조절, 스레드 상한)이 16GB 이하 RAM 환경에서 메모리 초과 없이 동작하고, 양자화 전후 정확도와 평균 추론 지연이 리포트에 기록된다.
 - [ ] macOS Retina(HiDPI)와 Windows DPI 배율 환경에서 정규화 좌표와 실제 클릭 좌표 변환이 오차 없이 일치하고, OS 권한(접근성, 화면 기록, UIA) 사전 진단이 동작한다.
 - [ ] 비교 어댑터(`omlab/VLX-Decide-1.0-2B`)가 공통 인터페이스로 로드되어 공식 퍼블릭 Computer-Use 벤치마크 3종(ScreenSpot-v2/Pro, Multimodal-Mind2Web, OSWorld-G/OSWorld)에서 `d3.1-nano`와 `VLX-Decide-1.0-2B`의 베이스라인 비교 리포트가 재현 가능하게 산출된다.
 - [ ] Claude, Codex, Antigravity, Grok 중 최소 1개 이상 상용 AI 에이전트를 연결한 WSP 튜닝 루프가 `vllm-sr/d3.1-nano`에서 실행되어, 3종 벤치마크 중 하나 이상에서 베이스라인 대비 측정 가능한 점수 향상을 달성하고 나머지 벤치마크 회귀가 허용치 이내임을 검증한다.
 - [ ] MCP 서버(`stdio` 및 로컬 `HTTP/SSE`)가 macOS와 Windows에서 기동되고 `cu_decide`, `cu_record_trace`, `bench_eval`, `wsp_run`, `wsp_status`, `wsp_rollback`, `model_publish` 툴이 MCP 클라이언트에서 정상 호출된다.
-- [ ] 로컬 우선 실행에서 저신뢰, 지연 초과, 또는 실패 시 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 로컬 처리 비율 및 추정 절감 토큰 집계가 엔드투엔드로 동작한다.
+- [ ] 로컬 우선 실행에서 저신뢰, 실행 실패, 또는 런타임 오류 시 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 로컬 처리 비율 및 추정 절감 토큰 집계가 엔드투엔드로 동작한다.
 - [ ] 누적 트레이스 기반 주기적 WSP 자가개선 루프가 실행되어, 검증 통과 시 체크포인트 핫스왑과 미달 시 자동 롤백이 정상 동작한다.
 - [ ] `model_publish`가 `d3.1-nano` 파생 모델을 순수 `Apache 2.0` 허깅페이스 배포 패키지(`LICENSE`, `NOTICE`, 수정 고지 포함)로 생성하며, `VLX-Decide-1.0-2B` 파생 모델에 대한 순수 Apache 2.0 오표기를 차단한다.
 - [ ] `CLAUDE.md`의 `<!-- preconquer:prd:start -->` ~ `<!-- preconquer:prd:end -->` 구역에 `docs/prd/weight-space-programming-for-computer-use-decision-models.md` 참조가 유지되어 있다.
