@@ -1,0 +1,1727 @@
+{
+  "schema_version": "wsp-experiment-report/1",
+  "generated_at_utc": "2026-12-15T12:49:19.066508+00:00",
+  "hardware": "macos (aarch64)",
+  "rustc_version": "0.1.0",
+  "seed": 42,
+  "vlx_baseline": {
+    "model_name": "omlab/VLX-Decide-1.0-2B (baseline)",
+    "model_path": "/Users/minhyeong/.cache/huggingface/hub/models--omlab--VLX-Decide-1.0-2B/snapshots/722d3d681936bdd8c662fde74d673a9407034d73",
+    "checkpoint_sha256": "b3ea21336534c50067ecdfdfb64b302ca35329f077ac63ef613ceb1e8bcb1422",
+    "device": "metal",
+    "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
+    "seed": 42,
+    "timestamp_utc": "2026-12-15T12:29:23.006171+00:00",
+    "exploration_avg_pct": 73.5576923076923,
+    "holdout_avg_pct": 85.41666666666667,
+    "overall_evaluated_avg_pct": 78.0048076923077,
+    "peak_rss_mb": 8607.25,
+    "avg_latency_ms": 1404.35569036,
+    "benchmarks": [
+      {
+        "benchmark": "ScreenSpotV2",
+        "display_name": "ScreenSpot-v2",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "OS-Copilot/ScreenSpot-v2",
+        "split": "desktop_v2",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 14,
+        "accuracy_pct": 87.5,
+        "mean_gt_prob": 0.7486222835723311,
+        "avg_latency_ms": 1382.40691675,
+        "peak_rss_mb": 8607.25,
+        "note": "Deterministic 16-sample subset (seed=42) from 334 desktop items",
+        "failure_samples": [
+          {
+            "sample_id": "ssv2_6_pc_e18b4420-",
+            "instruction": "Click the element to: open the favourites",
+            "predicted_index": 0,
+            "ground_truth_index": 5,
+            "top1_prob": 0.5317363,
+            "gt_prob": 0.4528556,
+            "margin": 0.07888073
+          },
+          {
+            "sample_id": "ssv2_10_pc_75eae2f4-",
+            "instruction": "Click the element to: forward email",
+            "predicted_index": 1,
+            "ground_truth_index": 7,
+            "top1_prob": 0.49066472,
+            "gt_prob": 0.05317468,
+            "margin": 0.16536438
+          }
+        ]
+      },
+      {
+        "benchmark": "ScreenSpotPro",
+        "display_name": "ScreenSpot-Pro",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "TIGER-Lab/ScreenSpot-Pro",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 11,
+        "accuracy_pct": 68.75,
+        "mean_gt_prob": 0.5311673264950514,
+        "avg_latency_ms": 1444.31112225,
+        "peak_rss_mb": 8607.25,
+        "note": "Deterministic 16-sample subset (seed=42) from 1581 test items",
+        "failure_samples": [
+          {
+            "sample_id": "vmware_macos_28",
+            "instruction": "Click the UI element for: close the larger VM window",
+            "predicted_index": 4,
+            "ground_truth_index": 2,
+            "top1_prob": 0.3461456,
+            "gt_prob": 0.1992409,
+            "margin": 0.1469047
+          },
+          {
+            "sample_id": "vscode_macos_7",
+            "instruction": "Click the UI element for: Open the readme file of the datasets.",
+            "predicted_index": 2,
+            "ground_truth_index": 4,
+            "top1_prob": 0.3608794,
+            "gt_prob": 0.24205917,
+            "margin": 0.11882022
+          },
+          {
+            "sample_id": "vmware_macos_25",
+            "instruction": "Click the UI element for: close the startup disk settings window",
+            "predicted_index": 4,
+            "ground_truth_index": 2,
+            "top1_prob": 0.52569467,
+            "gt_prob": 0.35319734,
+            "margin": 0.17249733
+          },
+          {
+            "sample_id": "vmware_macos_35",
+            "instruction": "Click the UI element for: allocate 8 cores to the VM",
+            "predicted_index": 4,
+            "ground_truth_index": 6,
+            "top1_prob": 0.3782449,
+            "gt_prob": 0.34185806,
+            "margin": 0.036386847
+          },
+          {
+            "sample_id": "vmware_macos_19",
+            "instruction": "Click the UI element for: create a new VM",
+            "predicted_index": 4,
+            "ground_truth_index": 2,
+            "top1_prob": 0.70772445,
+            "gt_prob": 0.01347816,
+            "margin": 0.4689033
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldG",
+        "display_name": "OSWorld-G",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "MMInstruction/OSWorld-G",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 16,
+        "accuracy_pct": 100.0,
+        "mean_gt_prob": 0.8812489621341228,
+        "avg_latency_ms": 1531.8667474375002,
+        "peak_rss_mb": 8607.25,
+        "note": "Deterministic 16-sample subset (seed=42) from 510 test items (with refusal option)",
+        "failure_samples": []
+      },
+      {
+        "benchmark": "MultimodalMind2Web",
+        "display_name": "Multimodal-Mind2Web",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "osunlp/Multimodal-Mind2Web",
+        "split": "test_task",
+        "seed": 42,
+        "sample_count": 13,
+        "correct_count": 8,
+        "accuracy_pct": 61.53846153846154,
+        "mean_gt_prob": 0.5441281223812928,
+        "avg_latency_ms": 1771.1910673846155,
+        "peak_rss_mb": 8607.25,
+        "note": "Deterministic 13-sample subset (seed=42) from 1339 test_task steps (real pos/neg DOM candidates)",
+        "failure_samples": [
+          {
+            "sample_id": "045334c2-4147-4d2f-a7a3-f2624df21651",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 6,
+            "ground_truth_index": 4,
+            "top1_prob": 0.2864081,
+            "gt_prob": 0.15944037,
+            "margin": 0.053209618
+          },
+          {
+            "sample_id": "676f1feb-f4bc-45d5-abfb-7776dac73a95",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 5,
+            "ground_truth_index": 6,
+            "top1_prob": 0.35112584,
+            "gt_prob": 0.23104452,
+            "margin": 0.12008132
+          },
+          {
+            "sample_id": "2f5ab599-3de0-4dbd-9a91-09882c52f29c",
+            "instruction": "Task: Book the cheapest parking spot near Bradley Airport (Target action: [li]  Bradley Airport (BDL), Schoephoester Road, Windsor... -> CLICK)",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.8196888,
+            "gt_prob": 0.15516268,
+            "margin": 0.6645261
+          },
+          {
+            "sample_id": "ad9ce9c9-0a15-4d67-a863-edee825db98b",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [label]  Hotels -> CLICK)",
+            "predicted_index": 7,
+            "ground_truth_index": 3,
+            "top1_prob": 0.35765347,
+            "gt_prob": 0.10796373,
+            "margin": 0.07416722
+          },
+          {
+            "sample_id": "cf8efd41-d1e3-4873-8a08-8baf84174257",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 6,
+            "ground_truth_index": 4,
+            "top1_prob": 0.39181587,
+            "gt_prob": 0.03045697,
+            "margin": 0.11686796
+          }
+        ]
+      },
+      {
+        "benchmark": "Gui360",
+        "display_name": "GUI-360°",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "vyokky/GUI-360",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 8,
+        "accuracy_pct": 50.0,
+        "mean_gt_prob": 0.27475479943677783,
+        "avg_latency_ms": 790.8118880625,
+        "peak_rss_mb": 8607.25,
+        "note": "Deterministic 16-sample subset (seed=42) from 3439 test JSONL traces",
+        "failure_samples": [
+          {
+            "sample_id": "gui360_excel_4s_17530_s1",
+            "instruction": "Create a commercial cleaning schedule template in Excel with columns for Date, Time, Location, Task, Assigned Staff, and Status. (Step 1/3, action: click)",
+            "predicted_index": 4,
+            "ground_truth_index": 2,
+            "top1_prob": 0.2723402,
+            "gt_prob": 0.1017237,
+            "margin": 0.08483863
+          },
+          {
+            "sample_id": "gui360_excel_4s_5580_s1",
+            "instruction": "Create a graph from the Excel data and include any text box values in the graph when pasting it elsewhere. (Step 1/7, action: select_table_range)",
+            "predicted_index": 5,
+            "ground_truth_index": 0,
+            "top1_prob": 0.34375224,
+            "gt_prob": 0.26066118,
+            "margin": 0.08309105
+          },
+          {
+            "sample_id": "gui360_ppt_4s_12310_s1",
+            "instruction": "Create a PowerPoint presentation on homeostasis for 7th-grade biology by adding content to Slide 1. Include a title 'Homeostasis', a definition, its importance, and examples such as body temperature regulation and blood sugar levels. (Step 1/12, action: click)",
+            "predicted_index": 1,
+            "ground_truth_index": 0,
+            "top1_prob": 0.4193283,
+            "gt_prob": 0.16668509,
+            "margin": 0.163293
+          },
+          {
+            "sample_id": "gui360_ppt_4s_7674_s1",
+            "instruction": "Ensure the main slide view is active and visible in the PowerPoint presentation. (Step 1/3, action: click)",
+            "predicted_index": 1,
+            "ground_truth_index": 7,
+            "top1_prob": 0.35530436,
+            "gt_prob": 0.20561802,
+            "margin": 0.14968634
+          },
+          {
+            "sample_id": "gui360_word_4s_18236_s1",
+            "instruction": "Change the color of the red text 'agenty' in the Word document. (Step 1/3, action: select_text)",
+            "predicted_index": 4,
+            "ground_truth_index": 2,
+            "top1_prob": 0.574785,
+            "gt_prob": 0.032457054,
+            "margin": 0.41177297
+          },
+          {
+            "sample_id": "gui360_ppt_3_253_s1",
+            "instruction": "Add an animation effect to Slide 1 ('OVERVIEW OF AGENTS IN VARIOUS DISCIPLINES') in the PowerPoint presentation. (Step 1/4, action: click)",
+            "predicted_index": 1,
+            "ground_truth_index": 7,
+            "top1_prob": 0.31453896,
+            "gt_prob": 0.19809917,
+            "margin": 0.027186483
+          },
+          {
+            "sample_id": "gui360_word_4s_7598_s1",
+            "instruction": "Insert the current date as the revision date into the Word document. (Step 1/2, action: type)",
+            "predicted_index": 7,
+            "ground_truth_index": 1,
+            "top1_prob": 0.29784098,
+            "gt_prob": 0.077079155,
+            "margin": 0.05021864
+          },
+          {
+            "sample_id": "gui360_word_4s_10285_s1",
+            "instruction": "Turn off the 'Show/Hide ¶' option to remove paragraph symbols in the Microsoft Word document. (Step 1/1, action: API)",
+            "predicted_index": 7,
+            "ground_truth_index": 1,
+            "top1_prob": 0.23961358,
+            "gt_prob": 0.22361183,
+            "margin": 0.016001746
+          }
+        ]
+      },
+      {
+        "benchmark": "UiVision",
+        "display_name": "UI-Vision",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "ServiceNow/ui-vision",
+        "split": "element_grounding_basic",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 12,
+        "accuracy_pct": 75.0,
+        "mean_gt_prob": 0.5355384950526059,
+        "avg_latency_ms": 1433.254138,
+        "peak_rss_mb": 8607.25,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 1772 items",
+        "failure_samples": [
+          {
+            "sample_id": "uivision_3",
+            "instruction": "Click the UI element: zoom out",
+            "predicted_index": 0,
+            "ground_truth_index": 2,
+            "top1_prob": 0.3456912,
+            "gt_prob": 0.099010505,
+            "margin": 0.14547418
+          },
+          {
+            "sample_id": "uivision_6",
+            "instruction": "Click the UI element: INSERT SPECIAL CHARACTERS",
+            "predicted_index": 4,
+            "ground_truth_index": 0,
+            "top1_prob": 0.32584664,
+            "gt_prob": 0.223298,
+            "margin": 0.102548644
+          },
+          {
+            "sample_id": "uivision_10",
+            "instruction": "Click the UI element: Rotate the selection",
+            "predicted_index": 7,
+            "ground_truth_index": 3,
+            "top1_prob": 0.37988126,
+            "gt_prob": 0.33242267,
+            "margin": 0.04745859
+          },
+          {
+            "sample_id": "uivision_15",
+            "instruction": "Click the UI element: sort to descending order",
+            "predicted_index": 4,
+            "ground_truth_index": 3,
+            "top1_prob": 0.2725618,
+            "gt_prob": 0.17472969,
+            "margin": 0.014468551
+          }
+        ]
+      },
+      {
+        "benchmark": "VenusBenchGd",
+        "display_name": "VenusBench-GD",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "inclusionAI/VenusBench-GD",
+        "split": "element_grounding_desktop",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 16,
+        "accuracy_pct": 100.0,
+        "mean_gt_prob": 0.74650096334517,
+        "avg_latency_ms": 1463.6318489999996,
+        "peak_rss_mb": 8607.25,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 747 desktop items",
+        "failure_samples": []
+      },
+      {
+        "benchmark": "OmniAct",
+        "display_name": "OmniAct",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "Writer/omniact",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 13,
+        "accuracy_pct": 81.25,
+        "mean_gt_prob": 0.6512606432661414,
+        "avg_latency_ms": 1486.1534271874998,
+        "peak_rss_mb": 8607.25,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 2021 test items",
+        "failure_samples": [
+          {
+            "sample_id": "omniact_1749",
+            "instruction": "Access the feels like temperature indicator for New Delhi",
+            "predicted_index": 3,
+            "ground_truth_index": 1,
+            "top1_prob": 0.19360036,
+            "gt_prob": 0.17705064,
+            "margin": 0.016549721
+          },
+          {
+            "sample_id": "omniact_1446",
+            "instruction": "Secure the conversation with Jack at top",
+            "predicted_index": 1,
+            "ground_truth_index": 4,
+            "top1_prob": 0.23619165,
+            "gt_prob": 0.21349311,
+            "margin": 0.022698537
+          },
+          {
+            "sample_id": "omniact_1987",
+            "instruction": "Set alarm to reoccur on Saturdays and Sundays",
+            "predicted_index": 1,
+            "ground_truth_index": 7,
+            "top1_prob": 0.41741794,
+            "gt_prob": 0.26780432,
+            "margin": 0.11571929
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldVerified",
+        "display_name": "OSWorld-Verified",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "xlangai/OSWorld",
+        "split": "verified",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8607.25,
+        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      },
+      {
+        "benchmark": "VisualWebArena",
+        "display_name": "VisualWebArena",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "VisualWebArena",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8607.25,
+        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      }
+    ]
+  },
+  "d3_baseline": {
+    "model_name": "vllm-sr/d3.1-nano (baseline)",
+    "model_path": "/Users/minhyeong/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b",
+    "checkpoint_sha256": "be805fa60041432f8b11207f31c1dc61984f4eabbd4d43354062e908a6118497",
+    "device": "metal",
+    "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
+    "seed": 42,
+    "timestamp_utc": "2026-12-15T12:38:38.574213+00:00",
+    "exploration_avg_pct": 65.76923076923077,
+    "holdout_avg_pct": 56.25,
+    "overall_evaluated_avg_pct": 62.19951923076923,
+    "peak_rss_mb": 8597.03125,
+    "avg_latency_ms": 1430.6981172560002,
+    "benchmarks": [
+      {
+        "benchmark": "ScreenSpotV2",
+        "display_name": "ScreenSpot-v2",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "OS-Copilot/ScreenSpot-v2",
+        "split": "desktop_v2",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 13,
+        "accuracy_pct": 81.25,
+        "mean_gt_prob": 0.5957418102771044,
+        "avg_latency_ms": 1431.961414,
+        "peak_rss_mb": 8597.03125,
+        "note": "Deterministic 16-sample subset (seed=42) from 334 desktop items",
+        "failure_samples": [
+          {
+            "sample_id": "ssv2_9_pc_07faaa86-",
+            "instruction": "Click the element to: share the current page",
+            "predicted_index": 7,
+            "ground_truth_index": 4,
+            "top1_prob": 0.30944714,
+            "gt_prob": 0.05822882,
+            "margin": 0.008509308
+          },
+          {
+            "sample_id": "ssv2_10_pc_75eae2f4-",
+            "instruction": "Click the element to: forward email",
+            "predicted_index": 5,
+            "ground_truth_index": 7,
+            "top1_prob": 0.2997523,
+            "gt_prob": 0.05545135,
+            "margin": 0.088966236
+          },
+          {
+            "sample_id": "ssv2_11_pc_6ca110ef-",
+            "instruction": "Click the element to: view the always allowed apps",
+            "predicted_index": 6,
+            "ground_truth_index": 0,
+            "top1_prob": 0.32762307,
+            "gt_prob": 0.19281654,
+            "margin": 0.13480653
+          }
+        ]
+      },
+      {
+        "benchmark": "ScreenSpotPro",
+        "display_name": "ScreenSpot-Pro",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "TIGER-Lab/ScreenSpot-Pro",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 11,
+        "accuracy_pct": 68.75,
+        "mean_gt_prob": 0.36766848154366016,
+        "avg_latency_ms": 1532.7484035624998,
+        "peak_rss_mb": 8597.03125,
+        "note": "Deterministic 16-sample subset (seed=42) from 1581 test items",
+        "failure_samples": [
+          {
+            "sample_id": "vmware_macos_28",
+            "instruction": "Click the UI element for: close the larger VM window",
+            "predicted_index": 7,
+            "ground_truth_index": 2,
+            "top1_prob": 0.37930283,
+            "gt_prob": 0.09149134,
+            "margin": 0.25711232
+          },
+          {
+            "sample_id": "vmware_macos_9",
+            "instruction": "Click the UI element for: disconnect the network adaptor of the VM",
+            "predicted_index": 1,
+            "ground_truth_index": 4,
+            "top1_prob": 0.2129921,
+            "gt_prob": 0.19450255,
+            "margin": 0.018489555
+          },
+          {
+            "sample_id": "vscode_macos_7",
+            "instruction": "Click the UI element for: Open the readme file of the datasets.",
+            "predicted_index": 2,
+            "ground_truth_index": 4,
+            "top1_prob": 0.18994099,
+            "gt_prob": 0.14016421,
+            "margin": 0.049776778
+          },
+          {
+            "sample_id": "vivado_windows_78",
+            "instruction": "Click the UI element for: create project in vivado",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.4876931,
+            "gt_prob": 0.30739886,
+            "margin": 0.18029425
+          },
+          {
+            "sample_id": "vmware_macos_19",
+            "instruction": "Click the UI element for: create a new VM",
+            "predicted_index": 1,
+            "ground_truth_index": 2,
+            "top1_prob": 0.34073976,
+            "gt_prob": 0.03778152,
+            "margin": 0.11067459
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldG",
+        "display_name": "OSWorld-G",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "MMInstruction/OSWorld-G",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 15,
+        "accuracy_pct": 93.75,
+        "mean_gt_prob": 0.6000486332923174,
+        "avg_latency_ms": 1493.8469635625,
+        "peak_rss_mb": 8597.03125,
+        "note": "Deterministic 16-sample subset (seed=42) from 510 test items (with refusal option)",
+        "failure_samples": [
+          {
+            "sample_id": "I5RRXeOqSv-0",
+            "instruction": "Locate and click: Set to vertically center align.",
+            "predicted_index": 3,
+            "ground_truth_index": 0,
+            "top1_prob": 0.25382936,
+            "gt_prob": 0.19006753,
+            "margin": 0.06376183
+          }
+        ]
+      },
+      {
+        "benchmark": "MultimodalMind2Web",
+        "display_name": "Multimodal-Mind2Web",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "osunlp/Multimodal-Mind2Web",
+        "split": "test_task",
+        "seed": 42,
+        "sample_count": 13,
+        "correct_count": 7,
+        "accuracy_pct": 53.84615384615385,
+        "mean_gt_prob": 0.4289243599543205,
+        "avg_latency_ms": 1714.8393237692305,
+        "peak_rss_mb": 8597.03125,
+        "note": "Deterministic 13-sample subset (seed=42) from 1339 test_task steps (real pos/neg DOM candidates)",
+        "failure_samples": [
+          {
+            "sample_id": "045334c2-4147-4d2f-a7a3-f2624df21651",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 6,
+            "ground_truth_index": 4,
+            "top1_prob": 0.53606147,
+            "gt_prob": 0.10284874,
+            "margin": 0.43029496
+          },
+          {
+            "sample_id": "2b586b17-3cf1-4f01-9798-b597215a5598",
+            "instruction": "Task: Look for an intern career within Newegg in City of Industry, California, USA, and bookmark it. (Target action: [checkbox]  Interns (1)  -> CLICK)",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.4675084,
+            "gt_prob": 0.34092885,
+            "margin": 0.12657955
+          },
+          {
+            "sample_id": "2f5ab599-3de0-4dbd-9a91-09882c52f29c",
+            "instruction": "Task: Book the cheapest parking spot near Bradley Airport (Target action: [li]  Bradley Airport (BDL), Schoephoester Road, Windsor... -> CLICK)",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.38026333,
+            "gt_prob": 0.2124636,
+            "margin": 0.16779973
+          },
+          {
+            "sample_id": "ad9ce9c9-0a15-4d67-a863-edee825db98b",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [label]  Hotels -> CLICK)",
+            "predicted_index": 1,
+            "ground_truth_index": 3,
+            "top1_prob": 0.27463317,
+            "gt_prob": 0.15237615,
+            "margin": 0.10585432
+          },
+          {
+            "sample_id": "00b3ce2b-5279-4703-b5c7-cd918bcfd9b4",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [div]  Seoul -> CLICK)",
+            "predicted_index": 7,
+            "ground_truth_index": 0,
+            "top1_prob": 0.3913983,
+            "gt_prob": 0.22643109,
+            "margin": 0.115216464
+          },
+          {
+            "sample_id": "cf8efd41-d1e3-4873-8a08-8baf84174257",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 1,
+            "ground_truth_index": 4,
+            "top1_prob": 0.19507512,
+            "gt_prob": 0.13691932,
+            "margin": 0.03147523
+          }
+        ]
+      },
+      {
+        "benchmark": "Gui360",
+        "display_name": "GUI-360°",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "vyokky/GUI-360",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 5,
+        "accuracy_pct": 31.25,
+        "mean_gt_prob": 0.18166251853108406,
+        "avg_latency_ms": 812.9965493750002,
+        "peak_rss_mb": 8597.03125,
+        "note": "Deterministic 16-sample subset (seed=42) from 3439 test JSONL traces",
+        "failure_samples": [
+          {
+            "sample_id": "gui360_excel_4s_17530_s1",
+            "instruction": "Create a commercial cleaning schedule template in Excel with columns for Date, Time, Location, Task, Assigned Staff, and Status. (Step 1/3, action: click)",
+            "predicted_index": 5,
+            "ground_truth_index": 2,
+            "top1_prob": 0.2351683,
+            "gt_prob": 0.06957185,
+            "margin": 0.026771247
+          },
+          {
+            "sample_id": "gui360_excel_4s_13981_s1",
+            "instruction": "Build a Kanban board in Excel for task management by enabling editing, creating columns for 'To Do', 'In Progress', and 'Done', and adding tasks under these columns. (Step 1/7, action: type)",
+            "predicted_index": 5,
+            "ground_truth_index": 2,
+            "top1_prob": 0.17742908,
+            "gt_prob": 0.17327201,
+            "margin": 0.0041570663
+          },
+          {
+            "sample_id": "gui360_word_4_20911_s1",
+            "instruction": "Create a company overview document with sections for company name, mission statement, services/products, and contact information. (Step 1/15, action: API)",
+            "predicted_index": 0,
+            "ground_truth_index": 3,
+            "top1_prob": 0.18137224,
+            "gt_prob": 0.17526461,
+            "margin": 0.0061076283
+          },
+          {
+            "sample_id": "gui360_ppt_4s_12310_s1",
+            "instruction": "Create a PowerPoint presentation on homeostasis for 7th-grade biology by adding content to Slide 1. Include a title 'Homeostasis', a definition, its importance, and examples such as body temperature regulation and blood sugar levels. (Step 1/12, action: click)",
+            "predicted_index": 4,
+            "ground_truth_index": 0,
+            "top1_prob": 0.26449218,
+            "gt_prob": 0.24421461,
+            "margin": 0.016349897
+          },
+          {
+            "sample_id": "gui360_word_4s_8519_s1",
+            "instruction": "Locate the text 'artificial intelligence (AI)' in the Word document using the search box in the navigation pane. (Step 1/6, action: API)",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.2234487,
+            "gt_prob": 0.14126286,
+            "margin": 0.07749213
+          },
+          {
+            "sample_id": "gui360_word_4s_6203_s1",
+            "instruction": "Format the document as a booklet in Microsoft Word. (Step 1/7, action: API)",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.1644421,
+            "gt_prob": 0.10067048,
+            "margin": 0.008894369
+          },
+          {
+            "sample_id": "gui360_ppt_4s_7674_s1",
+            "instruction": "Ensure the main slide view is active and visible in the PowerPoint presentation. (Step 1/3, action: click)",
+            "predicted_index": 0,
+            "ground_truth_index": 7,
+            "top1_prob": 0.16371404,
+            "gt_prob": 0.154899,
+            "margin": 0.008815035
+          },
+          {
+            "sample_id": "gui360_word_4s_18236_s1",
+            "instruction": "Change the color of the red text 'agenty' in the Word document. (Step 1/3, action: select_text)",
+            "predicted_index": 3,
+            "ground_truth_index": 2,
+            "top1_prob": 0.21284923,
+            "gt_prob": 0.079260096,
+            "margin": 0.04676853
+          },
+          {
+            "sample_id": "gui360_excel_4s_17067_s1",
+            "instruction": "Add columns for Budget, Authority, Need, and Timeline to create a BANT framework in the Excel spreadsheet. (Step 1/6, action: click)",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.20585254,
+            "gt_prob": 0.1030399,
+            "margin": 0.014646798
+          },
+          {
+            "sample_id": "gui360_word_4s_7598_s1",
+            "instruction": "Insert the current date as the revision date into the Word document. (Step 1/2, action: type)",
+            "predicted_index": 0,
+            "ground_truth_index": 1,
+            "top1_prob": 0.20826782,
+            "gt_prob": 0.13206638,
+            "margin": 0.029757112
+          }
+        ]
+      },
+      {
+        "benchmark": "UiVision",
+        "display_name": "UI-Vision",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "ServiceNow/ui-vision",
+        "split": "element_grounding_basic",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 6,
+        "accuracy_pct": 37.5,
+        "mean_gt_prob": 0.28665755735710263,
+        "avg_latency_ms": 1457.5019868750003,
+        "peak_rss_mb": 8597.03125,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 1772 items",
+        "failure_samples": [
+          {
+            "sample_id": "uivision_1",
+            "instruction": "Click the UI element: calligraphic line",
+            "predicted_index": 3,
+            "ground_truth_index": 4,
+            "top1_prob": 0.43733191,
+            "gt_prob": 0.22907595,
+            "margin": 0.20825596
+          },
+          {
+            "sample_id": "uivision_3",
+            "instruction": "Click the UI element: zoom out",
+            "predicted_index": 0,
+            "ground_truth_index": 2,
+            "top1_prob": 0.2748238,
+            "gt_prob": 0.12744553,
+            "margin": 0.1270372
+          },
+          {
+            "sample_id": "uivision_4",
+            "instruction": "Click the UI element: customize toolbar",
+            "predicted_index": 0,
+            "ground_truth_index": 6,
+            "top1_prob": 0.43731916,
+            "gt_prob": 0.22816445,
+            "margin": 0.1708585
+          },
+          {
+            "sample_id": "uivision_6",
+            "instruction": "Click the UI element: INSERT SPECIAL CHARACTERS",
+            "predicted_index": 6,
+            "ground_truth_index": 0,
+            "top1_prob": 0.22891086,
+            "gt_prob": 0.10421917,
+            "margin": 0.02342382
+          },
+          {
+            "sample_id": "uivision_8",
+            "instruction": "Click the UI element: audacity recording meter toolbar",
+            "predicted_index": 0,
+            "ground_truth_index": 1,
+            "top1_prob": 0.29575893,
+            "gt_prob": 0.1915239,
+            "margin": 0.10423504
+          },
+          {
+            "sample_id": "uivision_10",
+            "instruction": "Click the UI element: Rotate the selection",
+            "predicted_index": 7,
+            "ground_truth_index": 3,
+            "top1_prob": 0.44701898,
+            "gt_prob": 0.11866929,
+            "margin": 0.31990534
+          },
+          {
+            "sample_id": "uivision_11",
+            "instruction": "Click the UI element: delete series",
+            "predicted_index": 2,
+            "ground_truth_index": 3,
+            "top1_prob": 0.28772146,
+            "gt_prob": 0.28683025,
+            "margin": 0.00089120865
+          },
+          {
+            "sample_id": "uivision_12",
+            "instruction": "Click the UI element: clear search",
+            "predicted_index": 5,
+            "ground_truth_index": 3,
+            "top1_prob": 0.43224418,
+            "gt_prob": 0.27302018,
+            "margin": 0.159224
+          },
+          {
+            "sample_id": "uivision_14",
+            "instruction": "Click the UI element: Zoom options",
+            "predicted_index": 4,
+            "ground_truth_index": 1,
+            "top1_prob": 0.39278165,
+            "gt_prob": 0.09356906,
+            "margin": 0.2309909
+          },
+          {
+            "sample_id": "uivision_15",
+            "instruction": "Click the UI element: sort to descending order",
+            "predicted_index": 2,
+            "ground_truth_index": 3,
+            "top1_prob": 0.1720796,
+            "gt_prob": 0.1290451,
+            "margin": 0.013833627
+          }
+        ]
+      },
+      {
+        "benchmark": "VenusBenchGd",
+        "display_name": "VenusBench-GD",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "inclusionAI/VenusBench-GD",
+        "split": "element_grounding_desktop",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 12,
+        "accuracy_pct": 75.0,
+        "mean_gt_prob": 0.43333069141954184,
+        "avg_latency_ms": 1563.21912225,
+        "peak_rss_mb": 8597.03125,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 747 desktop items",
+        "failure_samples": [
+          {
+            "sample_id": "venus_1",
+            "instruction": "Find the 'Ai' icon in the application interface.",
+            "predicted_index": 3,
+            "ground_truth_index": 6,
+            "top1_prob": 0.33553842,
+            "gt_prob": 0.22066794,
+            "margin": 0.10668716
+          },
+          {
+            "sample_id": "venus_3",
+            "instruction": "Find the download icon.",
+            "predicted_index": 0,
+            "ground_truth_index": 6,
+            "top1_prob": 0.36641335,
+            "gt_prob": 0.15278417,
+            "margin": 0.21362919
+          },
+          {
+            "sample_id": "venus_14",
+            "instruction": "Find the text \"License Information\" in the settings menu.",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.33851156,
+            "gt_prob": 0.22047564,
+            "margin": 0.11803591
+          },
+          {
+            "sample_id": "venus_15",
+            "instruction": "Find the text \"Allow access\".",
+            "predicted_index": 4,
+            "ground_truth_index": 6,
+            "top1_prob": 0.3197611,
+            "gt_prob": 0.07058863,
+            "margin": 0.070778176
+          }
+        ]
+      },
+      {
+        "benchmark": "OmniAct",
+        "display_name": "OmniAct",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "Writer/omniact",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 9,
+        "accuracy_pct": 56.25,
+        "mean_gt_prob": 0.3943659516517073,
+        "avg_latency_ms": 1491.747650875,
+        "peak_rss_mb": 8597.03125,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 2021 test items",
+        "failure_samples": [
+          {
+            "sample_id": "omniact_1772",
+            "instruction": "Look up the weather conditions in Tokyo",
+            "predicted_index": 5,
+            "ground_truth_index": 0,
+            "top1_prob": 0.48790908,
+            "gt_prob": 0.09441488,
+            "margin": 0.29339737
+          },
+          {
+            "sample_id": "omniact_1651",
+            "instruction": "Select the setting to change the typography of your text.",
+            "predicted_index": 6,
+            "ground_truth_index": 4,
+            "top1_prob": 0.16209356,
+            "gt_prob": 0.123308815,
+            "margin": 0.022346914
+          },
+          {
+            "sample_id": "omniact_1749",
+            "instruction": "Access the feels like temperature indicator for New Delhi",
+            "predicted_index": 3,
+            "ground_truth_index": 1,
+            "top1_prob": 0.24131441,
+            "gt_prob": 0.08851136,
+            "margin": 0.03909567
+          },
+          {
+            "sample_id": "omniact_1610",
+            "instruction": "In the contacts app, search for the name \"Interviee\".",
+            "predicted_index": 7,
+            "ground_truth_index": 0,
+            "top1_prob": 0.22480622,
+            "gt_prob": 0.2144493,
+            "margin": 0.010356918
+          },
+          {
+            "sample_id": "omniact_1126",
+            "instruction": "Relocate the \"documents\" folders into the \"application\" folder by dragging.",
+            "predicted_index": 3,
+            "ground_truth_index": 4,
+            "top1_prob": 0.378048,
+            "gt_prob": 0.059360553,
+            "margin": 0.071590126
+          },
+          {
+            "sample_id": "omniact_1446",
+            "instruction": "Secure the conversation with Jack at top",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.32395235,
+            "gt_prob": 0.2221282,
+            "margin": 0.10182415
+          },
+          {
+            "sample_id": "omniact_1987",
+            "instruction": "Set alarm to reoccur on Saturdays and Sundays",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.22231732,
+            "gt_prob": 0.1329203,
+            "margin": 0.012729481
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldVerified",
+        "display_name": "OSWorld-Verified",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "xlangai/OSWorld",
+        "split": "verified",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8597.03125,
+        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      },
+      {
+        "benchmark": "VisualWebArena",
+        "display_name": "VisualWebArena",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "VisualWebArena",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8597.03125,
+        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      }
+    ]
+  },
+  "d3_wsp_v1": {
+    "model_name": "d3.1-nano-wsp-v1",
+    "model_path": "artifacts/.wsp_staging/iter_1",
+    "checkpoint_sha256": "be805fa60041432f8b11207f31c1dc61984f4eabbd4d43354062e908a6118497",
+    "device": "metal",
+    "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
+    "seed": 42,
+    "timestamp_utc": "2026-12-15T12:43:39.556667+00:00",
+    "exploration_avg_pct": 65.76923076923077,
+    "holdout_avg_pct": 56.25,
+    "overall_evaluated_avg_pct": 62.19951923076923,
+    "peak_rss_mb": 8625.09375,
+    "avg_latency_ms": 1497.7551609680002,
+    "benchmarks": [
+      {
+        "benchmark": "ScreenSpotV2",
+        "display_name": "ScreenSpot-v2",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "OS-Copilot/ScreenSpot-v2",
+        "split": "desktop_v2",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 13,
+        "accuracy_pct": 81.25,
+        "mean_gt_prob": 0.649594648508355,
+        "avg_latency_ms": 1492.11548175,
+        "peak_rss_mb": 8625.09375,
+        "note": "Deterministic 16-sample subset (seed=42) from 334 desktop items",
+        "failure_samples": [
+          {
+            "sample_id": "ssv2_9_pc_07faaa86-",
+            "instruction": "Click the element to: share the current page",
+            "predicted_index": 7,
+            "ground_truth_index": 4,
+            "top1_prob": 0.3549184,
+            "gt_prob": 0.054453418,
+            "margin": 0.052879244
+          },
+          {
+            "sample_id": "ssv2_10_pc_75eae2f4-",
+            "instruction": "Click the element to: forward email",
+            "predicted_index": 5,
+            "ground_truth_index": 7,
+            "top1_prob": 0.33499828,
+            "gt_prob": 0.047182646,
+            "margin": 0.09690893
+          },
+          {
+            "sample_id": "ssv2_11_pc_6ca110ef-",
+            "instruction": "Click the element to: view the always allowed apps",
+            "predicted_index": 6,
+            "ground_truth_index": 0,
+            "top1_prob": 0.34290966,
+            "gt_prob": 0.20756277,
+            "margin": 0.13534689
+          }
+        ]
+      },
+      {
+        "benchmark": "ScreenSpotPro",
+        "display_name": "ScreenSpot-Pro",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "TIGER-Lab/ScreenSpot-Pro",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 11,
+        "accuracy_pct": 68.75,
+        "mean_gt_prob": 0.40303073136601597,
+        "avg_latency_ms": 1518.0141301875,
+        "peak_rss_mb": 8625.09375,
+        "note": "Deterministic 16-sample subset (seed=42) from 1581 test items",
+        "failure_samples": [
+          {
+            "sample_id": "vmware_macos_28",
+            "instruction": "Click the UI element for: close the larger VM window",
+            "predicted_index": 7,
+            "ground_truth_index": 2,
+            "top1_prob": 0.44108954,
+            "gt_prob": 0.08690175,
+            "margin": 0.32248777
+          },
+          {
+            "sample_id": "vscode_macos_7",
+            "instruction": "Click the UI element for: Open the readme file of the datasets.",
+            "predicted_index": 2,
+            "ground_truth_index": 4,
+            "top1_prob": 0.21730524,
+            "gt_prob": 0.15837903,
+            "margin": 0.05892621
+          },
+          {
+            "sample_id": "vivado_windows_78",
+            "instruction": "Click the UI element for: create project in vivado",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.5530678,
+            "gt_prob": 0.30663872,
+            "margin": 0.24642909
+          },
+          {
+            "sample_id": "vmware_macos_19",
+            "instruction": "Click the UI element for: create a new VM",
+            "predicted_index": 1,
+            "ground_truth_index": 2,
+            "top1_prob": 0.35065058,
+            "gt_prob": 0.031241523,
+            "margin": 0.07800549
+          },
+          {
+            "sample_id": "vmware_macos_33",
+            "instruction": "Click the UI element for: view snapshot details",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.2629622,
+            "gt_prob": 0.25527966,
+            "margin": 0.007682532
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldG",
+        "display_name": "OSWorld-G",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "MMInstruction/OSWorld-G",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 15,
+        "accuracy_pct": 93.75,
+        "mean_gt_prob": 0.6474256133660674,
+        "avg_latency_ms": 1596.3670234374997,
+        "peak_rss_mb": 8625.09375,
+        "note": "Deterministic 16-sample subset (seed=42) from 510 test items (with refusal option)",
+        "failure_samples": [
+          {
+            "sample_id": "I5RRXeOqSv-0",
+            "instruction": "Locate and click: Set to vertically center align.",
+            "predicted_index": 3,
+            "ground_truth_index": 0,
+            "top1_prob": 0.26464993,
+            "gt_prob": 0.20702799,
+            "margin": 0.05762194
+          }
+        ]
+      },
+      {
+        "benchmark": "MultimodalMind2Web",
+        "display_name": "Multimodal-Mind2Web",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "osunlp/Multimodal-Mind2Web",
+        "split": "test_task",
+        "seed": 42,
+        "sample_count": 13,
+        "correct_count": 7,
+        "accuracy_pct": 53.84615384615385,
+        "mean_gt_prob": 0.4565039620949672,
+        "avg_latency_ms": 1771.3699423846153,
+        "peak_rss_mb": 8625.09375,
+        "note": "Deterministic 13-sample subset (seed=42) from 1339 test_task steps (real pos/neg DOM candidates)",
+        "failure_samples": [
+          {
+            "sample_id": "045334c2-4147-4d2f-a7a3-f2624df21651",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 6,
+            "ground_truth_index": 4,
+            "top1_prob": 0.58984107,
+            "gt_prob": 0.10573271,
+            "margin": 0.48410836
+          },
+          {
+            "sample_id": "2b586b17-3cf1-4f01-9798-b597215a5598",
+            "instruction": "Task: Look for an intern career within Newegg in City of Industry, California, USA, and bookmark it. (Target action: [checkbox]  Interns (1)  -> CLICK)",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.54032266,
+            "gt_prob": 0.34059107,
+            "margin": 0.19973159
+          },
+          {
+            "sample_id": "2f5ab599-3de0-4dbd-9a91-09882c52f29c",
+            "instruction": "Task: Book the cheapest parking spot near Bradley Airport (Target action: [li]  Bradley Airport (BDL), Schoephoester Road, Windsor... -> CLICK)",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.41387475,
+            "gt_prob": 0.2343192,
+            "margin": 0.17955555
+          },
+          {
+            "sample_id": "ad9ce9c9-0a15-4d67-a863-edee825db98b",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [label]  Hotels -> CLICK)",
+            "predicted_index": 1,
+            "ground_truth_index": 3,
+            "top1_prob": 0.28768963,
+            "gt_prob": 0.1468694,
+            "margin": 0.104160994
+          },
+          {
+            "sample_id": "00b3ce2b-5279-4703-b5c7-cd918bcfd9b4",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [div]  Seoul -> CLICK)",
+            "predicted_index": 7,
+            "ground_truth_index": 0,
+            "top1_prob": 0.41984197,
+            "gt_prob": 0.21922155,
+            "margin": 0.1275258
+          },
+          {
+            "sample_id": "cf8efd41-d1e3-4873-8a08-8baf84174257",
+            "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+            "predicted_index": 1,
+            "ground_truth_index": 4,
+            "top1_prob": 0.19040965,
+            "gt_prob": 0.15579617,
+            "margin": 0.0062378794
+          }
+        ]
+      },
+      {
+        "benchmark": "Gui360",
+        "display_name": "GUI-360°",
+        "role": "exploration",
+        "status": "evaluated",
+        "dataset_repo": "vyokky/GUI-360",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 5,
+        "accuracy_pct": 31.25,
+        "mean_gt_prob": 0.1961643504910171,
+        "avg_latency_ms": 820.9444686874999,
+        "peak_rss_mb": 8625.09375,
+        "note": "Deterministic 16-sample subset (seed=42) from 3439 test JSONL traces",
+        "failure_samples": [
+          {
+            "sample_id": "gui360_excel_4s_17530_s1",
+            "instruction": "Create a commercial cleaning schedule template in Excel with columns for Date, Time, Location, Task, Assigned Staff, and Status. (Step 1/3, action: click)",
+            "predicted_index": 5,
+            "ground_truth_index": 2,
+            "top1_prob": 0.2586432,
+            "gt_prob": 0.06661338,
+            "margin": 0.056564987
+          },
+          {
+            "sample_id": "gui360_word_4_20911_s1",
+            "instruction": "Create a company overview document with sections for company name, mission statement, services/products, and contact information. (Step 1/15, action: API)",
+            "predicted_index": 0,
+            "ground_truth_index": 3,
+            "top1_prob": 0.19944437,
+            "gt_prob": 0.17382249,
+            "margin": 0.025621876
+          },
+          {
+            "sample_id": "gui360_ppt_4s_12310_s1",
+            "instruction": "Create a PowerPoint presentation on homeostasis for 7th-grade biology by adding content to Slide 1. Include a title 'Homeostasis', a definition, its importance, and examples such as body temperature regulation and blood sugar levels. (Step 1/12, action: click)",
+            "predicted_index": 4,
+            "ground_truth_index": 0,
+            "top1_prob": 0.31516087,
+            "gt_prob": 0.26046076,
+            "margin": 0.054700106
+          },
+          {
+            "sample_id": "gui360_word_4s_8519_s1",
+            "instruction": "Locate the text 'artificial intelligence (AI)' in the Word document using the search box in the navigation pane. (Step 1/6, action: API)",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.24424769,
+            "gt_prob": 0.16047466,
+            "margin": 0.08377303
+          },
+          {
+            "sample_id": "gui360_word_4s_6203_s1",
+            "instruction": "Format the document as a booklet in Microsoft Word. (Step 1/7, action: API)",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.18479824,
+            "gt_prob": 0.09858698,
+            "margin": 0.02134332
+          },
+          {
+            "sample_id": "gui360_ppt_4s_7674_s1",
+            "instruction": "Ensure the main slide view is active and visible in the PowerPoint presentation. (Step 1/3, action: click)",
+            "predicted_index": 0,
+            "ground_truth_index": 7,
+            "top1_prob": 0.17331034,
+            "gt_prob": 0.16337802,
+            "margin": 0.009932324
+          },
+          {
+            "sample_id": "gui360_word_4s_18236_s1",
+            "instruction": "Change the color of the red text 'agenty' in the Word document. (Step 1/3, action: select_text)",
+            "predicted_index": 3,
+            "ground_truth_index": 2,
+            "top1_prob": 0.2147479,
+            "gt_prob": 0.0782224,
+            "margin": 0.036995575
+          },
+          {
+            "sample_id": "gui360_excel_4s_17067_s1",
+            "instruction": "Add columns for Budget, Authority, Need, and Timeline to create a BANT framework in the Excel spreadsheet. (Step 1/6, action: click)",
+            "predicted_index": 2,
+            "ground_truth_index": 7,
+            "top1_prob": 0.2403086,
+            "gt_prob": 0.10131201,
+            "margin": 0.05617757
+          },
+          {
+            "sample_id": "gui360_word_4s_7598_s1",
+            "instruction": "Insert the current date as the revision date into the Word document. (Step 1/2, action: type)",
+            "predicted_index": 0,
+            "ground_truth_index": 1,
+            "top1_prob": 0.23294201,
+            "gt_prob": 0.12105461,
+            "margin": 0.042526692
+          },
+          {
+            "sample_id": "gui360_word_4s_10285_s1",
+            "instruction": "Turn off the 'Show/Hide ¶' option to remove paragraph symbols in the Microsoft Word document. (Step 1/1, action: API)",
+            "predicted_index": 7,
+            "ground_truth_index": 1,
+            "top1_prob": 0.180117,
+            "gt_prob": 0.16680975,
+            "margin": 0.013307244
+          }
+        ]
+      },
+      {
+        "benchmark": "UiVision",
+        "display_name": "UI-Vision",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "ServiceNow/ui-vision",
+        "split": "element_grounding_basic",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 6,
+        "accuracy_pct": 37.5,
+        "mean_gt_prob": 0.3043310008943081,
+        "avg_latency_ms": 1645.534031125,
+        "peak_rss_mb": 8625.09375,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 1772 items",
+        "failure_samples": [
+          {
+            "sample_id": "uivision_1",
+            "instruction": "Click the UI element: calligraphic line",
+            "predicted_index": 3,
+            "ground_truth_index": 4,
+            "top1_prob": 0.4673505,
+            "gt_prob": 0.2639186,
+            "margin": 0.2034319
+          },
+          {
+            "sample_id": "uivision_3",
+            "instruction": "Click the UI element: zoom out",
+            "predicted_index": 0,
+            "ground_truth_index": 2,
+            "top1_prob": 0.31179315,
+            "gt_prob": 0.1334923,
+            "margin": 0.14605887
+          },
+          {
+            "sample_id": "uivision_4",
+            "instruction": "Click the UI element: customize toolbar",
+            "predicted_index": 0,
+            "ground_truth_index": 6,
+            "top1_prob": 0.4796177,
+            "gt_prob": 0.19814216,
+            "margin": 0.19718489
+          },
+          {
+            "sample_id": "uivision_6",
+            "instruction": "Click the UI element: INSERT SPECIAL CHARACTERS",
+            "predicted_index": 4,
+            "ground_truth_index": 0,
+            "top1_prob": 0.24604748,
+            "gt_prob": 0.10040421,
+            "margin": 0.022146642
+          },
+          {
+            "sample_id": "uivision_8",
+            "instruction": "Click the UI element: audacity recording meter toolbar",
+            "predicted_index": 0,
+            "ground_truth_index": 1,
+            "top1_prob": 0.33668584,
+            "gt_prob": 0.1797678,
+            "margin": 0.15691803
+          },
+          {
+            "sample_id": "uivision_10",
+            "instruction": "Click the UI element: Rotate the selection",
+            "predicted_index": 7,
+            "ground_truth_index": 3,
+            "top1_prob": 0.5167571,
+            "gt_prob": 0.09812289,
+            "margin": 0.3879945
+          },
+          {
+            "sample_id": "uivision_11",
+            "instruction": "Click the UI element: delete series",
+            "predicted_index": 2,
+            "ground_truth_index": 3,
+            "top1_prob": 0.34071183,
+            "gt_prob": 0.29291782,
+            "margin": 0.047794014
+          },
+          {
+            "sample_id": "uivision_12",
+            "instruction": "Click the UI element: clear search",
+            "predicted_index": 5,
+            "ground_truth_index": 3,
+            "top1_prob": 0.4832031,
+            "gt_prob": 0.26109198,
+            "margin": 0.22211114
+          },
+          {
+            "sample_id": "uivision_14",
+            "instruction": "Click the UI element: Zoom options",
+            "predicted_index": 4,
+            "ground_truth_index": 1,
+            "top1_prob": 0.47821006,
+            "gt_prob": 0.07155213,
+            "margin": 0.31659538
+          },
+          {
+            "sample_id": "uivision_15",
+            "instruction": "Click the UI element: sort to descending order",
+            "predicted_index": 2,
+            "ground_truth_index": 3,
+            "top1_prob": 0.19004193,
+            "gt_prob": 0.11658661,
+            "margin": 0.010590583
+          }
+        ]
+      },
+      {
+        "benchmark": "VenusBenchGd",
+        "display_name": "VenusBench-GD",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "inclusionAI/VenusBench-GD",
+        "split": "element_grounding_desktop",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 12,
+        "accuracy_pct": 75.0,
+        "mean_gt_prob": 0.4757799122016877,
+        "avg_latency_ms": 1609.76224475,
+        "peak_rss_mb": 8625.09375,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 747 desktop items",
+        "failure_samples": [
+          {
+            "sample_id": "venus_1",
+            "instruction": "Find the 'Ai' icon in the application interface.",
+            "predicted_index": 3,
+            "ground_truth_index": 6,
+            "top1_prob": 0.3574511,
+            "gt_prob": 0.21264249,
+            "margin": 0.11171296
+          },
+          {
+            "sample_id": "venus_3",
+            "instruction": "Find the download icon.",
+            "predicted_index": 0,
+            "ground_truth_index": 6,
+            "top1_prob": 0.42974058,
+            "gt_prob": 0.13590026,
+            "margin": 0.29384032
+          },
+          {
+            "sample_id": "venus_14",
+            "instruction": "Find the text \"License Information\" in the settings menu.",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.41015095,
+            "gt_prob": 0.22639781,
+            "margin": 0.18375313
+          },
+          {
+            "sample_id": "venus_15",
+            "instruction": "Find the text \"Allow access\".",
+            "predicted_index": 4,
+            "ground_truth_index": 6,
+            "top1_prob": 0.38716185,
+            "gt_prob": 0.0525044,
+            "margin": 0.12546897
+          }
+        ]
+      },
+      {
+        "benchmark": "OmniAct",
+        "display_name": "OmniAct",
+        "role": "holdout_generalization",
+        "status": "evaluated",
+        "dataset_repo": "Writer/omniact",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 16,
+        "correct_count": 9,
+        "accuracy_pct": 56.25,
+        "mean_gt_prob": 0.43271136679686606,
+        "avg_latency_ms": 1579.2367369375,
+        "peak_rss_mb": 8625.09375,
+        "note": "Holdout deterministic 16-sample subset (seed=42) from 2021 test items",
+        "failure_samples": [
+          {
+            "sample_id": "omniact_1772",
+            "instruction": "Look up the weather conditions in Tokyo",
+            "predicted_index": 5,
+            "ground_truth_index": 0,
+            "top1_prob": 0.54371625,
+            "gt_prob": 0.08028026,
+            "margin": 0.3454432
+          },
+          {
+            "sample_id": "omniact_1651",
+            "instruction": "Select the setting to change the typography of your text.",
+            "predicted_index": 2,
+            "ground_truth_index": 4,
+            "top1_prob": 0.1540629,
+            "gt_prob": 0.13869159,
+            "margin": 0.00079603493
+          },
+          {
+            "sample_id": "omniact_1749",
+            "instruction": "Access the feels like temperature indicator for New Delhi",
+            "predicted_index": 3,
+            "ground_truth_index": 1,
+            "top1_prob": 0.24417333,
+            "gt_prob": 0.0735129,
+            "margin": 0.024180487
+          },
+          {
+            "sample_id": "omniact_1610",
+            "instruction": "In the contacts app, search for the name \"Interviee\".",
+            "predicted_index": 7,
+            "ground_truth_index": 0,
+            "top1_prob": 0.23993888,
+            "gt_prob": 0.22564454,
+            "margin": 0.014294341
+          },
+          {
+            "sample_id": "omniact_1126",
+            "instruction": "Relocate the \"documents\" folders into the \"application\" folder by dragging.",
+            "predicted_index": 3,
+            "ground_truth_index": 4,
+            "top1_prob": 0.39178485,
+            "gt_prob": 0.053335045,
+            "margin": 0.038258106
+          },
+          {
+            "sample_id": "omniact_1446",
+            "instruction": "Secure the conversation with Jack at top",
+            "predicted_index": 5,
+            "ground_truth_index": 4,
+            "top1_prob": 0.35693935,
+            "gt_prob": 0.25743088,
+            "margin": 0.099508464
+          },
+          {
+            "sample_id": "omniact_1987",
+            "instruction": "Set alarm to reoccur on Saturdays and Sundays",
+            "predicted_index": 4,
+            "ground_truth_index": 7,
+            "top1_prob": 0.2636842,
+            "gt_prob": 0.13158843,
+            "margin": 0.06303142
+          }
+        ]
+      },
+      {
+        "benchmark": "OSWorldVerified",
+        "display_name": "OSWorld-Verified",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "xlangai/OSWorld",
+        "split": "verified",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8625.09375,
+        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      },
+      {
+        "benchmark": "VisualWebArena",
+        "display_name": "VisualWebArena",
+        "role": "final_release_e2_e",
+        "status": "env_required",
+        "dataset_repo": "VisualWebArena",
+        "split": "test",
+        "seed": 42,
+        "sample_count": 0,
+        "correct_count": 0,
+        "accuracy_pct": null,
+        "mean_gt_prob": null,
+        "avg_latency_ms": 0.0,
+        "peak_rss_mb": 8625.09375,
+        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
+        "failure_samples": []
+      }
+    ]
+  },
+  "wsp_recipe_path": "recipes/wsp-v1-recipe.json",
+  "wsp_iterations": [
+    {
+      "decision": "adopted",
+      "exploration_after_pct": 65.76923076923077,
+      "exploration_before_pct": 65.76923076923077,
+      "holdout_after_pct": 56.25,
+      "holdout_before_pct": 56.25,
+      "hypothesis": "Scalpel rank-4 contrastive readout alignment (step=0.15) + temperature calibration (0.85)",
+      "iteration": 1,
+      "mean_gt_prob_after": 0.47054386116528457,
+      "mean_gt_prob_before": 0.4348091607196973,
+      "nan_inf_free": true,
+      "reason": "Exploration 65.77% -> 65.77%, Holdout Some(56.25) -> Some(56.25) (no regression)",
+      "recipe_id": "wsp-v1-iter-1",
+      "schema_integrity_passed": true,
+      "timestamp_utc": "2026-12-15T12:43:39.592053+00:00"
+    },
+    {
+      "decision": "rolled_back",
+      "exploration_after_pct": 63.269230769230774,
+      "exploration_before_pct": 65.76923076923077,
+      "holdout_after_pct": 56.25,
+      "holdout_before_pct": 56.25,
+      "hypothesis": "Scalpel rank-4 contrastive readout alignment (step=0.40) + temperature calibration (0.80)",
+      "iteration": 2,
+      "mean_gt_prob_after": 0.4874178347571824,
+      "mean_gt_prob_before": 0.47054386116528457,
+      "nan_inf_free": true,
+      "reason": "Exploration score did not improve (63.27% vs 65.77%)",
+      "recipe_id": "wsp-v1-iter-2",
+      "schema_integrity_passed": true,
+      "timestamp_utc": "2026-12-15T12:45:35.989226+00:00"
+    },
+    {
+      "decision": "rolled_back",
+      "exploration_after_pct": 63.269230769230774,
+      "exploration_before_pct": 65.76923076923077,
+      "holdout_after_pct": 56.25,
+      "holdout_before_pct": 56.25,
+      "hypothesis": "Scalpel rank-4 contrastive readout alignment (step=0.80) + temperature calibration (0.75)",
+      "iteration": 3,
+      "mean_gt_prob_after": 0.5050943482917949,
+      "mean_gt_prob_before": 0.47054386116528457,
+      "nan_inf_free": true,
+      "reason": "Exploration score did not improve (63.27% vs 65.77%)",
+      "recipe_id": "wsp-v1-iter-3",
+      "schema_integrity_passed": true,
+      "timestamp_utc": "2026-12-15T12:47:28.473986+00:00"
+    },
+    {
+      "decision": "rolled_back",
+      "exploration_after_pct": 64.51923076923077,
+      "exploration_before_pct": 65.76923076923077,
+      "holdout_after_pct": 56.25,
+      "holdout_before_pct": 56.25,
+      "hypothesis": "Scalpel rank-4 contrastive readout alignment (step=0.25) + readout gain 1.05x",
+      "iteration": 4,
+      "mean_gt_prob_after": 0.4498880202559611,
+      "mean_gt_prob_before": 0.47054386116528457,
+      "nan_inf_free": true,
+      "reason": "Exploration score did not improve (64.52% vs 65.77%)",
+      "recipe_id": "wsp-v1-iter-4",
+      "schema_integrity_passed": true,
+      "timestamp_utc": "2026-12-15T12:49:19.058915+00:00"
+    }
+  ],
+  "schema_integrity_passed": true,
+  "nan_inf_check_passed": true
+}

@@ -1,0 +1,29 @@
+[package]
+name = "wsp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wsp-cu-dm"
+path = "src/main.rs"
+
+[features]
+default = []
+metal = ["wsp-engine/metal"]
+cuda = ["wsp-engine/cuda"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+chrono.workspace = true
+image.workspace = true
+wsp-core = { path = "../wsp-core" }
+wsp-engine = { path = "../wsp-engine" }
+wsp-bench = { path = "../wsp-bench" }
+wsp-wsp = { path = "../wsp-wsp" }
+wsp-publish = { path = "../wsp-publish" }
