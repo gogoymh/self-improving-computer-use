@@ -1,6 +1,6 @@
 <div align="center">
 
-# wsp-computer-use
+# wsp-cu-dm
 
 *Rust-native Weight-Space Programming (WSP) engine for local 2B Computer-Use Decision Models. Runs on macOS & Windows (even CPU-only), zero Python required, Apache 2.0.*
 
