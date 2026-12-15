@@ -4,6 +4,7 @@ Pure-Rust, memory-efficient **Weight-Space Programming (WSP)** engine, native [`
 
 - **Pure Rust & Zero Python Runtime**: Runs natively on **macOS** (Apple Silicon Metal & CPU-only) and **Windows** (NVIDIA CUDA & CPU-only) with zero Python or Linux-only kernel (`flash-linear-attention`, `causal-conv1d`, `Triton`) dependencies.
 - **Memory-Efficient Architecture**: Zero-copy `safetensors` memory mapping (`mmap`), single-forward-pass inference (no KV cache), peak RSS tracking (`MemoryTracker`), and copy-on-write layer-streaming weight edits.
+- **Published Model (Apache 2.0)**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) on Hugging Face Hub
 - **Dual-Track Models & License Compliance**:
   - **Primary Apache 2.0 Target**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (`Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + `D3Model` readout, **Apache 2.0**) augmented with a pure-Rust **Set-of-Marks (SoM)** visual overlay renderer and normalized `[x1, y1, x2, y2]` coordinate serializer (macOS Retina 2x & Windows DPI 100%–200% tested).
   - **Upper-Bound Comparison Baseline**: [`omlab/VLX-Decide-1.0-2B`](https://huggingface.co/omlab/VLX-Decide-1.0-2B) (`omai-1.0`, `PointerReadout` supported natively in Rust). `model_publish` enforces lineage checks and blocks relabeling `omai-1.0` derivatives as Apache 2.0.
@@ -90,7 +91,7 @@ All scores below are **actual measured outputs** from single-forward-pass native
 | 4 | Scalpel rank-4 contrastive readout alignment (`step=0.25`) + readout gain `1.05x` | 65.77% -> 64.52% | 0.4705 -> 0.4499 | — | Pass / Clean | **rolled_back** |
 
 - **Reproducible Weight-Edit IR Recipe**: [`recipes/wsp-v1-recipe.json`](recipes/wsp-v1-recipe.json) (`schema_version: "wsp-edit-ir/1"`)
-- **Packaged Checkpoint**: `artifacts/v1/` (large `.safetensors` weights are gitignored; `model.safetensors` is copy-on-write symlinked to the HF cache and `readout.safetensors` is streamed and verified with `schema_integrity_passed: true`, `nan_inf_check_passed: true`).
+- **Packaged Checkpoint & Hub Release**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (`artifacts/v1/`; large `.safetensors` weights are gitignored; `model.safetensors` is copy-on-write symlinked to the HF cache and `readout.safetensors` is streamed and verified with `schema_integrity_passed: true`, `nan_inf_check_passed: true`).
 
 ---
 
@@ -148,21 +149,30 @@ All scores below are **actual measured outputs** from single-forward-pass native
 ./target/release/wsp-cu-dm wsp_inspect --path artifacts/v1/readout.safetensors
 ```
 
-### 4. Hugging Face Hub Packaging & Verification (`model_publish --dry-run`)
+### 4. Hugging Face Hub Packaging & Publishing (`model_publish`)
 
 ```bash
+# Dry-run verification
 ./target/release/wsp-cu-dm model_publish \
   --checkpoint-dir artifacts/v1 \
   --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
-  --repo-id wsp-cu-dm/d3.1-nano-wsp-v1 \
+  --repo-id preconquer/computer-use-2b-v1 \
   --license apache-2.0 \
   --report reports/wsp-v1-report.json \
   --dry-run
+
+# Live upload to https://huggingface.co/preconquer/computer-use-2b-v1 (requires $HF_TOKEN)
+./target/release/wsp-cu-dm model_publish \
+  --checkpoint-dir artifacts/v1 \
+  --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
+  --repo-id preconquer/computer-use-2b-v1 \
+  --license apache-2.0 \
+  --report reports/wsp-v1-report.json
 ```
 
 ---
 
 ## Verification Status
 
-- `cargo test --workspace`: all 13 unit tests passing (including Retina/Windows DPI round-trips, SoM overlay & zoom crop, `d3` prompt contract, memory tracker, `smart_resize`, streaming `safetensors` schema & `NaN` rejection, `VLX-Decide` Apache relabeling guard, and 10-benchmark definitions).
-- `model_publish --dry-run`: verified `passed: true`, `detected_lineage: "vllm-sr/d3.1-nano (apache-2.0)"`, `missing_files: []`, `schema_integrity_passed: true`, `compliance_errors: []`.
+- `cargo test --workspace`: all 14 unit tests passing (including Retina/Windows DPI round-trips, SoM overlay & zoom crop, `d3` prompt contract, memory tracker, `smart_resize`, streaming `safetensors` schema & `NaN` rejection, `VLX-Decide` Apache relabeling guard, model card metadata/quickstart checks, and 10-benchmark definitions).
+- `model_publish`: verified `passed: true`, `detected_lineage: "vllm-sr/d3.1-nano (apache-2.0)"`, `missing_files: []`, `schema_integrity_passed: true`, `compliance_errors: []`, and published to [`https://huggingface.co/preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).

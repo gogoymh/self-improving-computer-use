@@ -112,7 +112,7 @@ enum Commands {
         license: String,
         #[arg(long)]
         report: Option<PathBuf>,
-        #[arg(long, default_value_t = true)]
+        #[arg(long, default_value_t = false)]
         dry_run: bool,
     },
 
