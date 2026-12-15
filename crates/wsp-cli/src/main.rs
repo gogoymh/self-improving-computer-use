@@ -263,12 +263,20 @@ fn main() -> Result<()> {
                 overall_avg_acc: run.final_summary.overall_evaluated_avg_pct.unwrap_or(0.0),
             };
 
+            let total_samples: usize = run
+                .final_summary
+                .benchmarks
+                .iter()
+                .map(|b| b.sample_count)
+                .sum();
+
             let report = WspExperimentReport {
                 schema_version: "wsp-experiment-report/1".to_string(),
                 generated_at_utc: chrono::Utc::now().to_rfc3339(),
                 hardware: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
                 rustc_version: env!("CARGO_PKG_VERSION").to_string(),
                 seed,
+                total_samples: Some(total_samples),
                 baseline: Some(baseline_gate),
                 best: Some(best_gate),
                 vlx_baseline: vlx_summary,

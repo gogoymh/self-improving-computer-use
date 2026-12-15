@@ -170,7 +170,7 @@ pub fn generate_model_card_for_dir(
     let short_name = repo_id.split('/').last().unwrap_or(repo_id);
 
     let mut md = format!(
-        "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
+        "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 # {repo_id}\n\n\
 Weight-Space Programmed (WSP) **System-1 Computer-Use Decision Model** derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 - **License**: [Apache 2.0](LICENSE)\n\
@@ -774,6 +774,7 @@ mod tests {
         assert!(card.contains("license: apache-2.0"));
         assert!(card.contains("base_model: vllm-sr/d3.1-nano"));
         assert!(card.contains("library_name: transformers"));
+        assert!(card.contains("pipeline_tag: image-text-to-text"));
         assert!(card.contains("  - computer-use"));
         assert!(card.contains("  - decision-model"));
         assert!(card.contains("  - weight-space-programming"));

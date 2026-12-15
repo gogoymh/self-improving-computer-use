@@ -202,6 +202,8 @@ pub struct WspExperimentReport {
     pub rustc_version: String,
     pub seed: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_samples: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline: Option<AccuracyGateSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best: Option<AccuracyGateSummary>,

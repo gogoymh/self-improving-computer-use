@@ -54,29 +54,29 @@ flowchart LR
 All numbers below are **real measured outputs** from single-forward-pass native Rust `candle` execution recorded in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json) and [`reports/vlx-baseline.json`](reports/vlx-baseline.json). No scores are estimated or fabricated.
 
 - **Hardware & Toolchain**: Apple M5 Max (36 GB RAM), `macos (aarch64)`, `rustc 1.100.0`, Metal (`BF16`)
-- **Evaluation Settings**: `seed = 42`, `preprocessing_mode = som=true,vision=true,profile=FastCpu`, deterministic public subsets (`125` evaluated samples across 8 public benchmarks)
+- **Evaluation Settings**: `seed = 42`, `preprocessing_mode = som=true,vision=true,profile=FastCpu`, deterministic public subsets (`512` evaluated samples across 8 public benchmarks, `64` per benchmark)
 - **CPU vs Metal Parity (`d3.1-nano`, `parity_check`)**: CPU (`F32`, `2,329 ms`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
 
 ### 8-Benchmark Comparison (`seed = 42`)
 
 | Benchmark | VLX-Decide-2B | d3.1-nano | **computer-use-2b-v1** | GT Prob |
 |---|---:|---:|---:|---:|
-| **ScreenSpot-v2** (`16`) | 87.5% | 81.2% | **81.2%** | `0.60 -> 0.65` |
-| **ScreenSpot-Pro** (`16`) | 68.8% | 68.8% | **68.8%** | `0.37 -> 0.40` |
-| **OSWorld-G** (`16`) | 100.0% | 93.8% | **93.8%** | `0.60 -> 0.64` |
-| **Mind2Web** (`13`) | 61.5% | 53.8% | **53.8%** | `0.43 -> 0.46` |
-| **GUI-360°** (`16`) | 50.0% | 31.2% | **43.8%** | `0.18 -> 0.19` |
-| **UI-Vision**\* (`16`) | 75.0% | 37.5% | **37.5%** | `0.29 -> 0.31` |
-| **VenusBench-GD**\* (`16`) | 100.0% | 75.0% | **75.0%** | `0.43 -> 0.48` |
-| **OmniAct**\* (`16`) | 81.2% | 56.2% | **56.2%** | `0.39 -> 0.43` |
-| **Exploration Avg (5)** | 73.6% | 65.8% | **68.3%** | `0.43 -> 0.47` |
-| **Holdout Avg (3)**\* | 85.4% | 56.2% | **56.2%** | `0.37 -> 0.41` |
-| **Overall Avg (8)** | 78.0% | 62.2% | **63.8%** | `0.41 -> 0.45` |
-| **Peak RSS** | 8.41 GB | 8.39 GB | **8.79 GB** | — |
-| **Avg Latency** | 1.40 s | 1.45 s | **1.40 s** | — |
+| **ScreenSpot-v2** (`64`) | 87.5% | 75.0% | **76.6%** | `0.55 -> 0.59` |
+| **ScreenSpot-Pro** (`64`) | 59.4% | 48.4% | **48.4%** | `0.25 -> 0.28` |
+| **OSWorld-G** (`64`) | 87.5% | 75.0% | **75.0%** | `0.51 -> 0.55` |
+| **Mind2Web** (`64`) | 78.1% | 71.9% | **71.9%** | `0.54 -> 0.58` |
+| **GUI-360°** (`64`) | 40.6% | 18.8% | **20.3%** | `0.16 -> 0.16` |
+| **UI-Vision**\* (`64`) | 48.4% | 45.3% | **42.2%** | `0.27 -> 0.29` |
+| **VenusBench-GD**\* (`64`) | 78.1% | 59.4% | **62.5%** | `0.39 -> 0.42` |
+| **OmniAct**\* (`64`) | 60.9% | 48.4% | **51.6%** | `0.31 -> 0.33` |
+| **Exploration Avg (5)** | 70.6% | 57.8% | **58.4%** | `0.40 -> 0.43` |
+| **Holdout Avg (3)**\* | 62.5% | 51.0% | **52.1%** | `0.32 -> 0.35` |
+| **Overall Avg (8)** | 67.6% | 55.3% | **56.1%** | `0.37 -> 0.40` |
+| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** | — |
+| **Avg Latency** | 1.51 s | 1.47 s | **1.47 s** | — |
 
 > **Notes**:
-> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 125` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
+> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 512` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json).
 
@@ -84,12 +84,10 @@ All numbers below are **real measured outputs** from single-forward-pass native 
 
 | Iter | Hypothesis | Exploration Acc | Exploration Mean GT Prob | Holdout Acc | Schema / NaN-Inf | Decision |
 |---:|---|---:|---:|---:|---|---|
-| 1 | Geometric readout debiasing (RowNormalize 0..8, center=0.5, norm=1.0) + temperature (0.85) | 65.77% -> 67.02% | 0.4348 -> 0.4673 | 56.25% -> 56.25% | Pass / Clean | **adopted** |
-| 2 | Backbone final RMSNorm channel scalpel (L2 lam=25) + readout RowNormalize (0..8, c=0.5) + temp (0.85) | 67.02% -> 68.27% | 0.4673 -> 0.4688 | 56.25% -> 56.25% | Pass / Clean | **adopted** |
-| 3 | Vision merger (1.15x) + L23 full-attn o_proj (1.12x) + final RMSNorm scalpel + readout RowNormalize | 68.27% -> 65.77% | 0.4688 -> 0.4748 | 56.25% -> 56.25% | Pass / Clean | **rolled_back** |
-| 4 | Vision merger (1.10x) + L23 attn (1.10x) / MLP (0.92x) + RMSNorm scalpel + rank-8 SVD readout | 68.27% -> 64.81% | 0.4688 -> 0.4935 | 56.25% -> 56.25% | Pass / Clean | **rolled_back** |
-| 5 | Readout RowNormalize (0..16, norm=1.0) + L2 diagonal ColumnScale (lam=25) + temp (0.85) | 68.27% -> 67.31% | 0.4688 -> 0.4682 | 56.25% -> 56.25% | Pass / Clean | **rolled_back** |
-| 6 | Vision merger (1.25x) + L19/L23 full-attn o_proj (1.08x) + readout RowNormalize (0..16) | 68.27% -> 66.06% | 0.4688 -> 0.4766 | 56.25% -> 56.25% | Pass / Clean | **rolled_back** |
+| 1 | Geometric readout debiasing (RowNormalize 0..8, center=0.5, norm=1.0) + temperature (0.85) | 57.81% -> 57.50% | 0.4010 -> 0.4295 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
+| 2 | Backbone final RMSNorm channel scalpel (L2 lam=25) + readout RowNormalize (0..8, c=0.5) + temp (0.85) | 57.81% -> 57.19% | 0.4010 -> 0.4301 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
+| 3 | Vision merger (1.15x) + L23 full-attn o_proj (1.12x) + final RMSNorm scalpel + readout RowNormalize | 57.81% -> 57.50% | 0.4010 -> 0.4335 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
+| 4 | Exploration-5 5-fold-CV sparse backbone final RMSNorm channel scalpel (top_k=512, alpha=35.0, clip=0.15) + temperature (0.85) | 57.81% -> 58.44% | 0.4010 -> 0.4336 | 51.04% -> 52.08% | Pass / Clean | **adopted** |
 
 - **Reproducible Weight-Edit IR Recipe**: [`recipes/wsp-v1-recipe.json`](recipes/wsp-v1-recipe.json) (`schema_version: "wsp-edit-ir/1"`)
 - **Published Model**: [`https://huggingface.co/preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (`schema_integrity_passed: true`, `nan_inf_check_passed: true`)
