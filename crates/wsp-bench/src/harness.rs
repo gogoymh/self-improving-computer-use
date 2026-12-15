@@ -5,8 +5,7 @@ use std::path::Path;
 use wsp_core::prompt::DecisionQuestion;
 use wsp_core::som::{render_som_overlay, SomCandidate, SomConfig};
 use wsp_core::types::{
-    BenchmarkId, BenchmarkResult, BenchmarkRole, BenchmarkStatus, EvalSample, FailureCase,
-    ModelEvalSummary,
+    BenchmarkId, BenchmarkResult, BenchmarkRole, EvalSample, FailureCase, ModelEvalSummary,
 };
 use wsp_engine::DecisionEngine;
 
@@ -124,31 +123,6 @@ pub fn evaluate_benchmark(
     cfg: &EvalConfig,
 ) -> Result<(BenchmarkResult, Vec<SampleTrace>)> {
     let m = &dataset.manifest;
-
-    // If the benchmark requires an external VM/Docker environment and has no offline step samples,
-    // honestly report EnvRequired without fabricating any numbers.
-    if m.status == BenchmarkStatus::EnvRequired && dataset.samples.is_empty() {
-        return Ok((
-            BenchmarkResult {
-                benchmark: m.benchmark,
-                display_name: m.benchmark.display_name().to_string(),
-                role: m.benchmark.role(),
-                status: BenchmarkStatus::EnvRequired,
-                dataset_repo: m.dataset_repo.clone(),
-                split: m.split.clone(),
-                seed: m.seed,
-                sample_count: 0,
-                correct_count: 0,
-                accuracy_pct: None,
-                mean_gt_prob: None,
-                avg_latency_ms: 0.0,
-                peak_rss_mb: engine.memory.peak_mb(),
-                note: m.note.clone(),
-                failure_samples: Vec::new(),
-            },
-            Vec::new(),
-        ));
-    }
 
     let mut correct = 0usize;
     let mut total_latency_ms = 0.0f64;

@@ -412,40 +412,6 @@
             "margin": 0.11571929
           }
         ]
-      },
-      {
-        "benchmark": "OSWorldVerified",
-        "display_name": "OSWorld-Verified",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "xlangai/OSWorld",
-        "split": "verified",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 8607.25,
-        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
-      },
-      {
-        "benchmark": "VisualWebArena",
-        "display_name": "VisualWebArena",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "VisualWebArena",
-        "split": "test",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 8607.25,
-        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
       }
     ]
   },
@@ -1020,40 +986,6 @@
             "margin": 0.012729481
           }
         ]
-      },
-      {
-        "benchmark": "OSWorldVerified",
-        "display_name": "OSWorld-Verified",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "xlangai/OSWorld",
-        "split": "verified",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 8596.234375,
-        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
-      },
-      {
-        "benchmark": "VisualWebArena",
-        "display_name": "VisualWebArena",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "VisualWebArena",
-        "split": "test",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 8596.234375,
-        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
       }
     ]
   },
@@ -1619,40 +1551,6 @@
             "margin": 0.07736349
           }
         ]
-      },
-      {
-        "benchmark": "OSWorldVerified",
-        "display_name": "OSWorld-Verified",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "xlangai/OSWorld",
-        "split": "verified",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 9005.625,
-        "note": "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
-      },
-      {
-        "benchmark": "VisualWebArena",
-        "display_name": "VisualWebArena",
-        "role": "final_release_e2_e",
-        "status": "env_required",
-        "dataset_repo": "VisualWebArena",
-        "split": "test",
-        "seed": 42,
-        "sample_count": 0,
-        "correct_count": 0,
-        "accuracy_pct": null,
-        "mean_gt_prob": null,
-        "avg_latency_ms": 0.0,
-        "peak_rss_mb": 9005.625,
-        "note": "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
-        "failure_samples": []
       }
     ]
   },

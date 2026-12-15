@@ -19,7 +19,7 @@
 ## Why This Exists
 
 - **Single-forward-pass 2B local decision model**: Scores UI action candidates in one forward pass with zero autoregressive decoding, zero KV cache bloat, and zero-copy `safetensors` memory mapping (`mmap`) on Apple Silicon Metal, NVIDIA CUDA, or CPU-only machines.
-- **Weight-Space Programming without GPU clusters or gradients**: Inspired by [`Boom5426/Awesome-Weight-Space-Programming`](https://github.com/Boom5426/Awesome-Weight-Space-Programming), coding agents (Claude, Codex, Antigravity, or Grok) directly edit model weights via a declarative Weight-Edit IR (`wsp-edit-ir/1`) across 10 public Computer-Use benchmarks with automatic holdout rollback.
+- **Weight-Space Programming without GPU clusters or gradients**: Inspired by [`Boom5426/Awesome-Weight-Space-Programming`](https://github.com/Boom5426/Awesome-Weight-Space-Programming), coding agents (Claude, Codex, Antigravity, or Grok) directly edit model weights via a declarative Weight-Edit IR (`wsp-edit-ir/1`) across 8 public Computer-Use benchmarks with automatic holdout rollback.
 - **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`).
 
 ---
@@ -30,7 +30,7 @@
 flowchart LR
     A["Screen & UI Candidates"] --> B["Rust Set-of-Marks & DPI Normalizer"]
     B --> C["Rust candle Runtime (safetensors mmap)"]
-    C --> D["10-Benchmark Harness (5 Exploration + 5 Holdout)"]
+    C --> D["8-Benchmark Harness (5 Exploration + 3 Holdout)"]
     D <-->|"Failure traces & Weight-Edit IR"| E["WSP Agent (Claude / Codex / Antigravity / Grok)"]
     E --> F["Copy-on-Write safetensors Writer"]
     F --> G["Hugging Face (preconquer/computer-use-2b-v1)"]
@@ -42,7 +42,7 @@ flowchart LR
 |---|---|
 | `crates/wsp-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker |
 | `crates/wsp-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, zero-copy `safetensors` mmap loading |
-| `crates/wsp-bench` | Loaders and evaluation harness for all 10 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization + 2 E2E Release) |
+| `crates/wsp-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
 | `crates/wsp-wsp` | Declarative Weight-Edit IR (`wsp-edit-ir/1`), mmap tensor inspector, copy-on-write streaming `safetensors` writer, `NaN`/`Inf` & schema integrity guard, and WSP tuning loop with automatic rollback |
 | `crates/wsp-publish` | Hugging Face Hub packaging verifier, license lineage guard, model card generator, and `--dry-run` / upload CLI |
 | `crates/wsp-cli` | Single binary `wsp-cu-dm` exposing `bench_eval`, `wsp_run`, `wsp_apply`, `wsp_inspect`, `model_publish`, and `parity_check` |
@@ -54,10 +54,10 @@ flowchart LR
 All numbers below are **real measured outputs** from single-forward-pass native Rust `candle` execution recorded in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json) and [`reports/vlx-baseline.json`](reports/vlx-baseline.json). No scores are estimated or fabricated.
 
 - **Hardware & Toolchain**: Apple M5 Max (36 GB RAM), `macos (aarch64)`, `rustc 1.100.0`, Metal (`BF16`)
-- **Evaluation Settings**: `seed = 42`, `preprocessing_mode = som=true,vision=true,profile=FastCpu`, deterministic public subsets (`125` evaluated samples across 8 offline benchmarks; 2 live-environment E2E benchmarks recorded as `env-required`)
+- **Evaluation Settings**: `seed = 42`, `preprocessing_mode = som=true,vision=true,profile=FastCpu`, deterministic public subsets (`125` evaluated samples across 8 public benchmarks)
 - **CPU vs Metal Parity (`d3.1-nano`, `parity_check`)**: CPU (`F32`, `2,329 ms`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
 
-### 10-Benchmark Comparison (`seed = 42`)
+### 8-Benchmark Comparison (`seed = 42`)
 
 | Benchmark | VLX-Decide-2B | d3.1-nano | **computer-use-2b-v1** | GT Prob |
 |---|---:|---:|---:|---:|
@@ -78,7 +78,6 @@ All numbers below are **real measured outputs** from single-forward-pass native 
 > **Notes**:
 > - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 125` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
-> - **E2E Release (`env-required`)**: `OSWorld-Verified` (`xlangai/OSWorld` / `verified`, 369 tasks) and `VisualWebArena` (`VisualWebArena` / `test`, 910 tasks) require live Ubuntu/macOS VM or Docker web-app clusters not running locally; the harness records `status: "env_required"` instead of fabricating scores.
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json).
 
 ### WSP v1 Iteration Summary (`reports/wsp-v1-report.json`)
@@ -121,7 +120,7 @@ cargo test --workspace
 # Prepare deterministic public benchmark splits (seed=42)
 python3 scripts/download_benchmarks.py --out-root data/benchmarks --samples 16 --seed 42
 
-# 1) Evaluate baseline on all 10 benchmarks (bench_eval)
+# 1) Evaluate baseline on all 8 benchmarks (bench_eval)
 ./target/release/wsp-cu-dm bench_eval \
   --model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
   --data-root data/benchmarks \

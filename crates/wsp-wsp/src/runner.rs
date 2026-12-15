@@ -94,7 +94,7 @@ pub struct WspRunner;
 
 impl WspRunner {
     /// Run the WeightLoop / Scalpel-and-Brush WSP tuning pipeline on `base_model_dir`,
-    /// guided by the 5 Exploration benchmarks and verified on the 5 Holdout benchmarks.
+    /// guided by the 5 Exploration benchmarks and verified on the 3 Holdout benchmarks.
     pub fn run(
         base_model_dir: &Path,
         data_root: &Path,
@@ -114,7 +114,7 @@ impl WspRunner {
             load_vision: cfg.use_vision,
         };
 
-        // 1. Evaluate baseline on all 10 benchmarks and capture hidden-state traces on Exploration 5
+        // 1. Evaluate baseline on all 8 benchmarks and capture hidden-state traces on Exploration 5
         tracing::info!(
             "WSP Step 1: Evaluating baseline checkpoint {}",
             base_model_dir.display()

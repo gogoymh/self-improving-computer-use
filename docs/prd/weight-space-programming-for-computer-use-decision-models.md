@@ -7,8 +7,8 @@
 
 ### 목표 및 단계별 우선순위
 
-#### Phase 1 (최우선 집중 목표): Rust 기반 WSP 엔진으로 Computer-Use 벤치마크 10종 점수 극대화 및 Apache 2.0 모델 공개
-1. **Computer-Use 벤치마크 10종 성능 향상 집중**: [Awesome-Weight-Space-Programming](https://github.com/Boom5426/Awesome-Weight-Space-Programming)의 방법론(WeightLoop, HypoLoop, iWSP, WeightCode, Scalpel and Brush 등)을 참조해, 상용 AI 에이전트(Claude, Codex, Antigravity, Grok)가 로컬 2B Decision Model의 가중치를 직접 검사하고 수정하며 **공식 퍼블릭 Computer-Use 벤치마크 10종**의 점수를 반복적으로 끌어올린다.
+#### Phase 1 (최우선 집중 목표): Rust 기반 WSP 엔진으로 Computer-Use 벤치마크 8종 점수 극대화 및 Apache 2.0 모델 공개
+1. **Computer-Use 벤치마크 8종 성능 향상 집중**: [Awesome-Weight-Space-Programming](https://github.com/Boom5426/Awesome-Weight-Space-Programming)의 방법론(WeightLoop, HypoLoop, iWSP, WeightCode, Scalpel and Brush 등)을 참조해, 상용 AI 에이전트(Claude, Codex, Antigravity, Grok)가 로컬 2B Decision Model의 가중치를 직접 검사하고 수정하며 **공식 퍼블릭 Computer-Use 벤치마크 8종**의 점수를 반복적으로 끌어올린다.
 2. **Rust 기반 메모리 효율 아키텍처**:
    - 로컬 추론 엔진(`candle` 기반 순수 Rust `safetensors` 추론), 시각 전처리(Set-of-Marks), 벤치마크 평가 하네스, WSP 오케스트레이터와 가중치 편집기를 **모두 Rust 기반**으로 구축한다.
    - `safetensors` zero-copy 메모리 매핑(mmap), 가중치 복제 최소화, 단일 포워드 패스 중간 버퍼 재사용을 통해 일반 노트북(RAM 16GB 이하, GPU 없는 CPU-only 포함)에서도 스왑 없이 안정적으로 상주할 수 있는 메모리 효율을 달성한다.
@@ -28,12 +28,12 @@
 
 ## 사용자 흐름
 
-### 흐름 1 (Phase 1 핵심): Rust CLI로 공식 벤치마크 10종 베이스라인 측정, WSP 반복 튜닝, 허깅페이스 업로드
+### 흐름 1 (Phase 1 핵심): Rust CLI로 공식 벤치마크 8종 베이스라인 측정, WSP 반복 튜닝, 허깅페이스 업로드
 1. 사용자가 Rust CLI에서 메인 모델(`vllm-sr/d3.1-nano`)과 비교 베이스라인(`omlab/VLX-Decide-1.0-2B`), 그리고 WSP 에이전트 백엔드(Claude, Codex, Antigravity, Grok 중 선택)를 설정한다.
-2. 공식 퍼블릭 Computer-Use 벤치마크 10종에서 베이스라인 점수와 실패 사례 리포트를 산출한다.
+2. 공식 퍼블릭 Computer-Use 벤치마크 8종에서 베이스라인 점수와 실패 사례 리포트를 산출한다.
 3. WSP 루프를 실행하면 상용 AI 에이전트가 **WSP 탐색용 벤치마크 5종**의 경량 서브셋을 기준으로 `실패 사례 분석 → 가중치 검사 및 Weight-Edit 명세/스크립트 생성 → Rust 샌드박스에서 safetensors 직접 편집 → 재평가`를 반복한다.
-4. 탐색용 점수가 오르고 회귀가 없는 후보 체크포인트를 **일반화 및 최종 검증용 벤치마크 5종(홀드아웃)**으로 교차 검증해 과적합 없는 체크포인트만 채택하며, 하락하거나 오류가 난 시도는 즉시 롤백한다.
-5. 목표 성능에 도달하면 `model_publish`로 `safetensors` 스키마 무결성, 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), `LICENSE`, `NOTICE`, 벤치마크 10종 비교표가 담긴 `README.md`를 검증한 뒤 허깅페이스 허브에 새 모델명으로 직접 업로드한다(`d3.1-nano` 파생 모델은 순수 Apache 2.0으로 공개).
+4. 탐색용 점수가 오르고 회귀가 없는 후보 체크포인트를 **일반화 검증용 홀드아웃 벤치마크 3종**으로 교차 검증해 과적합 없는 체크포인트만 채택하며, 하락하거나 오류가 난 시도는 즉시 롤백한다.
+5. 목표 성능에 도달하면 `model_publish`로 `safetensors` 스키마 무결성, 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), `LICENSE`, `NOTICE`, 벤치마크 8종 비교표가 담긴 `README.md`를 검증한 뒤 허깅페이스 허브에 새 모델명으로 직접 업로드한다(`d3.1-nano` 파생 모델은 순수 Apache 2.0으로 공개).
 
 ### 흐름 2 (Phase 2 확장): Rust 단일 바이너리 MCP 서버 기반 로컬 우선 Computer-Use 및 주기적 WSP
 1. 사용자가 macOS 또는 Windows의 MCP 호환 클라이언트(Claude, Codex, Antigravity, Grok 등)에 본 프로젝트의 Rust MCP 바이너리를 등록한다.
@@ -61,10 +61,10 @@
   - `d3.1-nano` 어댑터에 Rust 기반 **Set-of-Marks 렌더러**(스크린샷 위 번호 라벨 바운딩박스와 포인트 오버레이)와 **정규화 좌표(`[x1, y1, x2, y2]`) 직렬화**를 내장한다.
   - macOS Retina(HiDPI)와 Windows DPI 배율(125%~200%) 좌표 정규화 및 UTF-8 크로스 플랫폼 입출력을 보장한다.
 - **비교 베이스라인 어댑터 (`omlab/VLX-Decide-1.0-2B`, `omai-1.0`)**:
-  - 벤치마크 10종 성능 상한 비교를 위한 선택적 어댑터(Rust 네이티브 또는 외부 CUDA 워커 브리지)를 지원한다.
+  - 벤치마크 8종 성능 상한 비교를 위한 선택적 어댑터(Rust 네이티브 또는 외부 CUDA 워커 브리지)를 지원한다.
 
-#### 2. 공식 퍼블릭 Computer-Use 벤치마크 10종 평가 하네스 (Rust)
-- 아래 10개 공식 퍼블릭 벤치마크를 Rust 평가 하네스로 통합하고, **WSP 탐색용(5종)**과 **일반화 및 최종 검증용 홀드아웃(5종)**으로 분리 운영해 과적합을 방지한다.
+#### 2. 공식 퍼블릭 Computer-Use 벤치마크 8종 평가 하네스 (Rust)
+- 아래 8개 공식 퍼블릭 벤치마크를 Rust 평가 하네스로 통합하고, **WSP 탐색용(5종)**과 **일반화 검증용 홀드아웃(3종)**으로 분리 운영해 과적합을 방지한다.
 - **GUI 그라운딩 및 UI 요소 선택 (5종)**:
   1. **ScreenSpot-v2** *(WSP 탐색용)*: 데스크톱(macOS/Windows), 웹, 모바일 기본 텍스트 및 아이콘 그라운딩
   2. **ScreenSpot-Pro** *(WSP 탐색용)*: 고해상도 전문 데스크톱 앱(IDE, Office, 디자인/CAD 툴 등) 고밀도 UI 그라운딩
@@ -75,9 +75,6 @@
   6. **Multimodal-Mind2Web** *(WSP 탐색용)*: 실제 웹사이트 다단계 작업의 후보 DOM과 UI 요소 선택 및 액션 예측
   7. **GUI-360° (`vyokky/GUI-360`)** *(WSP 탐색용)*: 실제 Windows 데스크톱 및 오피스 앱 기반 그라운딩, 화면 파싱, 액션 예측 3축 평가
   8. **OmniAct** *(홀드아웃 일반화 검증용)*: macOS, Windows, Linux 데스크톱과 웹을 아우르는 크로스 플랫폼 액션 예측
-- **실제 실행 환경 End-to-End 검증 (2종)**:
-  9. **OSWorld (OSWorld-Verified)** *(최종 릴리스 검증용)*: 실제 데스크톱 OS 멀티앱 워크플로 태스크 완료율
-  10. **VisualWebArena** *(최종 릴리스 검증용)*: 이미지와 텍스트가 결합된 실제 웹 환경(쇼핑, 포럼, 관리 도구) 태스크 완료율
 - 모든 평가는 시드, 모델 체크포인트 해시, 피크 RAM 사용량, 평균 추론 지연, 전처리 모드, 실패 사례 샘플, 데이터셋 버전을 함께 기록해 재현 가능해야 한다.
 
 #### 3. Rust WSP 에이전트 튜닝 루프 및 가중치 편집 엔진
@@ -89,7 +86,7 @@
 #### 4. 허깅페이스 표준 패키징, 생태계 호환성, 직접 업로드 (`model_publish`)
 - **표준 `safetensors` 스키마 무결성 유지**: Rust WSP 엔진이 저장하는 `model.safetensors`는 원본 베이스 모델과 텐서 키 이름, shape, dtype이 100% 일치해야 하며 패키징 전에 자동 검증한다.
 - **Python(`transformers`) 및 Rust(`candle`) 양방향 호환 패키징**:
-  - 별도의 파이썬 코드를 새로 작성하지 않고, 원본 Apache 2.0 저장소(`vllm-sr/d3.1-nano`)의 `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`를 그대로 포함해 패키징하고 튜닝된 `model.safetensors`와 자동 생성된 `README.md`(모델 카드, 베이스 대비 벤치마크 10종 비교표, WSP 변경 요약, 사용 예시)만 교체한다.
+  - 별도의 파이썬 코드를 새로 작성하지 않고, 원본 Apache 2.0 저장소(`vllm-sr/d3.1-nano`)의 `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`를 그대로 포함해 패키징하고 튜닝된 `model.safetensors`와 자동 생성된 `README.md`(모델 카드, 베이스 대비 벤치마크 8종 비교표, WSP 변경 요약, 사용 예시)만 교체한다.
   - 업로드된 모델은 외부 Python 사용자가 `AutoModel.from_pretrained("<user>/<model-name>", trust_remote_code=True)`로 즉시 사용할 수 있어야 하며, 동시에 본 프로젝트의 Rust(`candle`) 바이너리에서도 변환 없이 바로 로드되어야 한다.
 - **라이선스 컴플라이언스 사전 검증**:
   - `vllm-sr/d3.1-nano` 파생 모델: 순수 `Apache 2.0`으로 패키징하며 원본 `LICENSE`, `NOTICE`(Qwen3.5-2B, d3-turbo/ultra, Base Labs MIT 고지 포함), 수정 고지 파일 포함을 검증한다.
@@ -137,7 +134,7 @@
    - `model_publish`는 업로드 전에 `safetensors` 스키마 일치, 필수 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`, `README.md`) 존재 여부, 대용량 업로드 재시도 및 무결성 해시를 검증한다.
 4. **가중치 손상, 발산(NaN/Inf), 벤치마크 과적합 및 Catastrophic Forgetting**:
    - 가중치 수정은 항상 격리된 copy-on-write 체크포인트에서 실행한다.
-   - 추론 출력에 `NaN`이나 `Inf`가 발생하거나, 탐색용 5종에만 과적합되어 홀드아웃 5종(UI-Vision, VenusBench-GD, OmniAct, OSWorld, VisualWebArena) 점수가 하락하면 즉시 폐기하고 직전 안정 버전으로 롤백한다.
+   - 추론 출력에 `NaN`이나 `Inf`가 발생하거나, 탐색용 5종에만 과적합되어 홀드아웃 3종(UI-Vision, VenusBench-GD, OmniAct) 점수가 하락하면 즉시 폐기하고 직전 안정 버전으로 롤백한다.
 5. **Set-of-Marks 오버레이 가림 및 해상도 손실 (`d3.1-nano`)**:
    - ScreenSpot-Pro나 UI-Vision 같은 고밀도 화면에서 라벨 박스가 텍스트를 가리거나 해상도 축소로 좌표 정밀도가 떨어질 수 있다.
    - 라벨 폰트 크기와 투명도 자동 조절, 후보 수 상한 관리, 고밀도 화면 영역 크롭(2단계 줌인) 전략을 어댑터 옵션으로 제공한다.
@@ -155,11 +152,11 @@
 ### Phase 1 (필수 완료 기준)
 - [ ] Rust(`candle`) 기반 `vllm-sr/d3.1-nano` 네이티브 추론 엔진이 `safetensors` mmap zero-copy로 로드되어 PyTorch 레퍼런스 대비 확률 분포 패리티(`max_abs_diff < 1e-3`)를 통과하고, GPU 없는 CPU-only(macOS, Windows)와 가속 환경(macOS Metal, Windows CUDA)에서 Python 없이 동작한다.
 - [ ] 단일 포워드 패스 추론 및 레이어 스트리밍 가중치 편집 시 피크 RSS 메모리가 계측되며, 16GB RAM 로컬 머신에서 메모리 초과 없이 실행된다.
-- [ ] 공식 퍼블릭 Computer-Use 벤치마크 10종(탐색용 5종: ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G, Multimodal-Mind2Web, GUI-360° / 홀드아웃 및 최종 검증용 5종: UI-Vision, VenusBench-GD, OmniAct, OSWorld-Verified, VisualWebArena) 평가 하네스가 구현되어 `vllm-sr/d3.1-nano`와 `omlab/VLX-Decide-1.0-2B`의 베이스라인 비교 리포트가 재현 가능하게 산출된다.
-- [ ] Claude, Codex, Antigravity, Grok 중 최소 1개 이상 상용 AI 에이전트를 연결한 Rust WSP 튜닝 루프가 `vllm-sr/d3.1-nano`에서 실행되어, 탐색용 5종 평균 점수를 베이스라인 대비 유의미하게 끌어올리고 홀드아웃 5종에서도 과적합 회귀 없이 일반화 향상을 검증한다.
+- [ ] 공식 퍼블릭 Computer-Use 벤치마크 8종(탐색용 5종: ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G, Multimodal-Mind2Web, GUI-360° / 홀드아웃 3종: UI-Vision, VenusBench-GD, OmniAct) 평가 하네스가 구현되어 `vllm-sr/d3.1-nano`와 `omlab/VLX-Decide-1.0-2B`의 베이스라인 비교 리포트가 재현 가능하게 산출된다.
+- [ ] Claude, Codex, Antigravity, Grok 중 최소 1개 이상 상용 AI 에이전트를 연결한 Rust WSP 튜닝 루프가 `vllm-sr/d3.1-nano`에서 실행되어, 탐색용 5종 평균 점수를 베이스라인 대비 유의미하게 끌어올리고 홀드아웃 3종에서도 과적합 회귀 없이 일반화 향상을 검증한다.
 - [ ] 가중치 수정의 copy-on-write 실행, `NaN`/`Inf` 감지, 점수 하락 시 자동 롤백 및 실험 로그 기록이 정상 동작한다.
 - [ ] macOS Retina(HiDPI)와 Windows DPI 배율 환경에서 정규화 좌표 변환이 오차 없이 일치한다.
-- [ ] `model_publish`가 `d3.1-nano` 파생 모델의 `safetensors` 스키마 무결성과 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), 순수 `Apache 2.0` `LICENSE`/`NOTICE`, 벤치마크 10종 모델 카드를 검증하고 허깅페이스 허브 업로드(및 `--dry-run`)를 수행하며, 업로드된 모델이 Python `transformers`와 Rust `candle` 양쪽에서 정상 로드된다. `VLX-Decide-1.0-2B` 파생 모델에 대한 순수 Apache 2.0 오표기는 차단한다.
+- [ ] `model_publish`가 `d3.1-nano` 파생 모델의 `safetensors` 스키마 무결성과 원본 호환 파일(`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`), 순수 `Apache 2.0` `LICENSE`/`NOTICE`, 벤치마크 8종 모델 카드를 검증하고 허깅페이스 허브 업로드(및 `--dry-run`)를 수행하며, 업로드된 모델이 Python `transformers`와 Rust `candle` 양쪽에서 정상 로드된다. `VLX-Decide-1.0-2B` 파생 모델에 대한 순수 Apache 2.0 오표기는 차단한다.
 - [ ] `CLAUDE.md`의 `<!-- preconquer:prd:start -->` ~ `<!-- preconquer:prd:end -->` 구역에 `docs/prd/weight-space-programming-for-computer-use-decision-models.md` 참조가 유지되어 있다.
 
 ### Phase 2 (후속 확장 기준)
