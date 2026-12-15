@@ -1,8 +1,10 @@
 <div align="center">
 
-# wsp-cu-dm
+<img src="assets/banner.gif" alt="Weight-Space Programming for Computer-Use Decision Models" width="100%" />
 
-*Rust-native Weight-Space Programming (WSP) engine for local 2B Computer-Use Decision Models. Runs on macOS & Windows (even CPU-only), zero Python required, Apache 2.0.*
+# Weight-Space Programming for Computer-Use Decision Models
+
+*`wsp-cu-dm` — Rust-native Weight-Space Programming (WSP) engine & CLI for local 2B Computer-Use Decision Models. Runs on macOS & Windows (even CPU-only), zero Python required, Apache 2.0.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust: candle](https://img.shields.io/badge/Rust-candle-orange.svg)](https://github.com/huggingface/candle)

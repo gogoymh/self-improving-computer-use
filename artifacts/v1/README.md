@@ -12,9 +12,15 @@ tags:
   - preconquer
 ---
 
-# preconquer/computer-use-2b-v1
+<div align="center">
 
-Weight-Space Programmed (WSP) **System-1 Computer-Use Decision Model** derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
+<img src="assets/banner.gif" alt="Weight-Space Programming for Computer-Use Decision Models" width="100%" />
+
+# Weight-Space Programming for Computer-Use Decision Models
+
+**`preconquer/computer-use-2b-v1`** — Weight-Space Programmed (WSP) System-1 Computer-Use Decision Model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
+
+</div>
 
 - **License**: [Apache 2.0](LICENSE)
 - **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)
