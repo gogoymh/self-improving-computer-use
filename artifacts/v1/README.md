@@ -52,7 +52,6 @@ All scores below are actual measured outputs from single-forward-pass native Rus
 > **Notes**:
 > - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 125` total, `seed = 42`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to `preconquer/computer-use-2b-v1`.
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
-> - **E2E Release (`env-required`)**: `OSWorld-Verified` (`xlangai/OSWorld` / `verified`, 369 tasks) and `VisualWebArena` (`VisualWebArena` / `test`, 910 tasks) require live VM/Docker web-app clusters not running locally; the harness records `status: "env_required"` rather than fabricating scores.
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).
 
 ### WSP v1 Iteration Summary

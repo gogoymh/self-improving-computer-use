@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic downloader for the 10 official public Computer-Use benchmarks (PRD Phase 1).
+"""Deterministic downloader for the 8 official public Computer-Use benchmarks (PRD Phase 1).
 
 Downloads real public evaluation splits from Hugging Face into `data/benchmarks/<slug>/`
 with exact seed, split name, dataset repo ID, and sample count recorded in `manifest.json`.
-For live VM/Docker E2E benchmarks (`osworld-verified`, `visualwebarena`), writes an honest
-`env_required` manifest without fabricating any scores.
 """
 
 from __future__ import annotations
@@ -690,19 +688,6 @@ def fetch_omniact(out_root: Path, n: int, seed: int) -> None:
     )
 
 
-def write_e2e_manifests(out_root: Path, seed: int) -> None:
-    save_benchmark(
-        out_root, "osworld-verified", "OSWorldVerified", "xlangai/OSWorld", "verified", seed,
-        "env_required", "Requires live Ubuntu/macOS VM/Docker execution environment (not available locally; harness implemented, scores not fabricated).",
-        369, []
-    )
-    save_benchmark(
-        out_root, "visualwebarena", "VisualWebArena", "VisualWebArena", "test", seed,
-        "env_required", "Requires live Docker web app cluster (Shopping/Reddit/Classifieds not running locally; harness implemented, scores not fabricated).",
-        910, []
-    )
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-root", default="data/benchmarks")
@@ -722,8 +707,7 @@ def main() -> None:
     fetch_ui_vision(out_root, args.samples, args.seed)
     fetch_venusbench_gd(out_root, args.samples, args.seed)
     fetch_omniact(out_root, args.samples, args.seed)
-    write_e2e_manifests(out_root, args.seed)
-    print("Done preparing all 10 PRD benchmarks.")
+    print("Done preparing all 8 PRD benchmarks.")
 
 
 if __name__ == "__main__":

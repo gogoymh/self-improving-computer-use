@@ -266,7 +266,6 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                             hold_cnt += 1;
                         }
                     }
-                    BenchmarkRole::FinalReleaseE2E => {}
                 }
 
                 md.push_str(&format!(
@@ -404,7 +403,6 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "> **Notes**:\n\
 > - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = {total_n}` total, `seed = {seed}`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to `{repo_id}`.\n\
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
-> - **E2E Release (`env-required`)**: `OSWorld-Verified` (`xlangai/OSWorld` / `verified`, 369 tasks) and `VisualWebArena` (`VisualWebArena` / `test`, 910 tasks) require live VM/Docker web-app clusters not running locally; the harness records `status: \"env_required\"` rather than fabricating scores.\n\
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).\n\n"
             ));
         }
@@ -786,5 +784,8 @@ mod tests {
             "AutoModel.from_pretrained(\"preconquer/computer-use-2b-v1\", trust_remote_code=True)"
         ));
         assert!(card.contains("DecisionEngine::load"));
+        assert!(!card.contains("OSWorld-Verified"));
+        assert!(!card.contains("VisualWebArena"));
+        assert!(!card.contains("env-required"));
     }
 }

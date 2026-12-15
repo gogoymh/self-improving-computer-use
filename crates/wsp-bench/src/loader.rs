@@ -22,7 +22,7 @@ pub struct BenchmarkDataset {
     pub samples: Vec<EvalSample>,
 }
 
-/// Default metadata for each of the 10 PRD benchmarks when a local cache is not yet downloaded.
+/// Default metadata for each of the 8 PRD benchmarks when a local cache is not yet downloaded.
 pub fn default_manifest(id: BenchmarkId, seed: u64) -> BenchmarkManifest {
     let (repo, split, status, note) = match id {
         BenchmarkId::ScreenSpotV2 => (
@@ -72,18 +72,6 @@ pub fn default_manifest(id: BenchmarkId, seed: u64) -> BenchmarkManifest {
             "test",
             BenchmarkStatus::Evaluated,
             "Holdout: cross-platform desktop & web action prediction",
-        ),
-        BenchmarkId::OSWorldVerified => (
-            "xlangai/OSWorld",
-            "verified",
-            BenchmarkStatus::EnvRequired,
-            "Requires live Ubuntu/macOS VM/Docker execution environment",
-        ),
-        BenchmarkId::VisualWebArena => (
-            "VisualWebArena",
-            "test",
-            BenchmarkStatus::EnvRequired,
-            "Requires live Docker web apps (shopping/reddit/classifieds)",
         ),
     };
     BenchmarkManifest {
@@ -160,10 +148,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_all_10_benchmarks_defined() {
-        assert_eq!(BenchmarkId::ALL.len(), 10);
+    fn test_all_8_benchmarks_defined() {
+        assert_eq!(BenchmarkId::ALL.len(), 8);
         assert_eq!(BenchmarkId::EXPLORATION.len(), 5);
-        assert_eq!(BenchmarkId::HOLDOUT.len(), 5);
+        assert_eq!(BenchmarkId::HOLDOUT.len(), 3);
         for id in BenchmarkId::ALL {
             let m = default_manifest(id, 42);
             assert_eq!(m.benchmark, id);

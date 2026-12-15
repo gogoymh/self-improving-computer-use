@@ -14,7 +14,7 @@ use wsp_wsp::{
 #[derive(Parser)]
 #[command(
     name = "wsp-cu-dm",
-    about = "Rust Weight-Space Programming engine & 10-benchmark harness for Computer-Use Decision Models"
+    about = "Rust Weight-Space Programming engine & 8-benchmark harness for Computer-Use Decision Models"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -23,7 +23,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Evaluate a model checkpoint on the 10 public Computer-Use benchmarks
+    /// Evaluate a model checkpoint on the 8 public Computer-Use benchmarks
     #[command(name = "bench_eval", alias = "bench-eval")]
     BenchEval {
         #[arg(long)]

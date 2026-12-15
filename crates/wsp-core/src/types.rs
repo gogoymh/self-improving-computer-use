@@ -2,7 +2,7 @@ use crate::coords::NormalizedBBox;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// The 10 official public Computer-Use benchmarks defined in the PRD.
+/// The 8 official public Computer-Use benchmarks defined in the PRD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BenchmarkId {
     // WSP Exploration (5)
@@ -11,16 +11,14 @@ pub enum BenchmarkId {
     OSWorldG,
     MultimodalMind2Web,
     Gui360,
-    // Holdout Generalization & E2E (5)
+    // Holdout Generalization (3)
     UiVision,
     VenusBenchGd,
     OmniAct,
-    OSWorldVerified,
-    VisualWebArena,
 }
 
 impl BenchmarkId {
-    pub const ALL: [BenchmarkId; 10] = [
+    pub const ALL: [BenchmarkId; 8] = [
         BenchmarkId::ScreenSpotV2,
         BenchmarkId::ScreenSpotPro,
         BenchmarkId::OSWorldG,
@@ -29,8 +27,6 @@ impl BenchmarkId {
         BenchmarkId::UiVision,
         BenchmarkId::VenusBenchGd,
         BenchmarkId::OmniAct,
-        BenchmarkId::OSWorldVerified,
-        BenchmarkId::VisualWebArena,
     ];
 
     pub const EXPLORATION: [BenchmarkId; 5] = [
@@ -41,12 +37,10 @@ impl BenchmarkId {
         BenchmarkId::Gui360,
     ];
 
-    pub const HOLDOUT: [BenchmarkId; 5] = [
+    pub const HOLDOUT: [BenchmarkId; 3] = [
         BenchmarkId::UiVision,
         BenchmarkId::VenusBenchGd,
         BenchmarkId::OmniAct,
-        BenchmarkId::OSWorldVerified,
-        BenchmarkId::VisualWebArena,
     ];
 
     pub fn role(self) -> BenchmarkRole {
@@ -58,9 +52,6 @@ impl BenchmarkId {
             | BenchmarkId::Gui360 => BenchmarkRole::Exploration,
             BenchmarkId::UiVision | BenchmarkId::VenusBenchGd | BenchmarkId::OmniAct => {
                 BenchmarkRole::HoldoutGeneralization
-            }
-            BenchmarkId::OSWorldVerified | BenchmarkId::VisualWebArena => {
-                BenchmarkRole::FinalReleaseE2E
             }
         }
     }
@@ -75,8 +66,6 @@ impl BenchmarkId {
             BenchmarkId::UiVision => "ui-vision",
             BenchmarkId::VenusBenchGd => "venusbench-gd",
             BenchmarkId::OmniAct => "omniact",
-            BenchmarkId::OSWorldVerified => "osworld-verified",
-            BenchmarkId::VisualWebArena => "visualwebarena",
         }
     }
 
@@ -90,8 +79,6 @@ impl BenchmarkId {
             BenchmarkId::UiVision => "UI-Vision",
             BenchmarkId::VenusBenchGd => "VenusBench-GD",
             BenchmarkId::OmniAct => "OmniAct",
-            BenchmarkId::OSWorldVerified => "OSWorld-Verified",
-            BenchmarkId::VisualWebArena => "VisualWebArena",
         }
     }
 
@@ -115,7 +102,6 @@ impl fmt::Display for BenchmarkId {
 pub enum BenchmarkRole {
     Exploration,
     HoldoutGeneralization,
-    FinalReleaseE2E,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +109,6 @@ pub enum BenchmarkRole {
 pub enum BenchmarkStatus {
     Evaluated,
     OfflineStepEvaluated,
-    EnvRequired,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,7 +160,7 @@ pub struct BenchmarkResult {
     pub seed: u64,
     pub sample_count: usize,
     pub correct_count: usize,
-    /// Accuracy in percentage `[0.0, 100.0]`, or `None` if `EnvRequired`.
+    /// Accuracy in percentage `[0.0, 100.0]`, or `None` if no samples were evaluated.
     pub accuracy_pct: Option<f64>,
     /// Mean probability assigned to the ground-truth option (calibration metric).
     pub mean_gt_prob: Option<f64>,
@@ -235,6 +220,9 @@ mod tests {
 
     #[test]
     fn test_benchmark_slug_roundtrip_and_roles() {
+        assert_eq!(BenchmarkId::ALL.len(), 8);
+        assert_eq!(BenchmarkId::EXPLORATION.len(), 5);
+        assert_eq!(BenchmarkId::HOLDOUT.len(), 3);
         for b in BenchmarkId::ALL {
             assert_eq!(BenchmarkId::from_slug(b.slug()), Some(b));
             assert_eq!(BenchmarkId::from_slug(b.display_name()), Some(b));
@@ -243,10 +231,6 @@ mod tests {
         assert_eq!(
             BenchmarkId::UiVision.role(),
             BenchmarkRole::HoldoutGeneralization
-        );
-        assert_eq!(
-            BenchmarkId::OSWorldVerified.role(),
-            BenchmarkRole::FinalReleaseE2E
         );
     }
 }
