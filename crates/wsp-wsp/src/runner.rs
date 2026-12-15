@@ -1,4 +1,7 @@
 use crate::ir::{TargetFile, WeightEditOp, WeightEditRecipe};
+use crate::probe::{
+    apply_row_normalize_preview, fit_l2_diagonal_channel_scales, load_readout_f32, truncated_svd,
+};
 use crate::writer::{apply_recipe_cow, verify_schema_integrity};
 use anyhow::Result;
 use chrono::Utc;
@@ -133,22 +136,27 @@ impl WspRunner {
             .filter(|t| t.benchmark.role() == wsp_core::types::BenchmarkRole::Exploration)
             .collect();
 
-        let mut best_exp_pct = baseline_summary.exploration_avg_pct.unwrap_or(0.0);
-        let mut best_holdout_pct = baseline_summary.holdout_avg_pct;
+        let baseline_exp_pct = baseline_summary.exploration_avg_pct.unwrap_or(0.0);
+        let baseline_holdout_pct = baseline_summary.holdout_avg_pct;
+        let mut best_exp_pct = baseline_exp_pct;
+        let mut best_holdout_pct = baseline_holdout_pct;
         let mut best_gt_prob = mean_exploration_gt_prob(&baseline_summary);
         let mut best_summary = baseline_summary.clone();
         let mut best_ops: Vec<WeightEditOp> = Vec::new();
+        let mut adopted_any = false;
         let mut iterations = Vec::new();
 
-        // Build candidate Weight-Edit IR hypotheses inspired by WeightLoop / Scalpel-and-Brush:
-        //  Iter 1: Contrastive Scalpel Low-Rank Readout Alignment (rank-r update to readout.safetensors
-        //          computed purely from exploration failure hidden states: pushes GT option code toward
-        //          failure hidden state and pulls wrong predicted code away, regularized for generalization).
-        //  Iter 2: Stronger step size for Scalpel Low-Rank Readout Alignment.
-        //  Iter 3: Conservative Scalpel + Temperature calibration (sharpening decision margin).
-        //  Iter 4: Backbone final-norm slight gain calibration (1.02x) + best readout edit.
-        let candidates =
-            build_wsp_hypotheses(&exp_traces, hidden_size, base_temp, cfg.max_iterations);
+        // Load readout weights (strictly from base model, no holdout leakage) for geometric + channel probing
+        let (readout_w, readout_rows, readout_cols) = load_readout_f32(base_model_dir)?;
+        let candidates = build_deep_wsp_hypotheses(
+            &exp_traces,
+            &readout_w,
+            readout_rows,
+            readout_cols,
+            hidden_size,
+            base_temp,
+            cfg.max_iterations,
+        );
 
         let staging_root = out_v1_dir.with_file_name(".wsp_staging");
         if staging_root.exists() {
@@ -211,10 +219,16 @@ impl WspRunner {
             let cand_exp_pct = exp_summary.exploration_avg_pct.unwrap_or(0.0);
             let cand_gt_prob = mean_exploration_gt_prob(&exp_summary);
 
-            // Check if Exploration improved (accuracy strictly up, or tied accuracy with higher GT calibration prob)
-            let exp_improved = cand_exp_pct > best_exp_pct + 1e-6
-                || ((cand_exp_pct - best_exp_pct).abs() <= 1e-6
-                    && cand_gt_prob > best_gt_prob + 1e-4);
+            // Strict Top-1 Accuracy adoption gate:
+            // Must STRICTLY beat baseline Exploration Avg (5) Top-1 Accuracy (never adopt flat accuracy).
+            // Once above baseline, adopt if Exploration Avg strictly improves, or ties best_exp_pct
+            // with better mean GT calibration probability (while still > baseline_exp_pct).
+            let strictly_beats_baseline = cand_exp_pct > baseline_exp_pct + 1e-6;
+            let exp_improved = strictly_beats_baseline
+                && (cand_exp_pct > best_exp_pct + 1e-6
+                    || (adopted_any
+                        && (cand_exp_pct - best_exp_pct).abs() <= 1e-6
+                        && cand_gt_prob > best_gt_prob + 1e-4));
 
             if !exp_improved {
                 drop(cand_engine);
@@ -251,10 +265,24 @@ impl WspRunner {
             drop(cand_engine);
 
             let cand_holdout_pct = full_summary.holdout_avg_pct;
-            let holdout_ok = match (best_holdout_pct, cand_holdout_pct) {
-                (Some(prev), Some(curr)) => curr + cfg.holdout_tolerance_pct >= prev,
+            // Strict Holdout Generalization Gate: must not regress below baseline Holdout Avg (3),
+            // and if already adopted a better checkpoint, must not regress below best_holdout_pct
+            // unless Exploration accuracy strictly increased while still >= baseline_holdout_pct.
+            let holdout_no_base_regression = match (baseline_holdout_pct, cand_holdout_pct) {
+                (Some(base_h), Some(curr)) => curr + cfg.holdout_tolerance_pct >= base_h - 1e-6,
                 _ => true,
             };
+            let holdout_ok = holdout_no_base_regression
+                && match (best_holdout_pct, cand_holdout_pct) {
+                    (Some(prev), Some(curr)) => {
+                        if cand_exp_pct > best_exp_pct + 1e-6 {
+                            true
+                        } else {
+                            curr + cfg.holdout_tolerance_pct >= prev - 1e-6
+                        }
+                    }
+                    _ => true,
+                };
 
             if holdout_ok {
                 iterations.push(WspIterationLog {
@@ -276,6 +304,7 @@ impl WspRunner {
                         best_exp_pct, cand_exp_pct, best_holdout_pct, cand_holdout_pct
                     ),
                 });
+                adopted_any = true;
                 best_exp_pct = cand_exp_pct;
                 best_holdout_pct = cand_holdout_pct;
                 best_gt_prob = cand_gt_prob;
@@ -355,18 +384,37 @@ fn mean_exploration_gt_prob(summary: &ModelEvalSummary) -> f64 {
     }
 }
 
-/// Construct Scalpel-and-Brush / WeightLoop Weight-Edit IR hypotheses from exploration traces.
-fn build_wsp_hypotheses(
+/// Construct deep WeightLoop / HypoLoop Weight-Edit IR hypotheses spanning both
+/// `model.safetensors` (vision merger, late-layer full-attention/MLP, final RMSNorm) and
+/// `readout.safetensors` (geometric row-norm debiasing, option-invariant channel scaling,
+/// and exact truncated-SVD contrastive readout deltas).
+/// Strictly uses Exploration 5 traces only — never peeks at Holdout 3.
+fn build_deep_wsp_hypotheses(
     traces: &[SampleTrace],
+    readout_w: &[f32],
+    readout_rows: usize,
+    readout_cols: usize,
     hidden_size: usize,
     base_temp: f32,
     max_iterations: usize,
 ) -> Vec<(String, Vec<WeightEditOp>)> {
     let mut out = Vec::new();
-    let num_codes = 255usize;
+    let cal_temp = (base_temp * 0.85).clamp(0.5, 2.0);
 
-    // Compute contrastive low-rank delta on readout.safetensors [255, hidden_size]
-    // from exploration samples where the model was uncertain or wrong.
+    // Precompute Exploration-only option-index-invariant L2-regularized channel scales
+    let w_norm_0_8_c05 =
+        apply_row_normalize_preview(readout_w, readout_rows, readout_cols, 0, 8, 1.0, 0.5);
+    let diag_c05_lam25 =
+        fit_l2_diagonal_channel_scales(traces, &w_norm_0_8_c05, hidden_size, 25.0, 50, 0.05);
+    let norm_shift_c05: Vec<f32> = diag_c05_lam25.iter().map(|&g| g - 1.0).collect();
+
+    let w_norm_0_16_c00 =
+        apply_row_normalize_preview(readout_w, readout_rows, readout_cols, 0, 16, 1.0, 0.0);
+    let diag_c00_lam25 =
+        fit_l2_diagonal_channel_scales(traces, &w_norm_0_16_c00, hidden_size, 25.0, 50, 0.05);
+
+    // Exact truncated rank-8 SVD contrastive delta on readout.safetensors (Exploration only)
+    let num_codes = readout_rows.min(255);
     let mut row_grad = vec![0.0f32; num_codes * hidden_size];
     let mut active_count = 0usize;
     for tr in traces {
@@ -379,7 +427,7 @@ fn build_wsp_hypotheses(
             for c in 0..tr.num_options.min(num_codes) {
                 let target = if c == tr.ground_truth_index { 1.0 } else { 0.0 };
                 let p = tr.probabilities.get(c).copied().unwrap_or(0.0);
-                let err = target - p; // positive for GT, negative for wrong options
+                let err = target - p;
                 let row = &mut row_grad[c * hidden_size..(c + 1) * hidden_size];
                 for j in 0..hidden_size {
                     row[j] += err * (h[j] / h_norm);
@@ -387,120 +435,220 @@ fn build_wsp_hypotheses(
             }
         }
     }
-
-    // Power-iteration rank-4 SVD approximation of row_grad [255, hidden_size] so the edit is compact
-    // and strictly representable as a declarative LowRankDelta IR op!
-    let rank = 4usize;
-    let mut u_flat = vec![0.0f32; num_codes * rank];
-    let mut v_flat = vec![0.0f32; hidden_size * rank];
     if active_count > 0 {
-        let mut residual = row_grad;
         let inv_n = 1.0 / (active_count as f32);
-        for x in &mut residual {
+        for x in &mut row_grad {
             *x *= inv_n;
         }
-        for r in 0..rank {
-            // Initialize v with the row of max norm
-            let mut best_row = 0usize;
-            let mut best_norm = 0.0f32;
-            for i in 0..num_codes {
-                let n: f32 = residual[i * hidden_size..(i + 1) * hidden_size]
-                    .iter()
-                    .map(|x| x * x)
-                    .sum();
-                if n > best_norm {
-                    best_norm = n;
-                    best_row = i;
-                }
-            }
-            if best_norm < 1e-12 {
-                break;
-            }
-            let mut v = residual[best_row * hidden_size..(best_row + 1) * hidden_size].to_vec();
-            let mut u = vec![0.0f32; num_codes];
-            for _ in 0..8 {
-                let vn = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-8);
-                for x in &mut v {
-                    *x /= vn;
-                }
-                for i in 0..num_codes {
-                    let row = &residual[i * hidden_size..(i + 1) * hidden_size];
-                    u[i] = row.iter().zip(v.iter()).map(|(a, b)| a * b).sum();
-                }
-                let un = u.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-8);
-                for j in 0..hidden_size {
-                    let mut s = 0.0f32;
-                    for i in 0..num_codes {
-                        s += u[i] * residual[i * hidden_size + j];
-                    }
-                    v[j] = s / un;
-                }
-            }
-            let sigma = v.iter().map(|x| x * x).sum::<f32>().sqrt();
-            if sigma > 1e-8 {
-                for x in &mut v {
-                    *x /= sigma;
-                }
-                for i in 0..num_codes {
-                    u_flat[i * rank + r] = u[i];
-                }
-                for j in 0..hidden_size {
-                    v_flat[j * rank + r] = v[j] * sigma;
-                }
-                // Deflate residual
-                for i in 0..num_codes {
-                    let ui = u[i];
-                    for j in 0..hidden_size {
-                        residual[i * hidden_size + j] -= ui * v[j] * sigma;
-                    }
-                }
-            }
-        }
     }
+    let svd_rank = 8usize;
+    let (u_svd, v_svd) = truncated_svd(&row_grad, num_codes, hidden_size, svd_rank);
 
-    let steps = [
-        (
-            "Scalpel rank-4 contrastive readout alignment (step=0.15) + temperature calibration (0.85)",
-            0.15f32,
-            (base_temp * 0.85).clamp(0.5, 2.0),
-        ),
-        (
-            "Scalpel rank-4 contrastive readout alignment (step=0.40) + temperature calibration (0.80)",
-            0.40f32,
-            (base_temp * 0.80).clamp(0.5, 2.0),
-        ),
-        (
-            "Scalpel rank-4 contrastive readout alignment (step=0.80) + temperature calibration (0.75)",
-            0.80f32,
-            (base_temp * 0.75).clamp(0.5, 2.0),
-        ),
-        (
-            "Scalpel rank-4 contrastive readout alignment (step=0.25) + readout gain 1.05x",
-            0.25f32,
-            base_temp,
-        ),
-    ];
-
-    for (idx, (desc, step, temp)) in steps.into_iter().take(max_iterations).enumerate() {
-        let mut ops = vec![WeightEditOp::LowRankDelta {
-            target_file: TargetFile::Readout,
-            tensor: "weight".to_string(),
-            rank,
-            scale: step,
-            u: u_flat.clone(),
-            v: v_flat.clone(),
-        }];
-        if idx == 3 {
-            ops.push(WeightEditOp::Scale {
+    // Hypothesis 1: Zero-parameter geometric readout debiasing (rows 0..8, center=0.5, norm=1.0)
+    // + temperature calibration (0.85). Zero fitted parameters, eliminates early-option bias.
+    out.push((
+        "Geometric readout debiasing (RowNormalize 0..8, center=0.5, norm=1.0) + temperature (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::RowNormalize {
                 target_file: TargetFile::Readout,
                 tensor: "weight".to_string(),
-                factor: 1.05,
-            });
-        } else {
-            ops.push(WeightEditOp::TemperatureSet { temperature: temp });
-        }
-        out.push((desc.to_string(), ops));
-    }
+                row_start: 0,
+                row_end: 8,
+                norm_alpha: 1.0,
+                center_alpha: 0.5,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
 
-    out
+    // Hypothesis 2: Deep Backbone Final RMSNorm (`language_model.norm.weight` in `model.safetensors`)
+    // option-invariant L2 diagonal channel weighting (lam=25) + geometric readout debiasing + temp (0.85).
+    out.push((
+        "Backbone final RMSNorm channel scalpel (L2 lam=25) + readout RowNormalize (0..8, c=0.5) + temp (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: diag_c05_lam25.clone(),
+                shift: norm_shift_c05.clone(),
+            },
+            WeightEditOp::RowNormalize {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                row_start: 0,
+                row_end: 8,
+                norm_alpha: 1.0,
+                center_alpha: 0.5,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 3: Vision Merger boost (`visual.merger.linear_fc2` 1.15x) + Final Full-Attention
+    // (`layers.23.self_attn.o_proj` 1.12x) in `model.safetensors` + readout debiasing + RMSNorm scalpel.
+    out.push((
+        "Vision merger (1.15x) + L23 full-attn o_proj (1.12x) + final RMSNorm scalpel + readout RowNormalize"
+            .to_string(),
+        vec![
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.weight".to_string(),
+                factor: 1.15,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.bias".to_string(),
+                factor: 1.15,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "language_model.layers.23.self_attn.o_proj.weight".to_string(),
+                factor: 1.12,
+            },
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: diag_c05_lam25.clone(),
+                shift: norm_shift_c05.clone(),
+            },
+            WeightEditOp::RowNormalize {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                row_start: 0,
+                row_end: 8,
+                norm_alpha: 1.0,
+                center_alpha: 0.5,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 4: Vision Merger (1.10x) + L23 Full-Attention (1.10x) + L23 MLP dampen (0.92x)
+    // + final RMSNorm scalpel + readout RowNormalize + gentle rank-8 exact SVD contrastive alignment.
+    out.push((
+        "Vision merger (1.10x) + L23 attn (1.10x) / MLP (0.92x) + RMSNorm scalpel + rank-8 SVD readout"
+            .to_string(),
+        vec![
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.weight".to_string(),
+                factor: 1.10,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.bias".to_string(),
+                factor: 1.10,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "language_model.layers.23.self_attn.o_proj.weight".to_string(),
+                factor: 1.10,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "language_model.layers.23.mlp.down_proj.weight".to_string(),
+                factor: 0.92,
+            },
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: diag_c05_lam25,
+                shift: norm_shift_c05,
+            },
+            WeightEditOp::RowNormalize {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                row_start: 0,
+                row_end: 8,
+                norm_alpha: 1.0,
+                center_alpha: 0.5,
+            },
+            WeightEditOp::LowRankDelta {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                rank: svd_rank,
+                scale: 0.08,
+                u: u_svd,
+                v: v_svd,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 5: Pure readout geometric norm equalization (rows 0..16, center=0.0, norm=1.0)
+    // + option-invariant L2 diagonal ColumnScale (lam=25) + temperature (0.85).
+    out.push((
+        "Readout RowNormalize (0..16, norm=1.0) + L2 diagonal ColumnScale (lam=25) + temp (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::RowNormalize {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                row_start: 0,
+                row_end: 16,
+                norm_alpha: 1.0,
+                center_alpha: 0.0,
+            },
+            WeightEditOp::ColumnScale {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                scales: diag_c00_lam25,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 6: Vision Merger stronger boost (1.25x) + L19 & L23 Full-Attention boost (1.08x)
+    // + geometric readout debiasing (0..16, norm=1.0) + temperature (0.85).
+    out.push((
+        "Vision merger (1.25x) + L19/L23 full-attn o_proj (1.08x) + readout RowNormalize (0..16)"
+            .to_string(),
+        vec![
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.weight".to_string(),
+                factor: 1.25,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.bias".to_string(),
+                factor: 1.25,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "language_model.layers.19.self_attn.o_proj.weight".to_string(),
+                factor: 1.08,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "language_model.layers.23.self_attn.o_proj.weight".to_string(),
+                factor: 1.08,
+            },
+            WeightEditOp::RowNormalize {
+                target_file: TargetFile::Readout,
+                tensor: "weight".to_string(),
+                row_start: 0,
+                row_end: 16,
+                norm_alpha: 1.0,
+                center_alpha: 0.0,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    out.into_iter().take(max_iterations).collect()
 }

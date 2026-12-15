@@ -32,7 +32,7 @@ impl Default for EvalConfig {
 }
 
 /// Optional per-sample trace (with last hidden state & logits) used by WSP to analyze failures.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SampleTrace {
     pub sample_id: String,
     pub benchmark: BenchmarkId,

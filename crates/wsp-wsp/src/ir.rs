@@ -19,6 +19,9 @@ impl TargetFile {
 }
 
 /// Declarative Weight-Edit IR operations executed by the Rust WSP engine.
+/// Supports both `model.safetensors` (vision merger/projector, late-layer attention/MLP,
+/// final RMSNorm) and `readout.safetensors` (geometric debiasing, channel weighting,
+/// low-rank SVD contrastive/ridge deltas, and Scalpel magnitude pruning).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum WeightEditOp {
@@ -35,6 +38,32 @@ pub enum WeightEditOp {
         row_indices: Vec<usize>,
         factor: f32,
     },
+    /// Geometric row debiasing on `[row_start..row_end)` of a 2D tensor `[rows, cols]`:
+    /// 1) Optionally subtract `center_alpha * mean_row` (removes shared common-mode drift).
+    /// 2) Optionally blend each row's L2 norm toward the group mean norm by `norm_alpha`.
+    RowNormalize {
+        target_file: TargetFile,
+        tensor: String,
+        row_start: usize,
+        row_end: usize,
+        norm_alpha: f32,
+        center_alpha: f32,
+    },
+    /// Multiply each column `j` of a 2D tensor `[rows, cols]` by `scales[j]`
+    /// (enables option-index-invariant Scalpel channel pruning & discriminative weighting).
+    ColumnScale {
+        target_file: TargetFile,
+        tensor: String,
+        scales: Vec<f32>,
+    },
+    /// Element-wise affine transform `w[i] = w[i] * scale[i] + shift[i]` on a 1D tensor
+    /// (e.g., Qwen3.5 `RmsNorm1Plus` `language_model.norm.weight` or `visual.merger.norm.weight`).
+    VectorAffine {
+        target_file: TargetFile,
+        tensor: String,
+        scale: Vec<f32>,
+        shift: Vec<f32>,
+    },
     /// Add a rank-r low-rank delta `scale * (u @ v^T)` to a 2D tensor `[rows, cols]`.
     /// `u` is flattened `[rows * rank]`, `v` is flattened `[cols * rank]`.
     LowRankDelta {
@@ -45,7 +74,7 @@ pub enum WeightEditOp {
         u: Vec<f32>,
         v: Vec<f32>,
     },
-    /// Zero out elements with `|w| < threshold` (magnitude pruning).
+    /// Zero out elements with `|w| < threshold` (Scalpel magnitude pruning).
     PruneMagnitude {
         target_file: TargetFile,
         tensor: String,

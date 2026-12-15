@@ -203,12 +203,23 @@ pub struct ModelEvalSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccuracyGateSummary {
+    pub exploration_avg_acc: f64,
+    pub holdout_avg_acc: f64,
+    pub overall_avg_acc: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WspExperimentReport {
     pub schema_version: String,
     pub generated_at_utc: String,
     pub hardware: String,
     pub rustc_version: String,
     pub seed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<AccuracyGateSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best: Option<AccuracyGateSummary>,
     pub vlx_baseline: Option<ModelEvalSummary>,
     pub d3_baseline: Option<ModelEvalSummary>,
     pub d3_wsp_v1: Option<ModelEvalSummary>,
