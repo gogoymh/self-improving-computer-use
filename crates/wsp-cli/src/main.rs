@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use wsp_bench::{evaluate_all_benchmarks, EvalConfig};
 use wsp_core::prompt::DecisionQuestion;
-use wsp_core::types::{BenchmarkId, WspExperimentReport};
+use wsp_core::types::{AccuracyGateSummary, BenchmarkId, WspExperimentReport};
 use wsp_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 use wsp_publish::{publish_checkpoint, PublishOptions};
 use wsp_wsp::{
@@ -71,7 +71,7 @@ enum Commands {
         image_profile: String,
         #[arg(long, default_value_t = 42)]
         seed: u64,
-        #[arg(long, default_value_t = 4)]
+        #[arg(long, default_value_t = 6)]
         max_iterations: usize,
         #[arg(long)]
         max_samples: Option<usize>,
@@ -97,6 +97,23 @@ enum Commands {
         path: PathBuf,
         #[arg(long)]
         filter: Option<String>,
+    },
+
+    /// Probe Exploration 5 benchmarks only and save hidden-state traces + diagnostics for WSP root-cause analysis
+    #[command(name = "wsp_probe", alias = "wsp-probe")]
+    WspProbe {
+        #[arg(long)]
+        model_dir: PathBuf,
+        #[arg(long, default_value = "data/benchmarks")]
+        data_root: PathBuf,
+        #[arg(long, default_value = "auto")]
+        device: String,
+        #[arg(long, default_value = "fast-cpu")]
+        image_profile: String,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        output: PathBuf,
     },
 
     /// Verify packaging, license compliance, schema integrity, and upload to Hugging Face Hub
@@ -232,12 +249,28 @@ fn main() -> Result<()> {
                 None
             };
 
+            let baseline_gate = AccuracyGateSummary {
+                exploration_avg_acc: run.baseline_summary.exploration_avg_pct.unwrap_or(0.0),
+                holdout_avg_acc: run.baseline_summary.holdout_avg_pct.unwrap_or(0.0),
+                overall_avg_acc: run
+                    .baseline_summary
+                    .overall_evaluated_avg_pct
+                    .unwrap_or(0.0),
+            };
+            let best_gate = AccuracyGateSummary {
+                exploration_avg_acc: run.final_summary.exploration_avg_pct.unwrap_or(0.0),
+                holdout_avg_acc: run.final_summary.holdout_avg_pct.unwrap_or(0.0),
+                overall_avg_acc: run.final_summary.overall_evaluated_avg_pct.unwrap_or(0.0),
+            };
+
             let report = WspExperimentReport {
                 schema_version: "wsp-experiment-report/1".to_string(),
                 generated_at_utc: chrono::Utc::now().to_rfc3339(),
                 hardware: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
                 rustc_version: env!("CARGO_PKG_VERSION").to_string(),
                 seed,
+                baseline: Some(baseline_gate),
+                best: Some(best_gate),
                 vlx_baseline: vlx_summary,
                 d3_baseline: Some(run.baseline_summary),
                 d3_wsp_v1: Some(run.final_summary),
@@ -281,6 +314,48 @@ fn main() -> Result<()> {
         Commands::WspInspect { path, filter } => {
             let stats = inspect_safetensors(&path, filter.as_deref())?;
             println!("{}", serde_json::to_string_pretty(&stats)?);
+        }
+
+        Commands::WspProbe {
+            model_dir,
+            data_root,
+            device,
+            image_profile,
+            seed,
+            output,
+        } => {
+            let opts = EngineOptions {
+                device: DeviceChoice::from_str_name(&device),
+                image_profile: ImageProfile::from_str_name(&image_profile),
+                load_vision: true,
+            };
+            let engine = DecisionEngine::load(&model_dir, opts)?;
+            let eval_cfg = EvalConfig {
+                seed,
+                max_samples_per_benchmark: None,
+                use_som_overlay: true,
+                use_vision: true,
+                capture_traces: true,
+            };
+            let (summary, traces) = evaluate_all_benchmarks(
+                &engine,
+                &data_root,
+                &BenchmarkId::EXPLORATION,
+                &eval_cfg,
+                "vllm-sr/d3.1-nano (exploration-probe)",
+            )?;
+            let (readout_w, _rows, cols) = wsp_wsp::load_readout_f32(&model_dir)?;
+            let probe_summary = wsp_wsp::analyze_exploration_probe(&traces, &readout_w, cols);
+            if let Some(parent) = output.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let payload = serde_json::json!({
+                "summary": summary,
+                "probe": probe_summary,
+                "traces": traces,
+            });
+            fs::write(&output, serde_json::to_string_pretty(&payload)?)?;
+            println!("{}", serde_json::to_string_pretty(&probe_summary)?);
         }
 
         Commands::ModelPublish {

@@ -64,46 +64,123 @@ pub fn detect_lineage(checkpoint_dir: &Path) -> Result<String> {
     Ok("vllm-sr/d3.1-nano (apache-2.0)".to_string())
 }
 
-fn role_label(role: BenchmarkRole) -> &'static str {
-    match role {
-        BenchmarkRole::Exploration => "Exploration",
-        BenchmarkRole::HoldoutGeneralization => "Holdout",
-        BenchmarkRole::FinalReleaseE2E => "E2E Release",
+fn short_bench_name(display: &str) -> &str {
+    match display {
+        "Multimodal-Mind2Web" => "Mind2Web",
+        other => other,
     }
 }
 
-fn format_score(
-    status: BenchmarkStatus,
-    accuracy_pct: Option<f64>,
-    correct: usize,
-    total: usize,
-) -> String {
+fn format_pct_1(status: BenchmarkStatus, accuracy_pct: Option<f64>) -> String {
     match (status, accuracy_pct) {
-        (BenchmarkStatus::Evaluated, Some(v)) => format!("{v:.2}% ({correct}/{total})"),
-        _ => "`env-required`*".to_string(),
+        (BenchmarkStatus::Evaluated, Some(v)) => format!("{v:.1}%"),
+        _ => "—".to_string(),
     }
 }
 
-/// Generate a Hugging Face Model Card `README.md` with YAML frontmatter,
-/// full measured benchmark comparison table, Rust + Python quickstart snippets, and Apache 2.0 notice.
+/// Summarize modified files & tensors from `wsp-v1-recipe.json` if present in `checkpoint_dir`.
+fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
+    let default_md = "- **`model.safetensors`**: Weight-Space Programmed backbone adjustments (where applied in `wsp-v1-recipe.json`).\n\
+- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): Geometric row-norm debiasing and discriminative channel/low-rank WSP alignment (`wsp-v1-recipe.json`).\n\
+- **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).\n\
+- **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.\n";
+    let default_short = "model.safetensors / readout.safetensors (WSP-v1 Weight-Edit IR recipe) and decision_config.json";
+
+    let Some(dir) = checkpoint_dir else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let recipe_path = dir.join("wsp-v1-recipe.json");
+    let Ok(text) = fs::read_to_string(&recipe_path) else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let mut model_tensors: Vec<String> = Vec::new();
+    let mut readout_ops: Vec<String> = Vec::new();
+    let mut temp_val: Option<f64> = None;
+
+    if let Some(ops) = val.get("ops").and_then(|v| v.as_array()) {
+        for op in ops {
+            let op_name = op.get("op").and_then(|v| v.as_str()).unwrap_or("");
+            let target = op.get("target_file").and_then(|v| v.as_str()).unwrap_or("");
+            let tensor = op.get("tensor").and_then(|v| v.as_str()).unwrap_or("");
+            if op_name == "temperature_set" {
+                temp_val = op.get("temperature").and_then(|v| v.as_f64());
+            } else if target == "model" && !tensor.is_empty() {
+                model_tensors.push(format!("`{tensor}` (`{op_name}`)"));
+            } else if target == "readout" {
+                readout_ops.push(format!("`{op_name}`"));
+            }
+        }
+    }
+
+    let mut md = String::new();
+    let mut parts: Vec<String> = Vec::new();
+    if !model_tensors.is_empty() {
+        md.push_str(&format!(
+            "- **`model.safetensors`**: WSP edits applied via copy-on-write streaming to {} (617 tensors, 100% schema & dtype parity).\n",
+            model_tensors.join(", ")
+        ));
+        parts.push(format!("model.safetensors ({})", model_tensors.len()));
+    }
+    if !readout_ops.is_empty() {
+        md.push_str(&format!(
+            "- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): WSP edits {} (`wsp-v1-recipe.json`).\n",
+            readout_ops.join(", ")
+        ));
+        parts.push("readout.safetensors".to_string());
+    }
+    if let Some(t) = temp_val {
+        md.push_str(&format!(
+            "- **`decision_config.json`**: Temperature calibration (`temperature = {t:.2}`).\n"
+        ));
+        parts.push(format!("decision_config.json (temperature={t:.2})"));
+    }
+    if model_tensors.is_empty() {
+        md.push_str("- **`model.safetensors`, `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.\n");
+    } else {
+        md.push_str("- **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.\n");
+    }
+    let short = if parts.is_empty() {
+        default_short.to_string()
+    } else {
+        parts.join(", ")
+    };
+    (md, short)
+}
+
+/// Generate a compact 5-column Hugging Face Model Card `README.md` with YAML frontmatter,
+/// measured benchmark comparison table, Rust + Python quickstart snippets, and simple Apache 2.0 license line.
 pub fn generate_model_card(
     repo_id: &str,
     license: &str,
     report: Option<&WspExperimentReport>,
 ) -> String {
+    generate_model_card_for_dir(repo_id, license, report, None)
+}
+
+pub fn generate_model_card_for_dir(
+    repo_id: &str,
+    license: &str,
+    report: Option<&WspExperimentReport>,
+    checkpoint_dir: Option<&Path>,
+) -> String {
+    let (mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
+    let short_name = repo_id.split('/').last().unwrap_or(repo_id);
+
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 # {repo_id}\n\n\
 Weight-Space Programmed (WSP) **System-1 Computer-Use Decision Model** derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
-- **License**: Apache 2.0 ([`LICENSE`](LICENSE), upstream attributions preserved in [`NOTICE`](NOTICE))\n\
+- **License**: [Apache 2.0](LICENSE)\n\
+- **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
 - **Tuning Method**: Pure-Rust Weight-Space Programming (`wsp-cu-dm`) with declarative Weight-Edit IR (`wsp-edit-ir/1`), copy-on-write layer streaming, and automatic holdout rollback\n\
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`wsp-cu-dm`):\n\
-- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): Rank-4 contrastive readout alignment (`scale = 0.15`, recipe `wsp-v1-recipe.json`).\n\
-- **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).\n\
-- **`model.safetensors`, `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.\n\n"
+{mod_md}\n"
     );
 
     if let Some(rep) = report {
@@ -128,8 +205,8 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
         ));
 
         md.push_str(&format!(
-            "| Benchmark | Role | Dataset Repo (`split`) | Samples (`n`) | `omlab/VLX-Decide-1.0-2B` (baseline) | `vllm-sr/d3.1-nano` (baseline) | `{repo_id}` (WSP v1) | GT Prob (base -> v1) |\n\
-|---|---|---|---:|---:|---:|---:|---:|\n"
+            "| Benchmark | VLX-Decide-2B | d3.1-nano | **{short_name}** | GT Prob |\n\
+|---|---:|---:|---:|---:|\n"
         ));
 
         if let Some(d3) = &rep.d3_baseline {
@@ -143,54 +220,59 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
             let mut hold_cnt = 0usize;
 
             for (i, b) in d3.benchmarks.iter().enumerate() {
+                if b.status != BenchmarkStatus::Evaluated {
+                    continue;
+                }
                 let vlx_b = rep.vlx_baseline.as_ref().and_then(|m| m.benchmarks.get(i));
                 let v1_b = rep.d3_wsp_v1.as_ref().and_then(|m| m.benchmarks.get(i));
 
                 let vlx_s = vlx_b
-                    .map(|x| format_score(x.status, x.accuracy_pct, x.correct_count, x.sample_count))
+                    .map(|x| format_pct_1(x.status, x.accuracy_pct))
                     .unwrap_or_else(|| "—".to_string());
-                let d3_s = format_score(b.status, b.accuracy_pct, b.correct_count, b.sample_count);
+                let d3_s = format_pct_1(b.status, b.accuracy_pct);
                 let v1_s = v1_b
-                    .map(|x| format_score(x.status, x.accuracy_pct, x.correct_count, x.sample_count))
+                    .map(|x| format!("**{}**", format_pct_1(x.status, x.accuracy_pct)))
                     .unwrap_or_else(|| "—".to_string());
 
                 let prob_s = match (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob)) {
-                    (Some(p0), Some(p1)) => format!("{p0:.4} -> **{p1:.4}**"),
+                    (Some(p0), Some(p1)) => format!("`{p0:.2} -> {p1:.2}`"),
                     _ => "—".to_string(),
                 };
 
-                if b.status == BenchmarkStatus::Evaluated {
-                    match b.role {
-                        BenchmarkRole::Exploration => {
-                            expl_n += b.sample_count;
-                            if let (Some(p0), Some(p1)) =
-                                (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
-                            {
-                                expl_base_prob_sum += p0;
-                                expl_v1_prob_sum += p1;
-                                expl_cnt += 1;
-                            }
+                let star = if b.role == BenchmarkRole::HoldoutGeneralization {
+                    "\\*"
+                } else {
+                    ""
+                };
+
+                match b.role {
+                    BenchmarkRole::Exploration => {
+                        expl_n += b.sample_count;
+                        if let (Some(p0), Some(p1)) =
+                            (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
+                        {
+                            expl_base_prob_sum += p0;
+                            expl_v1_prob_sum += p1;
+                            expl_cnt += 1;
                         }
-                        BenchmarkRole::HoldoutGeneralization => {
-                            hold_n += b.sample_count;
-                            if let (Some(p0), Some(p1)) =
-                                (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
-                            {
-                                hold_base_prob_sum += p0;
-                                hold_v1_prob_sum += p1;
-                                hold_cnt += 1;
-                            }
-                        }
-                        BenchmarkRole::FinalReleaseE2E => {}
                     }
+                    BenchmarkRole::HoldoutGeneralization => {
+                        hold_n += b.sample_count;
+                        if let (Some(p0), Some(p1)) =
+                            (b.mean_gt_prob, v1_b.and_then(|x| x.mean_gt_prob))
+                        {
+                            hold_base_prob_sum += p0;
+                            hold_v1_prob_sum += p1;
+                            hold_cnt += 1;
+                        }
+                    }
+                    BenchmarkRole::FinalReleaseE2E => {}
                 }
 
                 md.push_str(&format!(
-                    "| **{}** | {} | `{}` (`{}`) | {} | {} | {} | {} | {} |\n",
-                    b.display_name,
-                    role_label(b.role),
-                    b.dataset_repo,
-                    b.split,
+                    "| **{}**{} (`{}`) | {} | {} | {} | {} |\n",
+                    short_bench_name(&b.display_name),
+                    star,
                     b.sample_count,
                     vlx_s,
                     d3_s,
@@ -203,21 +285,21 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 .vlx_baseline
                 .as_ref()
                 .and_then(|m| m.exploration_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let d3_expl = d3
                 .exploration_avg_pct
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let v1_expl = rep
                 .d3_wsp_v1
                 .as_ref()
                 .and_then(|m| m.exploration_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("**{v:.1}%**"))
                 .unwrap_or_else(|| "—".into());
             let expl_prob = if expl_cnt > 0 {
                 format!(
-                    "{:.4} -> **{:.4}**",
+                    "`{:.2} -> {:.2}`",
                     expl_base_prob_sum / expl_cnt as f64,
                     expl_v1_prob_sum / expl_cnt as f64
                 )
@@ -225,28 +307,28 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "—".into()
             };
             md.push_str(&format!(
-                "| **Exploration Avg (5)** | — | `seed={seed}` | {expl_n} | {vlx_expl} | {d3_expl} | {v1_expl} | {expl_prob} |\n"
+                "| **Exploration Avg (5)** | {vlx_expl} | {d3_expl} | {v1_expl} | {expl_prob} |\n"
             ));
 
             let vlx_hold = rep
                 .vlx_baseline
                 .as_ref()
                 .and_then(|m| m.holdout_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let d3_hold = d3
                 .holdout_avg_pct
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let v1_hold = rep
                 .d3_wsp_v1
                 .as_ref()
                 .and_then(|m| m.holdout_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("**{v:.1}%**"))
                 .unwrap_or_else(|| "—".into());
             let hold_prob = if hold_cnt > 0 {
                 format!(
-                    "{:.4} -> **{:.4}**",
+                    "`{:.2} -> {:.2}`",
                     hold_base_prob_sum / hold_cnt as f64,
                     hold_v1_prob_sum / hold_cnt as f64
                 )
@@ -254,7 +336,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "—".into()
             };
             md.push_str(&format!(
-                "| **Holdout Avg (3)** | — | `seed={seed}` | {hold_n} | {vlx_hold} | {d3_hold} | {v1_hold} | {hold_prob} |\n"
+                "| **Holdout Avg (3)**\\* | {vlx_hold} | {d3_hold} | {v1_hold} | {hold_prob} |\n"
             ));
 
             let total_n = expl_n + hold_n;
@@ -262,22 +344,22 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 .vlx_baseline
                 .as_ref()
                 .and_then(|m| m.overall_evaluated_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let d3_all = d3
                 .overall_evaluated_avg_pct
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("{v:.1}%"))
                 .unwrap_or_else(|| "—".into());
             let v1_all = rep
                 .d3_wsp_v1
                 .as_ref()
                 .and_then(|m| m.overall_evaluated_avg_pct)
-                .map(|v| format!("{v:.2}%"))
+                .map(|v| format!("**{v:.1}%**"))
                 .unwrap_or_else(|| "—".into());
             let total_cnt = expl_cnt + hold_cnt;
             let all_prob = if total_cnt > 0 {
                 format!(
-                    "{:.4} -> **{:.4}**",
+                    "`{:.2} -> {:.2}`",
                     (expl_base_prob_sum + hold_base_prob_sum) / total_cnt as f64,
                     (expl_v1_prob_sum + hold_v1_prob_sum) / total_cnt as f64
                 )
@@ -285,42 +367,46 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "—".into()
             };
             md.push_str(&format!(
-                "| **Overall Evaluated Avg (8)** | — | `seed={seed}` | {total_n} | {vlx_all} | {d3_all} | {v1_all} | {all_prob} |\n"
+                "| **Overall Avg (8)** | {vlx_all} | {d3_all} | {v1_all} | {all_prob} |\n"
             ));
 
             let vlx_rss = rep
                 .vlx_baseline
                 .as_ref()
-                .map(|m| format!("{:.2} MB", m.peak_rss_mb))
+                .map(|m| format!("{:.2} GB", m.peak_rss_mb / 1024.0))
                 .unwrap_or_else(|| "—".into());
-            let d3_rss = format!("{:.2} MB", d3.peak_rss_mb);
+            let d3_rss = format!("{:.2} GB", d3.peak_rss_mb / 1024.0);
             let v1_rss = rep
                 .d3_wsp_v1
                 .as_ref()
-                .map(|m| format!("{:.2} MB", m.peak_rss_mb))
+                .map(|m| format!("**{:.2} GB**", m.peak_rss_mb / 1024.0))
                 .unwrap_or_else(|| "—".into());
             md.push_str(&format!(
-                "| **Peak RSS (MB)** | — | `rusage` / `mach` | — | {vlx_rss} | {d3_rss} | {v1_rss} | — |\n"
+                "| **Peak RSS** | {vlx_rss} | {d3_rss} | {v1_rss} | — |\n"
             ));
 
             let vlx_lat = rep
                 .vlx_baseline
                 .as_ref()
-                .map(|m| format!("{:.2} ms", m.avg_latency_ms))
+                .map(|m| format!("{:.2} s", m.avg_latency_ms / 1000.0))
                 .unwrap_or_else(|| "—".into());
-            let d3_lat = format!("{:.2} ms", d3.avg_latency_ms);
+            let d3_lat = format!("{:.2} s", d3.avg_latency_ms / 1000.0);
             let v1_lat = rep
                 .d3_wsp_v1
                 .as_ref()
-                .map(|m| format!("{:.2} ms", m.avg_latency_ms))
+                .map(|m| format!("**{:.2} s**", m.avg_latency_ms / 1000.0))
                 .unwrap_or_else(|| "—".into());
             md.push_str(&format!(
-                "| **Avg Latency (ms/sample)** | — | `{device}` | — | {vlx_lat} | {d3_lat} | {v1_lat} | — |\n\n"
+                "| **Avg Latency** | {vlx_lat} | {d3_lat} | {v1_lat} | — |\n\n"
             ));
 
-            md.push_str(
-                "*\\*`OSWorld-Verified` and `VisualWebArena` require live VM/Docker web-app clusters not running locally; the harness records `status: \"env_required\"` rather than fabricating scores.*\n\n",
-            );
+            md.push_str(&format!(
+                "> **Notes**:\n\
+> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = {total_n}` total, `seed = {seed}`); `GT Prob` is mean ground-truth probability from `vllm-sr/d3.1-nano` to `{repo_id}`.\n\
+> - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
+> - **E2E Release (`env-required`)**: `OSWorld-Verified` (`xlangai/OSWorld` / `verified`, 369 tasks) and `VisualWebArena` (`VisualWebArena` / `test`, 910 tasks) require live VM/Docker web-app clusters not running locally; the harness records `status: \"env_required\"` rather than fabricating scores.\n\
+> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).\n\n"
+            ));
         }
 
         if !rep.wsp_iterations.is_empty() {
@@ -329,10 +415,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
             md.push_str("|---:|---|---:|---:|---:|---|---|\n");
             for it in &rep.wsp_iterations {
                 let iter_no = it.get("iteration").and_then(|v| v.as_u64()).unwrap_or(0);
-                let hyp = it
-                    .get("hypothesis")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("—");
+                let hyp = it.get("hypothesis").and_then(|v| v.as_str()).unwrap_or("—");
                 let eb = it
                     .get("exploration_before_pct")
                     .and_then(|v| v.as_f64())
@@ -363,10 +446,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                     .and_then(|v| v.as_f64())
                     .map(|v| format!("{v:.2}%"))
                     .unwrap_or_else(|| "—".into());
-                let decision = it
-                    .get("decision")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("—");
+                let decision = it.get("decision").and_then(|v| v.as_str()).unwrap_or("—");
                 let schema_ok = it
                     .get("schema_integrity_passed")
                     .and_then(|v| v.as_bool())
@@ -418,10 +498,9 @@ cargo build --release --features metal
 ./target/release/wsp-cu-dm parity_check --model-dir path/to/computer-use-2b-v1 --device auto
 ```
 
-## License & Attributions
+## License
 
-Distributed under the **Apache License 2.0** ([`LICENSE`](LICENSE)).
-Upstream attributions for `Qwen/Qwen3.5-2B`, `vllm-sr/d3.1-nano`, `vllm-sr/d3-turbo`, `vllm-sr/d3-ultra`, and Base Labs / Baseten (MIT) are preserved in [`NOTICE`](NOTICE).
+- **License**: [Apache 2.0](LICENSE)
 "#,
     );
 
@@ -437,14 +516,13 @@ fn ensure_notice_modification_addendum(checkpoint_dir: &Path, repo_id: &str) -> 
     if existing.contains(NOTICE_MODIFICATION_MARKER) {
         return Ok(());
     }
+    let (_mod_md, mod_short) = summarize_modifications(Some(checkpoint_dir));
     let addendum = format!(
         "\n---\n\
 {NOTICE_MODIFICATION_MARKER} (Apache License 2.0, Sections 4(b) and 4(d)):\n\
 {repo_id} is a Weight-Space Programmed (WSP) derivative of vllm-sr/d3.1-nano produced by\n\
-the Preconquer wsp-cu-dm Rust engine. Modified files: readout.safetensors (rank-4\n\
-contrastive readout alignment, scale=0.15) and decision_config.json (temperature=0.85).\n\
-Upstream backbone weights (model.safetensors), Python compatibility files, Apache 2.0\n\
-LICENSE, and all attribution notices above are preserved.\n"
+the Preconquer wsp-cu-dm Rust engine. Modified files: {mod_short}.\n\
+Upstream Python compatibility files, Apache 2.0 LICENSE, and all attribution notices above are preserved.\n"
     );
     fs::write(&notice_path, format!("{}{}", existing.trim_end(), addendum))?;
     Ok(())
@@ -537,16 +615,23 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
     };
 
     if opts.checkpoint_dir.is_dir() && compliance_errors.is_empty() {
-        let card = generate_model_card(&opts.repo_id, &opts.license, report.as_ref());
+        let card = generate_model_card_for_dir(
+            &opts.repo_id,
+            &opts.license,
+            report.as_ref(),
+            Some(&opts.checkpoint_dir),
+        );
         fs::write(opts.checkpoint_dir.join("README.md"), card)?;
         ensure_notice_modification_addendum(&opts.checkpoint_dir, &opts.repo_id)?;
+        let (_mod_md, mod_short) = summarize_modifications(Some(&opts.checkpoint_dir));
         let mod_notice = format!(
             "Modified from vllm-sr/d3.1-nano by wsp-cu-dm Rust WSP engine on {}.\n\
 Target repository: {}\n\
-Modified files: readout.safetensors (rank-4 contrastive readout alignment, scale=0.15), decision_config.json (temperature=0.85).\n\
+Modified files: {}.\n\
 Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
             chrono::Utc::now().to_rfc3339(),
-            opts.repo_id
+            opts.repo_id,
+            mod_short
         );
         fs::write(opts.checkpoint_dir.join("MODIFICATIONS.md"), mod_notice)?;
     }

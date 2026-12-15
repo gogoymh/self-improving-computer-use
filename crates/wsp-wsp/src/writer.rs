@@ -52,6 +52,9 @@ pub fn apply_recipe_cow(
         match op {
             WeightEditOp::Scale { target_file, .. }
             | WeightEditOp::RowScale { target_file, .. }
+            | WeightEditOp::RowNormalize { target_file, .. }
+            | WeightEditOp::ColumnScale { target_file, .. }
+            | WeightEditOp::VectorAffine { target_file, .. }
             | WeightEditOp::LowRankDelta { target_file, .. }
             | WeightEditOp::PruneMagnitude { target_file, .. } => {
                 ops_by_file
@@ -215,6 +218,9 @@ fn op_tensor_name(op: &WeightEditOp) -> Option<&str> {
     match op {
         WeightEditOp::Scale { tensor, .. }
         | WeightEditOp::RowScale { tensor, .. }
+        | WeightEditOp::RowNormalize { tensor, .. }
+        | WeightEditOp::ColumnScale { tensor, .. }
+        | WeightEditOp::VectorAffine { tensor, .. }
         | WeightEditOp::LowRankDelta { tensor, .. }
         | WeightEditOp::PruneMagnitude { tensor, .. } => Some(tensor.as_str()),
         WeightEditOp::TemperatureSet { .. } => None,
@@ -242,6 +248,91 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
                         *v *= *factor;
                     }
                 }
+            }
+        }
+        WeightEditOp::RowNormalize {
+            row_start,
+            row_end,
+            norm_alpha,
+            center_alpha,
+            ..
+        } => {
+            anyhow::ensure!(shape.len() == 2, "RowNormalize requires 2D tensor");
+            let rows = shape[0];
+            let cols = shape[1];
+            let r0 = (*row_start).min(rows);
+            let r1 = (*row_end).min(rows);
+            if r1 > r0 {
+                let count = (r1 - r0) as f32;
+                if center_alpha.abs() > 0.0 {
+                    let mut mean = vec![0.0f32; cols];
+                    for r in r0..r1 {
+                        let row = &buf[r * cols..(r + 1) * cols];
+                        for j in 0..cols {
+                            mean[j] += row[j];
+                        }
+                    }
+                    for m in &mut mean {
+                        *m /= count;
+                    }
+                    for r in r0..r1 {
+                        let row = &mut buf[r * cols..(r + 1) * cols];
+                        for j in 0..cols {
+                            row[j] -= (*center_alpha) * mean[j];
+                        }
+                    }
+                }
+                if norm_alpha.abs() > 0.0 {
+                    let mut norms = Vec::with_capacity(r1 - r0);
+                    let mut sum_norm = 0.0f32;
+                    for r in r0..r1 {
+                        let row = &buf[r * cols..(r + 1) * cols];
+                        let n = row.iter().map(|x| x * x).sum::<f32>().sqrt();
+                        norms.push(n);
+                        sum_norm += n;
+                    }
+                    let mean_norm = sum_norm / count;
+                    for (idx, r) in (r0..r1).enumerate() {
+                        let n = norms[idx];
+                        if n > 1e-8 {
+                            let target = n * (1.0 - *norm_alpha) + mean_norm * (*norm_alpha);
+                            let ratio = target / n;
+                            let row = &mut buf[r * cols..(r + 1) * cols];
+                            for v in row.iter_mut() {
+                                *v *= ratio;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        WeightEditOp::ColumnScale { scales, .. } => {
+            anyhow::ensure!(shape.len() == 2, "ColumnScale requires 2D tensor");
+            let rows = shape[0];
+            let cols = shape[1];
+            anyhow::ensure!(
+                scales.len() == cols,
+                "ColumnScale len {} != cols {cols}",
+                scales.len()
+            );
+            for r in 0..rows {
+                let row = &mut buf[r * cols..(r + 1) * cols];
+                for j in 0..cols {
+                    row[j] *= scales[j];
+                }
+            }
+        }
+        WeightEditOp::VectorAffine { scale, shift, .. } => {
+            anyhow::ensure!(shape.len() == 1, "VectorAffine requires 1D tensor");
+            let n = shape[0];
+            anyhow::ensure!(
+                scale.len() == n && shift.len() == n,
+                "VectorAffine len mismatch: scale={}, shift={}, tensor={n}",
+                scale.len(),
+                shift.len()
+            );
+            for i in 0..n {
+                buf[i] = buf[i] * scale[i] + shift[i];
             }
         }
         WeightEditOp::LowRankDelta {
@@ -488,5 +579,89 @@ mod tests {
             factor: f32::NAN,
         };
         assert!(stream_edit_safetensors(&src, &dst, &[&nan_op]).is_err());
+    }
+
+    #[test]
+    fn test_row_normalize_column_scale_and_bf16_vector_affine() {
+        let dir = tempdir().unwrap();
+
+        // 1. Test RowNormalize + ColumnScale on F32 readout
+        let src_r = dir.path().join("readout.safetensors");
+        let dst_r = dir.path().join("readout_out.safetensors");
+        let weights: Vec<f32> = vec![3.0, 4.0, 0.6, 0.8]; // row 0 norm=5, row 1 norm=1
+        let mut raw = Vec::new();
+        for w in &weights {
+            raw.extend_from_slice(&w.to_le_bytes());
+        }
+        let mut map = BTreeMap::new();
+        map.insert("weight".to_string(), (Dtype::F32, vec![2, 2], raw));
+        write_test_safetensors(&src_r, map).unwrap();
+
+        let op_norm = WeightEditOp::RowNormalize {
+            target_file: TargetFile::Readout,
+            tensor: "weight".into(),
+            row_start: 0,
+            row_end: 2,
+            norm_alpha: 1.0,
+            center_alpha: 0.0,
+        };
+        let op_col = WeightEditOp::ColumnScale {
+            target_file: TargetFile::Readout,
+            tensor: "weight".into(),
+            scales: vec![1.0, 0.5],
+        };
+        stream_edit_safetensors(&src_r, &dst_r, &[&op_norm, &op_col]).unwrap();
+        let check = verify_schema_integrity(&src_r, &dst_r).unwrap();
+        assert!(check.passed);
+
+        let f = File::open(&dst_r).unwrap();
+        let m = unsafe { Mmap::map(&f).unwrap() };
+        let st = SafeTensors::deserialize(&m).unwrap();
+        let vals = decode_to_f32(&Dtype::F32, st.tensor("weight").unwrap().data()).unwrap();
+        // Both rows equalized to mean norm 3.0 -> [1.8, 2.4] then col1 * 0.5 -> [1.8, 1.2]
+        assert!((vals[0] - 1.8).abs() < 1e-5);
+        assert!((vals[1] - 1.2).abs() < 1e-5);
+        assert!((vals[2] - 1.8).abs() < 1e-5);
+        assert!((vals[3] - 1.2).abs() < 1e-5);
+
+        // 2. Test VectorAffine + Scale on BF16 model.safetensors
+        let src_m = dir.path().join("model.safetensors");
+        let dst_m = dir.path().join("model_out.safetensors");
+        let norm_w: Vec<f32> = vec![0.0, 1.0, -0.5, 0.25];
+        let mut raw_norm = Vec::new();
+        for &v in &norm_w {
+            raw_norm.extend_from_slice(&bf16::from_f32(v).to_bits().to_le_bytes());
+        }
+        let proj_w: Vec<f32> = vec![1.0, 2.0, 3.0, 4.0];
+        let mut raw_proj = Vec::new();
+        for &v in &proj_w {
+            raw_proj.extend_from_slice(&bf16::from_f32(v).to_bits().to_le_bytes());
+        }
+        let mut mmap_t = BTreeMap::new();
+        mmap_t.insert(
+            "language_model.norm.weight".to_string(),
+            (Dtype::BF16, vec![4], raw_norm),
+        );
+        mmap_t.insert(
+            "visual.merger.linear_fc2.weight".to_string(),
+            (Dtype::BF16, vec![2, 2], raw_proj),
+        );
+        write_test_safetensors(&src_m, mmap_t).unwrap();
+
+        let op_aff = WeightEditOp::VectorAffine {
+            target_file: TargetFile::Model,
+            tensor: "language_model.norm.weight".into(),
+            scale: vec![1.1, 0.9, 1.0, 1.2],
+            shift: vec![0.1, -0.1, 0.0, 0.2],
+        };
+        let op_sc = WeightEditOp::Scale {
+            target_file: TargetFile::Model,
+            tensor: "visual.merger.linear_fc2.weight".into(),
+            factor: 1.15,
+        };
+        stream_edit_safetensors(&src_m, &dst_m, &[&op_aff, &op_sc]).unwrap();
+        let check_m = verify_schema_integrity(&src_m, &dst_m).unwrap();
+        assert!(check_m.passed);
+        assert_eq!(check_m.total_tensors, 2);
     }
 }
