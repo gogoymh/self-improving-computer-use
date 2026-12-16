@@ -2,11 +2,11 @@ use crate::ir::{TargetFile, WeightEditOp, WeightEditRecipe};
 use crate::probe::{
     apply_row_normalize_preview, fit_l2_diagonal_channel_scales, load_readout_f32, truncated_svd,
 };
-use crate::writer::{apply_recipe_cow, verify_schema_integrity};
+use crate::safety::{check_paths, StagingRoot};
+use crate::writer::{apply_recipe_cow, SchemaCheckResult};
 use anyhow::Result;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::{Path, PathBuf};
 use wsp_bench::{evaluate_all_benchmarks, EvalConfig, GroundingMode, SampleTrace};
 use wsp_core::types::{BenchmarkId, DatasetSplit, ModelEvalSummary};
@@ -47,6 +47,8 @@ pub struct WspConfig {
     pub holdout_tolerance_pct: f64,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    /// Leave samples without a screenshot out of the score instead of refusing to run.
+    pub allow_missing_images: bool,
 }
 
 impl Default for WspConfig {
@@ -63,6 +65,7 @@ impl Default for WspConfig {
             holdout_tolerance_pct: 0.0,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.60,
+            allow_missing_images: false,
         }
     }
 }
@@ -74,11 +77,13 @@ pub struct WspIterationLog {
     pub hypothesis: String,
     pub recipe_id: String,
     pub exploration_before_pct: f64,
-    pub exploration_after_pct: f64,
+    /// `None` when the candidate was never evaluated.
+    pub exploration_after_pct: Option<f64>,
     pub holdout_before_pct: Option<f64>,
+    /// `None` when the holdout was not measured for this candidate.
     pub holdout_after_pct: Option<f64>,
     pub mean_gt_prob_before: f64,
-    pub mean_gt_prob_after: f64,
+    pub mean_gt_prob_after: Option<f64>,
     pub schema_integrity_passed: bool,
     pub nan_inf_free: bool,
     pub decision: String, // "adopted" | "rolled_back"
@@ -96,6 +101,8 @@ pub struct WspRunOutput {
     pub final_val_summary: ModelEvalSummary,
     pub final_summary: ModelEvalSummary,
     pub iterations: Vec<WspIterationLog>,
+    /// Result of checking every tensor of the final checkpoint.
+    pub final_check: SchemaCheckResult,
 }
 
 pub struct WspRunner;
@@ -111,6 +118,8 @@ impl WspRunner {
         out_v1_dir: &Path,
         cfg: &WspConfig,
     ) -> Result<WspRunOutput> {
+        // Fail before hours of evaluation, not at the final write.
+        check_paths(base_model_dir, out_v1_dir)?;
         let train_eval_cfg = EvalConfig {
             seed: cfg.seed,
             max_samples_per_benchmark: cfg.max_samples_per_benchmark,
@@ -120,6 +129,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Train),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let val_eval_cfg = EvalConfig {
             seed: cfg.seed,
@@ -130,6 +140,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Val),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let test_eval_cfg = EvalConfig {
             seed: cfg.seed,
@@ -140,6 +151,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Test),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let eng_opts = EngineOptions {
             device: cfg.device,
@@ -196,10 +208,7 @@ impl WspRunner {
             cfg.max_iterations,
         );
 
-        let staging_root = out_v1_dir.with_file_name(".wsp_staging");
-        if staging_root.exists() {
-            let _ = fs::remove_dir_all(&staging_root);
-        }
+        let staging_root = StagingRoot::create(out_v1_dir)?;
 
         for (idx, (hypothesis, ops)) in candidates.into_iter().enumerate() {
             let iter_no = idx + 1;
@@ -212,31 +221,38 @@ impl WspRunner {
                 ops.clone(),
             );
 
-            let stage_dir = staging_root.join(format!("iter_{iter_no}"));
-            if stage_dir.exists() {
-                let _ = fs::remove_dir_all(&stage_dir);
-            }
-
-            let schema_res = match apply_recipe_cow(base_model_dir, &stage_dir, &recipe) {
+            let stage_dir = staging_root.path().join(format!("iter_{iter_no}"));
+            let applied = match apply_recipe_cow(base_model_dir, &stage_dir, &recipe) {
+                Ok(r) if r.passed => Ok(r),
+                Ok(r) => Err((
+                    r.mismatched_keys.is_empty(),
+                    r.nan_inf_tensors.is_empty(),
+                    format!(
+                        "integrity check failed: {:?} {:?}",
+                        r.mismatched_keys, r.nan_inf_tensors
+                    ),
+                )),
+                Err(e) => Err((false, false, format!("{e:#}"))),
+            };
+            let schema_res = match applied {
                 Ok(r) => r,
-                Err(e) => {
+                Err((schema_ok, finite, why)) => {
                     iterations.push(WspIterationLog {
                         iteration: iter_no,
                         timestamp_utc: Utc::now().to_rfc3339(),
                         hypothesis,
                         recipe_id,
                         exploration_before_pct: best_val_overall,
-                        exploration_after_pct: best_val_overall,
+                        exploration_after_pct: None,
                         holdout_before_pct: best_val_holdout,
-                        holdout_after_pct: best_val_holdout,
+                        holdout_after_pct: None,
                         mean_gt_prob_before: best_val_gt_prob,
-                        mean_gt_prob_after: best_val_gt_prob,
-                        schema_integrity_passed: false,
-                        nan_inf_free: false,
+                        mean_gt_prob_after: None,
+                        schema_integrity_passed: schema_ok,
+                        nan_inf_free: finite,
                         decision: "rolled_back".to_string(),
-                        reason: format!("CoW edit failed (NaN/Inf or IO): {e}"),
+                        reason: format!("edit failed, candidate not evaluated: {why}"),
                     });
-                    let _ = fs::remove_dir_all(&stage_dir);
                     continue;
                 }
             };
@@ -265,7 +281,15 @@ impl WspRunner {
 
             let holdout_ok = match (baseline_val_holdout, cand_val_holdout) {
                 (Some(base_h), Some(curr)) => curr + cfg.holdout_tolerance_pct >= base_h - 1e-6,
-                _ => true,
+                // A holdout that was measured for the baseline but not here cannot be confirmed.
+                (Some(_), None) => false,
+                (None, _) => true,
+            };
+            // With few samples a higher score is often chance. The gate still compares scores, but
+            // the log says whether the difference is significant.
+            let significance = match baseline_val_summary.compare_with(&val_summary) {
+                Some(c) => format!("vs baseline: {}, McNemar p={:.3}", c.verdict, c.p_value),
+                None => "vs baseline: significance not tested".to_string(),
             };
 
             if val_improved && holdout_ok {
@@ -275,16 +299,16 @@ impl WspRunner {
                     hypothesis,
                     recipe_id,
                     exploration_before_pct: best_val_overall,
-                    exploration_after_pct: cand_val_overall,
+                    exploration_after_pct: Some(cand_val_overall),
                     holdout_before_pct: best_val_holdout,
                     holdout_after_pct: cand_val_holdout,
                     mean_gt_prob_before: best_val_gt_prob,
-                    mean_gt_prob_after: cand_val_gt_prob,
+                    mean_gt_prob_after: Some(cand_val_gt_prob),
                     schema_integrity_passed: schema_res.passed,
                     nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
                     decision: "adopted".to_string(),
                     reason: format!(
-                        "Val Overall {:.2}% -> {:.2}%, Val Holdout {:?} -> {:?} (adopted on val)",
+                        "Val Overall {:.2}% -> {:.2}%, Val Holdout {:?} -> {:?} (adopted on val; {significance})",
                         best_val_overall, cand_val_overall, best_val_holdout, cand_val_holdout
                     ),
                 });
@@ -297,7 +321,7 @@ impl WspRunner {
             } else {
                 let reason = if !val_improved {
                     format!(
-                        "Val Overall did not improve ({cand_val_overall:.2}% vs {best_val_overall:.2}%)"
+                        "Val Overall did not improve ({cand_val_overall:.2}% vs {best_val_overall:.2}%; {significance})"
                     )
                 } else {
                     format!(
@@ -311,21 +335,20 @@ impl WspRunner {
                     hypothesis,
                     recipe_id,
                     exploration_before_pct: best_val_overall,
-                    exploration_after_pct: cand_val_overall,
+                    exploration_after_pct: Some(cand_val_overall),
                     holdout_before_pct: best_val_holdout,
                     holdout_after_pct: cand_val_holdout,
                     mean_gt_prob_before: best_val_gt_prob,
-                    mean_gt_prob_after: cand_val_gt_prob,
+                    mean_gt_prob_after: Some(cand_val_gt_prob),
                     schema_integrity_passed: schema_res.passed,
                     nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
                     decision: "rolled_back".to_string(),
                     reason,
                 });
             }
-            let _ = fs::remove_dir_all(&stage_dir);
+            staging_root.remove(&stage_dir)?;
         }
-
-        let _ = fs::remove_dir_all(&staging_root);
+        drop(staging_root);
 
         // Materialize final v1 checkpoint using the val-selected best recipe
         let final_recipe = WeightEditRecipe::new(
@@ -335,20 +358,12 @@ impl WspRunner {
             cfg.agent_backend.as_str(),
             best_ops,
         );
-        if out_v1_dir.exists() {
-            let _ = fs::remove_dir_all(out_v1_dir);
-        }
         let check = apply_recipe_cow(base_model_dir, out_v1_dir, &final_recipe)?;
         anyhow::ensure!(
             check.passed,
             "final v1 checkpoint failed schema integrity: {:?}",
             check
         );
-
-        let _ = verify_schema_integrity(
-            &base_model_dir.join("readout.safetensors"),
-            &out_v1_dir.join("readout.safetensors"),
-        )?;
 
         // Final single-shot evaluation on TEST split (never used for tuning or selection)
         tracing::info!("WSP Final Step: Single-shot evaluation on TEST split");
@@ -397,6 +412,7 @@ impl WspRunner {
             final_val_summary: best_val_summary,
             final_summary: final_test_summary,
             iterations,
+            final_check: check,
         })
     }
 }
@@ -842,6 +858,7 @@ mod tests {
             note: String::new(),
             failure_samples: vec![],
             dataset_split: Some(DatasetSplit::Test),
+            stats: None,
         }
     }
 

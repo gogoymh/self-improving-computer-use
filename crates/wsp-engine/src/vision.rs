@@ -49,7 +49,13 @@ impl VisionAttention {
         })
     }
 
-    fn forward(&self, x: &Tensor, cos: &Tensor, sin: &Tensor) -> Result<Tensor> {
+    fn forward(
+        &self,
+        x: &Tensor,
+        cos: &Tensor,
+        sin: &Tensor,
+        fused_attention: bool,
+    ) -> Result<Tensor> {
         let (seq_len, _d) = x.dims2()?;
         let qkv = self
             .qkv
@@ -68,13 +74,21 @@ impl VisionAttention {
         let scale = (self.head_dim as f64).powf(-0.5);
         // Chunked attention for memory efficiency when seq_len > 512.
         let chunk = 512usize;
-        let kt = k.transpose(1, 2)?.contiguous()?;
-        let attn_out = if seq_len <= chunk {
+        let attn_out = if fused_attention && x.device().is_metal() {
+            // The kernel is twice as fast in F32 as in BF16, conversions included.
+            let f32 = |t: &Tensor| t.unsqueeze(0)?.to_dtype(DType::F32);
+            let (q, k, values) = (f32(&q)?, f32(&k)?, f32(&v)?);
+            candle_nn::ops::sdpa(&q, &k, &values, None, false, scale as f32, 1.0)?
+                .squeeze(0)?
+                .to_dtype(v.dtype())?
+        } else if seq_len <= chunk {
+            let kt = k.transpose(1, 2)?.contiguous()?;
             let scores = (q.matmul(&kt)? * scale)?;
             let probs = candle_nn::ops::softmax_last_dim(&scores.to_dtype(DType::F32)?)?
                 .to_dtype(v.dtype())?;
             probs.matmul(&v)?
         } else {
+            let kt = k.transpose(1, 2)?.contiguous()?;
             let mut parts = Vec::new();
             let mut start = 0;
             while start < seq_len {
@@ -136,8 +150,16 @@ impl VisionBlock {
         })
     }
 
-    fn forward(&self, x: &Tensor, cos: &Tensor, sin: &Tensor) -> Result<Tensor> {
-        let h = self.attn.forward(&self.norm1.forward(x)?, cos, sin)?;
+    fn forward(
+        &self,
+        x: &Tensor,
+        cos: &Tensor,
+        sin: &Tensor,
+        fused_attention: bool,
+    ) -> Result<Tensor> {
+        let h = self
+            .attn
+            .forward(&self.norm1.forward(x)?, cos, sin, fused_attention)?;
         let x = (x + h)?;
         let m = self.mlp.forward(&self.norm2.forward(&x)?)?;
         Ok((x + m)?)
@@ -147,7 +169,7 @@ impl VisionBlock {
 pub struct Qwen35VisionModel {
     patch_weight: Tensor, // [hidden_size, 1536]
     patch_bias: Tensor,   // [hidden_size]
-    pos_embed: Tensor,    // [num_position_embeddings, hidden_size]
+    pos_embed: Vec<f32>,  // [num_position_embeddings, hidden_size] on the CPU
     blocks: Vec<VisionBlock>,
     merger_norm: LayerNorm,
     merger_fc1: Linear,
@@ -170,10 +192,14 @@ impl Qwen35VisionModel {
         )?;
         let patch_weight = pw_raw.reshape((cfg.hidden_size, patch_dim))?;
         let patch_bias = vb.get(cfg.hidden_size, "patch_embed.proj.bias")?;
-        let pos_embed = vb.get(
-            (cfg.num_position_embeddings, cfg.hidden_size),
-            "pos_embed.weight",
-        )?;
+        let pos_embed = vb
+            .get(
+                (cfg.num_position_embeddings, cfg.hidden_size),
+                "pos_embed.weight",
+            )?
+            .to_dtype(DType::F32)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
 
         let mut blocks = Vec::with_capacity(cfg.depth);
         for i in 0..cfg.depth {
@@ -208,11 +234,7 @@ impl Qwen35VisionModel {
         let merge = self.cfg.spatial_merge_size;
 
         // Compute bilinear interpolation indices and weights in F32 on CPU, then gather on device.
-        let pos_f32 = self
-            .pos_embed
-            .to_dtype(DType::F32)?
-            .to_device(&Device::Cpu)?;
-        let pos_vec: Vec<f32> = pos_f32.flatten_all()?.to_vec1()?;
+        let pos_vec = &self.pos_embed;
 
         let mut out = vec![0f32; grid_h * grid_w * d];
         let mut idx_out = 0usize;
@@ -316,10 +338,14 @@ impl Qwen35VisionModel {
     }
 
     /// Forward pass returning merged visual embeddings `[num_vision_tokens, out_hidden_size]`.
+    ///
+    /// `fused_attention` uses the single attention kernel of the Metal backend; without it the
+    /// scores are materialized step by step, as on the CPU and in the original implementation.
     pub fn forward(
         &self,
         pixel_values: &Tensor,
         grid_thw: (usize, usize, usize),
+        fused_attention: bool,
     ) -> Result<Tensor> {
         let (_t, grid_h, grid_w) = grid_thw;
         let device = self.patch_weight.device();
@@ -335,7 +361,7 @@ impl Qwen35VisionModel {
 
         let (cos, sin) = self.build_2d_rope(grid_h, grid_w, device)?;
         for block in &self.blocks {
-            x = block.forward(&x, &cos, &sin)?;
+            x = block.forward(&x, &cos, &sin, fused_attention)?;
         }
 
         // Spatial merger: norm -> reshape [N/4, 4*D] -> fc1 -> gelu -> fc2

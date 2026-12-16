@@ -1,8 +1,13 @@
+mod perf_bench;
+
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::PathBuf;
-use wsp_bench::{evaluate_all_benchmarks, evaluate_all_splits, EvalConfig, GroundingMode};
+use wsp_bench::{
+    evaluate_all_benchmarks, evaluate_all_splits, parse_benchmark_list, preflight, EvalConfig,
+    GroundingMode,
+};
 use wsp_core::prompt::DecisionQuestion;
 use wsp_core::types::{AccuracyGateSummary, BenchmarkId, DatasetSplit, WspExperimentReport};
 use wsp_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
@@ -17,6 +22,9 @@ use wsp_wsp::{
     about = "Rust Weight-Space Programming engine & 8-benchmark harness for Computer-Use Decision Models"
 )]
 struct Cli {
+    /// Upper limit for CPU threads (default: all cores)
+    #[arg(long, global = true)]
+    threads: Option<usize>,
     #[command(subcommand)]
     command: Commands,
 }
@@ -44,6 +52,13 @@ enum Commands {
         use_som: bool,
         #[arg(long, default_value_t = true)]
         use_vision: bool,
+        /// Evaluate from text alone
+        #[arg(long, conflicts_with = "use_vision")]
+        no_vision: bool,
+        /// Leave samples without a screenshot out of the score instead of failing
+        #[arg(long)]
+        allow_missing_images: bool,
+        /// Comma-separated benchmark names (default: all 8)
         #[arg(long)]
         benchmarks: Option<String>,
         /// Which split to evaluate: `all` (reports train/val/test separately), `train`, `val`, or `test`
@@ -86,6 +101,9 @@ enum Commands {
         max_samples: Option<usize>,
         #[arg(long, default_value_t = true)]
         use_vision: bool,
+        /// Leave samples without a screenshot out of the score instead of failing
+        #[arg(long)]
+        allow_missing_images: bool,
         #[arg(long, default_value = "standard")]
         grounding_mode: String,
         #[arg(long, default_value_t = 0.60)]
@@ -110,6 +128,13 @@ enum Commands {
         path: PathBuf,
         #[arg(long)]
         filter: Option<String>,
+    },
+
+    /// Serve decisions and computer-use tasks to an MCP client over stdio
+    #[command(name = "mcp_serve", alias = "mcp-serve")]
+    McpServe {
+        #[command(flatten)]
+        args: wsp_mcp::ServeArgs,
     },
 
     /// Probe Exploration 5 benchmarks only and save hidden-state traces + diagnostics for WSP root-cause analysis
@@ -175,10 +200,16 @@ enum Commands {
         #[arg(long)]
         image: Option<PathBuf>,
     },
+
+    /// Measure speed and memory against the original implementation on a synthetic screenshot
+    #[command(name = "perf_bench", alias = "perf-bench")]
+    PerfBench(perf_bench::PerfBenchArgs),
 }
 
 fn main() -> Result<()> {
+    // Logs go to stderr: stdout carries JSON results and the MCP protocol.
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
@@ -186,6 +217,9 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+    if let Some(n) = cli.threads {
+        wsp_engine::threads::set_thread_cap(n)?;
+    }
     match cli.command {
         Commands::BenchEval {
             model_dir,
@@ -197,52 +231,49 @@ fn main() -> Result<()> {
             max_samples,
             use_som,
             use_vision,
+            no_vision,
+            allow_missing_images,
             benchmarks,
             eval_split,
             grounding_mode,
             zoom_weight,
             output,
         } => {
-            let bench_list: Vec<BenchmarkId> = if let Some(spec) = benchmarks {
-                spec.split(',').filter_map(BenchmarkId::from_slug).collect()
-            } else {
-                BenchmarkId::ALL.to_vec()
+            // Check names, options and data before spending time on the model.
+            let bench_list = match &benchmarks {
+                Some(spec) => parse_benchmark_list(spec)?,
+                None => BenchmarkId::ALL.to_vec(),
             };
+            let use_vision = use_vision && !no_vision;
+            let eval_cfg = EvalConfig {
+                seed,
+                max_samples_per_benchmark: max_samples,
+                use_som_overlay: use_som,
+                use_vision,
+                capture_traces: false,
+                eval_split: if eval_split.eq_ignore_ascii_case("all") {
+                    None
+                } else {
+                    Some(DatasetSplit::from_str_name(&eval_split).with_context(|| {
+                        format!("invalid --eval-split: {eval_split} (expected all|train|val|test)")
+                    })?)
+                },
+                grounding_mode: GroundingMode::from_str_name(&grounding_mode)?,
+                zoom_weight,
+                allow_missing_images,
+            };
+            preflight(&data_root, &bench_list, &eval_cfg)?;
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 load_vision: use_vision,
             };
             let engine = DecisionEngine::load(&model_dir, opts)?;
-            let gm = GroundingMode::from_str_name(&grounding_mode);
-            let json = if eval_split.eq_ignore_ascii_case("all") {
-                let eval_cfg = EvalConfig {
-                    seed,
-                    max_samples_per_benchmark: max_samples,
-                    use_som_overlay: use_som,
-                    use_vision,
-                    capture_traces: false,
-                    eval_split: None,
-                    grounding_mode: gm,
-                    zoom_weight,
-                };
+            let json = if eval_cfg.eval_split.is_none() {
                 let report =
                     evaluate_all_splits(&engine, &data_root, &bench_list, &eval_cfg, &label)?;
                 serde_json::to_string_pretty(&report)?
             } else {
-                let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
-                    format!("invalid --eval-split: {eval_split} (expected all|train|val|test)")
-                })?;
-                let eval_cfg = EvalConfig {
-                    seed,
-                    max_samples_per_benchmark: max_samples,
-                    use_som_overlay: use_som,
-                    use_vision,
-                    capture_traces: false,
-                    eval_split: Some(split),
-                    grounding_mode: gm,
-                    zoom_weight,
-                };
                 let (summary, _) =
                     evaluate_all_benchmarks(&engine, &data_root, &bench_list, &eval_cfg, &label)?;
                 serde_json::to_string_pretty(&summary)?
@@ -271,6 +302,7 @@ fn main() -> Result<()> {
             max_iterations,
             max_samples,
             use_vision,
+            allow_missing_images,
             grounding_mode,
             zoom_weight,
         } => {
@@ -278,14 +310,15 @@ fn main() -> Result<()> {
                 seed,
                 max_iterations,
                 max_samples_per_benchmark: max_samples,
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 use_som_overlay: true,
                 use_vision,
                 agent_backend: AgentBackend::BuiltinWeightLoop,
                 holdout_tolerance_pct: 0.0,
-                grounding_mode: GroundingMode::from_str_name(&grounding_mode),
+                grounding_mode: GroundingMode::from_str_name(&grounding_mode)?,
                 zoom_weight,
+                allow_missing_images,
             };
             let run = WspRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
 
@@ -302,11 +335,9 @@ fn main() -> Result<()> {
             )?;
 
             let vlx_summary = if let Some(vp) = vlx_report {
-                if vp.is_file() {
-                    Some(serde_json::from_str(&fs::read_to_string(&vp)?)?)
-                } else {
-                    None
-                }
+                let text = fs::read_to_string(&vp)
+                    .with_context(|| format!("failed to read {}", vp.display()))?;
+                Some(serde_json::from_str(&text)?)
             } else {
                 None
             };
@@ -351,11 +382,23 @@ fn main() -> Result<()> {
                     _ => (None, None),
                 };
 
+            let test_paired_comparisons = [vlx_summary.as_ref(), Some(&run.baseline_summary)]
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.compare_with(&run.final_summary))
+                .collect::<Vec<_>>();
+            for c in &test_paired_comparisons {
+                println!(
+                    "test vs {}: {} (McNemar p={:.4}, n={})",
+                    c.baseline, c.verdict, c.p_value, c.pairs
+                );
+            }
+
             let report = WspExperimentReport {
                 schema_version: "wsp-experiment-report/1".to_string(),
                 generated_at_utc: chrono::Utc::now().to_rfc3339(),
                 hardware: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
-                rustc_version: env!("CARGO_PKG_VERSION").to_string(),
+                rustc_version: wsp_core::RUSTC_VERSION.to_string(),
                 seed,
                 total_samples: Some(total_samples),
                 baseline: Some(baseline_gate),
@@ -370,14 +413,15 @@ fn main() -> Result<()> {
                 split_manifest_path: Some("reports/split-manifest.json".to_string()),
                 test_margin_vs_best_baseline_pp: margin_pp,
                 test_relative_margin_pct: rel_margin_pct,
+                test_paired_comparisons,
                 wsp_recipe_path: Some(recipe_out.display().to_string()),
                 wsp_iterations: run
                     .iterations
                     .iter()
                     .map(|it| serde_json::to_value(it).unwrap_or_default())
                     .collect(),
-                schema_integrity_passed: true,
-                nan_inf_check_passed: true,
+                schema_integrity_passed: run.final_check.mismatched_keys.is_empty(),
+                nan_inf_check_passed: run.final_check.nan_inf_tensors.is_empty(),
             };
 
             if let Some(p) = report_out.parent() {
@@ -412,6 +456,8 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&stats)?);
         }
 
+        Commands::McpServe { args } => wsp_mcp::run_stdio(args)?,
+
         Commands::WspProbe {
             model_dir,
             data_root,
@@ -421,8 +467,8 @@ fn main() -> Result<()> {
             output,
         } => {
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 load_vision: true,
             };
             let engine = DecisionEngine::load(&model_dir, opts)?;
@@ -435,7 +481,9 @@ fn main() -> Result<()> {
                 eval_split: Some(DatasetSplit::Train),
                 grounding_mode: GroundingMode::Standard,
                 zoom_weight: 0.60,
+                allow_missing_images: false,
             };
+            preflight(&data_root, &BenchmarkId::ALL, &eval_cfg)?;
             let (summary, traces) = evaluate_all_benchmarks(
                 &engine,
                 &data_root,
@@ -535,7 +583,7 @@ fn main() -> Result<()> {
             image,
         } => {
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
+                device: DeviceChoice::from_str_name(&device)?,
                 image_profile: ImageProfile::FastCpu,
                 load_vision: image.is_some(),
             };
@@ -574,6 +622,8 @@ fn main() -> Result<()> {
                 }))?
             );
         }
+
+        Commands::PerfBench(args) => perf_bench::run(args)?,
     }
 
     Ok(())

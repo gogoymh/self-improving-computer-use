@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const RECIPE_SCHEMA: &str = "wsp-edit-ir/1";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetFile {
@@ -104,7 +106,7 @@ impl WeightEditRecipe {
         ops: Vec<WeightEditOp>,
     ) -> Self {
         Self {
-            schema_version: "wsp-edit-ir/1".to_string(),
+            schema_version: RECIPE_SCHEMA.to_string(),
             recipe_id: recipe_id.into(),
             base_model: base_model.into(),
             description: description.into(),

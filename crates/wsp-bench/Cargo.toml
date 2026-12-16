@@ -14,3 +14,7 @@ sha2.workspace = true
 hex.workspace = true
 wsp-core = { path = "../wsp-core" }
 wsp-engine = { path = "../wsp-engine" }
+
+[dev-dependencies]
+tempfile.workspace = true
+wsp-testkit = { path = "../wsp-testkit" }

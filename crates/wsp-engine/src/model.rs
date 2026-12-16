@@ -1,8 +1,13 @@
 use crate::config::{AttentionMode, ModelConfig, TextConfig};
+use crate::scan::{self, fused_scan, ScanInput, ScanState, ScanWeights};
+#[cfg(all(feature = "metal", target_os = "macos"))]
+use crate::scan_metal::{MetalScan, MetalScanKernels, MetalScanState};
+use crate::tensor_file::{EmbeddingRows, TensorFile};
 use crate::vision::Qwen35VisionModel;
 use anyhow::{Context, Result};
 use candle_core::{DType, Device, Module, Tensor, D};
-use candle_nn::{embedding, linear_no_bias, Embedding, Linear, VarBuilder};
+use candle_nn::{linear_no_bias, Linear, VarBuilder};
+use std::time::Instant;
 
 /// Zero-centered RMSNorm used by Qwen3.5 (`x_norm * (1.0 + weight)`).
 struct RmsNorm1Plus {
@@ -77,25 +82,26 @@ impl SwiGluMlp {
     }
 }
 
+#[cfg(all(feature = "metal", target_os = "macos"))]
+type KernelCache = Option<std::sync::Arc<MetalScanKernels>>;
+#[cfg(not(all(feature = "metal", target_os = "macos")))]
+type KernelCache = ();
+
 /// Qwen3.5 Gated DeltaNet (`linear_attention` layer) in pure Rust `candle` (no FLA / Triton).
 struct GatedDeltaNet {
     in_proj_qkv: Linear,
     in_proj_z: Linear,
     in_proj_a: Linear,
     in_proj_b: Linear,
-    conv_weight: Tensor, // [conv_dim, kernel] in F32 on CPU for fast depthwise causal scan
-    a_log: Vec<f32>,     // [num_heads]
-    dt_bias: Vec<f32>,   // [num_heads]
+    weights: ScanWeights, // conv taps, A_log and dt_bias in F32 on the CPU
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    gpu: Option<MetalScan>,
     norm: RmsNormGated,
     out_proj: Linear,
-    num_heads: usize,
-    head_k_dim: usize,
-    head_v_dim: usize,
-    conv_kernel: usize,
 }
 
 impl GatedDeltaNet {
-    fn load(vb: VarBuilder, cfg: &TextConfig) -> Result<Self> {
+    fn load(vb: VarBuilder, cfg: &TextConfig, kernels: &mut KernelCache) -> Result<Self> {
         let hidden = cfg.hidden_size;
         let num_heads = cfg.linear_num_key_heads;
         let hk = cfg.linear_key_head_dim;
@@ -112,7 +118,8 @@ impl GatedDeltaNet {
             .get((qkv_dim, 1, cfg.linear_conv_kernel_dim), "conv1d.weight")?
             .squeeze(1)?
             .to_dtype(DType::F32)?
-            .to_device(&Device::Cpu)?;
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let a_log = vb
             .get(num_heads, "A_log")?
             .to_dtype(DType::F32)?
@@ -126,24 +133,123 @@ impl GatedDeltaNet {
         let norm = RmsNormGated::load(vb.pp("norm"), hv, cfg.rms_norm_eps)?;
         let out_proj = linear_no_bias(z_dim, hidden, vb.pp("out_proj"))?;
 
+        let weights = ScanWeights::new(
+            num_heads,
+            hk,
+            hv,
+            cfg.linear_conv_kernel_dim,
+            conv_w,
+            a_log,
+            dt_bias,
+        )?;
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        let gpu = match vb.device() {
+            Device::Metal(device) => {
+                // All layers have the same shape, so the first one compiles for the rest.
+                let compiled = match kernels.take().filter(|k| k.matches(&weights)) {
+                    Some(k) => k,
+                    None => MetalScanKernels::compile(device, &weights)?,
+                };
+                *kernels = Some(compiled.clone());
+                Some(MetalScan::new(compiled, &weights, vb.device())?)
+            }
+            _ => None,
+        };
+        #[cfg(not(all(feature = "metal", target_os = "macos")))]
+        let () = kernels;
         Ok(Self {
             in_proj_qkv,
             in_proj_z,
             in_proj_a,
             in_proj_b,
-            conv_weight: conv_w,
-            a_log,
-            dt_bias,
+            weights,
+            #[cfg(all(feature = "metal", target_os = "macos"))]
+            gpu,
             norm,
             out_proj,
-            num_heads,
-            head_k_dim: hk,
-            head_v_dim: hv,
-            conv_kernel: cfg.linear_conv_kernel_dim,
         })
     }
 
-    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+    /// Forward `x: [1, L, D]`, continuing from and updating `state`.
+    fn forward(&self, x: &Tensor, state: &mut ScanState) -> Result<Tensor> {
+        let (b, seq_len, _d) = x.dims3()?;
+        anyhow::ensure!(b == 1, "single-forward-pass engine expects batch_size=1");
+        let dev = x.device();
+        let orig_dtype = x.dtype();
+        let (nh, dv) = (self.weights.num_heads, self.weights.head_v_dim);
+        let qkv_dim = self.weights.qkv_dim();
+
+        let z = self.in_proj_z.forward(x)?; // stays on the device for the gated RMSNorm
+
+        // One device-to-CPU copy for all three projections: every copy waits for the GPU.
+        let projected = Tensor::cat(
+            &[
+                self.in_proj_qkv.forward(x)?.flatten_all()?,
+                self.in_proj_a.forward(x)?.flatten_all()?,
+                self.in_proj_b.forward(x)?.flatten_all()?,
+            ],
+            0,
+        )?
+        .to_dtype(DType::F32)?
+        .to_vec1::<f32>()?;
+        let (qkv, rest) = projected.split_at(seq_len * qkv_dim);
+        let (a, b) = rest.split_at(seq_len * nh);
+        let input = ScanInput { seq_len, qkv, a, b };
+
+        let start = Instant::now();
+        let out = fused_scan(&self.weights, input, state);
+        scan::add_scan_time(start.elapsed());
+
+        let core = Tensor::from_vec(out, (1, seq_len, nh, dv), dev)?;
+        let z = z.reshape((1, seq_len, nh, dv))?;
+        let normed = self
+            .norm
+            .forward(&core, &z)?
+            .reshape((1, seq_len, nh * dv))?
+            .to_dtype(orig_dtype)?;
+        Ok(self.out_proj.forward(&normed)?)
+    }
+
+    /// Like [`Self::forward`], entirely on the GPU.
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    fn forward_gpu(
+        &self,
+        gpu: &MetalScan,
+        x: &Tensor,
+        state: &mut MetalScanState,
+    ) -> Result<Tensor> {
+        let (b, seq_len, _d) = x.dims3()?;
+        anyhow::ensure!(b == 1, "single-forward-pass engine expects batch_size=1");
+        let shape = (1, seq_len, self.weights.num_heads, self.weights.head_v_dim);
+        let qkv = self.in_proj_qkv.forward(x)?.flatten_all()?;
+        let a = self.in_proj_a.forward(x)?.flatten_all()?;
+        let b = self.in_proj_b.forward(x)?.flatten_all()?;
+
+        // The GPU runs asynchronously; only a measurement waits for it.
+        let start = if scan::is_timing_gpu() {
+            x.device().synchronize()?;
+            Some(Instant::now())
+        } else {
+            None
+        };
+        let core = gpu.forward(&qkv, &a, &b, state)?;
+        if let Some(start) = start {
+            x.device().synchronize()?;
+            scan::add_scan_time(start.elapsed());
+        }
+
+        let z = self.in_proj_z.forward(x)?.reshape(shape)?;
+        let normed = self
+            .norm
+            .forward(&core.reshape(shape)?, &z)?
+            .reshape((1, seq_len, shape.2 * shape.3))?
+            .to_dtype(x.dtype())?;
+        Ok(self.out_proj.forward(&normed)?)
+    }
+
+    /// The layer as it was before the fused scan, kept unchanged so that `perf_bench` measures
+    /// against the real original instead of an improved copy of it.
+    fn forward_original(&self, x: &Tensor) -> Result<Tensor> {
         // x: [1, L, D]
         let (b, seq_len, _d) = x.dims3()?;
         anyhow::ensure!(b == 1, "single-forward-pass engine expects batch_size=1");
@@ -170,14 +276,16 @@ impl GatedDeltaNet {
             .to_device(&Device::Cpu)?;
         let z = self.in_proj_z.forward(x)?; // keep on device for gated RMSNorm
 
-        let qkv_dim = self.num_heads * self.head_k_dim * 2 + self.num_heads * self.head_v_dim;
+        let qkv_dim = self.weights.num_heads * self.weights.head_k_dim * 2
+            + self.weights.num_heads * self.weights.head_v_dim;
         let qkv_vec = qkv_proj.flatten_all()?.to_vec1::<f32>()?;
-        let conv_w = self.conv_weight.flatten_all()?.to_vec1::<f32>()?;
+        let conv_w = self.weights.conv_taps().to_vec();
         let a_vec = a_raw.flatten_all()?.to_vec1::<f32>()?;
         let b_vec = b_raw.flatten_all()?.to_vec1::<f32>()?;
 
+        let start = Instant::now();
         // 1. Causal depthwise conv1d + SiLU on qkv_vec [L, qkv_dim]
-        let k_len = self.conv_kernel;
+        let k_len = self.weights.conv_kernel;
         let mut qkv_conv = vec![0f32; seq_len * qkv_dim];
         for t in 0..seq_len {
             let dst_base = t * qkv_dim;
@@ -198,9 +306,9 @@ impl GatedDeltaNet {
         }
 
         // 2. Recurrent Gated Delta Rule scan per head in F32
-        let nh = self.num_heads;
-        let dk = self.head_k_dim;
-        let dv = self.head_v_dim;
+        let nh = self.weights.num_heads;
+        let dk = self.weights.head_k_dim;
+        let dv = self.weights.head_v_dim;
         let q_off = 0usize;
         let k_off = nh * dk;
         let v_off = nh * dk * 2;
@@ -214,8 +322,8 @@ impl GatedDeltaNet {
 
         for h in 0..nh {
             state.fill(0.0);
-            let neg_exp_a = -(self.a_log[h].exp());
-            let dt_b = self.dt_bias[h];
+            let neg_exp_a = -(self.weights.a_log()[h].exp());
+            let dt_b = self.weights.dt_bias()[h];
 
             for t in 0..seq_len {
                 let base = t * qkv_dim;
@@ -280,6 +388,8 @@ impl GatedDeltaNet {
                 }
             }
         }
+
+        scan::add_scan_time(start.elapsed());
 
         let core = Tensor::from_vec(out_vec, (1, seq_len, nh, dv), dev)?;
         let z_reshaped = z.reshape((1, seq_len, nh, dv))?;
@@ -350,12 +460,15 @@ impl FullAttention {
         Ok(Tensor::cat(&[&rotated, &t_pass], D::Minus1)?)
     }
 
+    /// `past` holds the rotated keys and the values of the tokens before `x`; it is replaced by
+    /// those of all tokens including `x`.
     fn forward(
         &self,
         x: &Tensor,
         cos: &Tensor,
         sin: &Tensor,
         attn_mask: Option<&Tensor>,
+        past: &mut Option<(Tensor, Tensor)>,
     ) -> Result<Tensor> {
         let (b, seq_len, _d) = x.dims3()?;
         let qp =
@@ -385,6 +498,12 @@ impl FullAttention {
 
         let q = self.apply_partial_rope(&q, cos, sin)?;
         let k = self.apply_partial_rope(&k, cos, sin)?;
+
+        let (k, v) = match past.take() {
+            Some((pk, pv)) => (Tensor::cat(&[&pk, &k], 2)?, Tensor::cat(&[&pv, &v], 2)?),
+            None => (k, v),
+        };
+        *past = Some((k.clone(), v.clone()));
 
         // Repeat KV heads
         let repeat = self.num_heads / self.num_kv_heads;
@@ -421,6 +540,48 @@ fn repeat_kv(x: &Tensor, n_rep: usize) -> Result<Tensor> {
     Ok(expanded)
 }
 
+/// What one layer has to remember about the tokens it has already seen.
+#[derive(Debug, Clone)]
+enum LayerState {
+    Linear(ScanState),
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    LinearGpu(MetalScanState),
+    Full(Option<(Tensor, Tensor)>),
+}
+
+/// Layer states after a run of tokens, so that later tokens can continue from there.
+#[derive(Debug, Clone)]
+pub struct PrefixState {
+    layers: Vec<LayerState>,
+    len: usize,
+}
+
+impl PrefixState {
+    /// Number of tokens this state covers.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn size_bytes(&self) -> usize {
+        self.layers
+            .iter()
+            .map(|l| match l {
+                LayerState::Linear(s) => s.size_bytes(),
+                #[cfg(all(feature = "metal", target_os = "macos"))]
+                LayerState::LinearGpu(s) => s.size_bytes(),
+                LayerState::Full(Some((k, v))) => {
+                    (k.elem_count() + v.elem_count()) * k.dtype().size_in_bytes()
+                }
+                LayerState::Full(None) => 0,
+            })
+            .sum()
+    }
+}
+
 enum LayerAttn {
     Linear(GatedDeltaNet),
     Full(FullAttention),
@@ -434,11 +595,16 @@ struct DecoderLayer {
 }
 
 impl DecoderLayer {
-    fn load(vb: VarBuilder, cfg: &TextConfig, is_linear: bool) -> Result<Self> {
+    fn load(
+        vb: VarBuilder,
+        cfg: &TextConfig,
+        is_linear: bool,
+        kernels: &mut KernelCache,
+    ) -> Result<Self> {
         let input_layernorm =
             RmsNorm1Plus::load(vb.pp("input_layernorm"), cfg.hidden_size, cfg.rms_norm_eps)?;
         let attn = if is_linear {
-            LayerAttn::Linear(GatedDeltaNet::load(vb.pp("linear_attn"), cfg)?)
+            LayerAttn::Linear(GatedDeltaNet::load(vb.pp("linear_attn"), cfg, kernels)?)
         } else {
             LayerAttn::Full(FullAttention::load(vb.pp("self_attn"), cfg)?)
         };
@@ -456,17 +622,41 @@ impl DecoderLayer {
         })
     }
 
+    fn empty_state(&self) -> Result<LayerState> {
+        Ok(match &self.attn {
+            LayerAttn::Linear(gdn) => {
+                #[cfg(all(feature = "metal", target_os = "macos"))]
+                if let Some(gpu) = &gdn.gpu {
+                    return Ok(LayerState::LinearGpu(gpu.empty_state()?));
+                }
+                LayerState::Linear(ScanState::zeros(&gdn.weights))
+            }
+            LayerAttn::Full(_) => LayerState::Full(None),
+        })
+    }
+
     fn forward(
         &self,
         hidden: &Tensor,
         cos: &Tensor,
         sin: &Tensor,
         full_mask: Option<&Tensor>,
+        state: &mut LayerState,
+        original_scan: bool,
     ) -> Result<Tensor> {
         let normed = self.input_layernorm.forward(hidden)?;
-        let attn_out = match &self.attn {
-            LayerAttn::Linear(gdn) => gdn.forward(&normed)?,
-            LayerAttn::Full(fa) => fa.forward(&normed, cos, sin, full_mask)?,
+        let attn_out = match (&self.attn, state) {
+            (LayerAttn::Linear(gdn), _) if original_scan => gdn.forward_original(&normed)?,
+            (LayerAttn::Linear(gdn), LayerState::Linear(s)) => gdn.forward(&normed, s)?,
+            #[cfg(all(feature = "metal", target_os = "macos"))]
+            (LayerAttn::Linear(gdn), LayerState::LinearGpu(s)) => match &gdn.gpu {
+                Some(gpu) => gdn.forward_gpu(gpu, &normed, s)?,
+                None => anyhow::bail!("layer state does not belong to this model"),
+            },
+            (LayerAttn::Full(fa), LayerState::Full(past)) => {
+                fa.forward(&normed, cos, sin, full_mask, past)?
+            }
+            _ => anyhow::bail!("layer state does not belong to this model"),
         };
         let h = (hidden + attn_out)?;
         let post = self.post_attention_layernorm.forward(&h)?;
@@ -485,7 +675,8 @@ pub struct PointerReadout {
 
 impl PointerReadout {
     pub fn load(path: &std::path::Path, device: &Device) -> Result<Self> {
-        let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[path], DType::F32, device)? };
+        let file = TensorFile::open(path)?;
+        let vb = VarBuilder::from_backend(file.backend(), DType::F32, device.clone());
         let query = vb.get_unchecked_dtype("query.weight", DType::F32)?;
         let key = vb.get_unchecked_dtype("key.weight", DType::F32)?;
         let gate_t = vb.get_unchecked_dtype("gate", DType::F32)?;
@@ -512,7 +703,7 @@ impl PointerReadout {
 /// Complete native Rust `Qwen3_5Model` + `Readout` (+ optional `PointerReadout`).
 pub struct Qwen35DecisionModel {
     pub cfg: ModelConfig,
-    embed_tokens: Embedding,
+    embed_tokens: EmbeddingRows,
     layers: Vec<DecoderLayer>,
     norm: RmsNorm1Plus,
     pub vision: Option<Qwen35VisionModel>,
@@ -536,13 +727,20 @@ impl Qwen35DecisionModel {
         let readout_path = model_dir.join("readout.safetensors");
         let pointer_path = model_dir.join("pointer.safetensors");
 
-        // Zero-copy mmap loading of model.safetensors
-        let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[&model_path], dtype, device)? };
+        // Tensors are read one at a time: a memory map would stay resident next to the weights.
+        let model_file = TensorFile::open(&model_path)?;
+        let vb = VarBuilder::from_backend(model_file.backend(), dtype, device.clone());
         let lm_vb = vb.pp("language_model");
         let tc = &cfg.text_config;
 
-        let embed_tokens = embedding(tc.vocab_size, tc.hidden_size, lm_vb.pp("embed_tokens"))?;
+        let embed_tokens = EmbeddingRows::open(
+            &model_file,
+            "language_model.embed_tokens.weight",
+            tc.vocab_size,
+            tc.hidden_size,
+        )?;
         let mut layers = Vec::with_capacity(tc.num_hidden_layers);
+        let mut kernels = KernelCache::default();
         for i in 0..tc.num_hidden_layers {
             let is_linear = tc
                 .layer_types
@@ -553,6 +751,7 @@ impl Qwen35DecisionModel {
                 lm_vb.pp(format!("layers.{i}")),
                 tc,
                 is_linear,
+                &mut kernels,
             )?);
         }
         let norm = RmsNorm1Plus::load(lm_vb.pp("norm"), tc.hidden_size, tc.rms_norm_eps)?;
@@ -567,11 +766,15 @@ impl Qwen35DecisionModel {
             None
         };
 
-        let readout_vb =
-            unsafe { VarBuilder::from_mmaped_safetensors(&[&readout_path], DType::F32, device)? };
-        let readout = readout_vb
-            .get((255, tc.hidden_size), "weight")
-            .context("failed to load readout.safetensors weight")?;
+        model_file.release_scratch();
+
+        let readout = VarBuilder::from_backend(
+            TensorFile::open(&readout_path)?.backend(),
+            DType::F32,
+            device.clone(),
+        )
+        .get((255, tc.hidden_size), "weight")
+        .context("failed to load readout.safetensors weight")?;
 
         let pointer = if pointer_path.is_file() {
             Some(PointerReadout::load(&pointer_path, device)?)
@@ -695,7 +898,48 @@ impl Qwen35DecisionModel {
         }
     }
 
-    /// Run single-forward-pass backbone returning final-norm hidden states `[1, L, D]`.
+    /// Token embeddings `[1, L, D]` with the vision features written over the image placeholders.
+    fn embed(&self, input_ids: &[u32], vision_embeds: Option<&Tensor>) -> Result<Tensor> {
+        let seq_len = input_ids.len();
+        let hidden = self
+            .embed_tokens
+            .lookup(input_ids, self.dtype, &self.device)?;
+        let image_tok = self.cfg.image_token_id;
+        let n_img = input_ids.iter().filter(|&&t| t == image_tok).count();
+        let Some(v_emb) = vision_embeds else {
+            anyhow::ensure!(n_img == 0, "image tokens without vision features");
+            return Ok(hidden);
+        };
+        let v_emb = v_emb.to_dtype(self.dtype)?;
+        let (n_vis, d) = v_emb.dims2()?;
+        anyhow::ensure!(
+            n_img == n_vis,
+            "image token count ({n_img}) != vision features ({n_vis})"
+        );
+        if n_img == 0 {
+            return Ok(hidden);
+        }
+        let first = input_ids.iter().position(|&t| t == image_tok).unwrap_or(0);
+        anyhow::ensure!(
+            input_ids[first..first + n_img]
+                .iter()
+                .all(|&t| t == image_tok),
+            "image tokens are not contiguous"
+        );
+        let h2d = hidden.squeeze(0)?;
+        let mut segs: Vec<Tensor> = Vec::with_capacity(3);
+        if first > 0 {
+            segs.push(h2d.narrow(0, 0, first)?);
+        }
+        segs.push(v_emb);
+        let after = first + n_img;
+        if after < seq_len {
+            segs.push(h2d.narrow(0, after, seq_len - after)?);
+        }
+        Ok(Tensor::cat(&segs, 0)?.reshape((1, seq_len, d))?)
+    }
+
+    /// Run the backbone over a whole prompt and return final-norm hidden states `[1, L, D]`.
     pub fn forward_hidden(
         &self,
         input_ids: &[u32],
@@ -703,52 +947,66 @@ impl Qwen35DecisionModel {
         positions_3d: &[[u32; 3]],
         attention_mode: AttentionMode,
         state_len: Option<usize>,
+        original_scan: bool,
     ) -> Result<Tensor> {
-        let seq_len = input_ids.len();
-        let ids_t = Tensor::from_slice(input_ids, (1, seq_len), &self.device)?;
-        let mut hidden = self.embed_tokens.forward(&ids_t)?; // [1, L, D]
-
-        // Scatter vision features into <|image_pad|> positions if present
-        if let Some(v_emb) = vision_embeds {
-            let image_tok = self.cfg.image_token_id;
-            let v_emb = v_emb.to_dtype(self.dtype)?;
-            let img_positions: Vec<usize> = input_ids
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, &tok)| if tok == image_tok { Some(idx) } else { None })
-                .collect();
-            let (n_vis, d) = v_emb.dims2()?;
-            anyhow::ensure!(
-                img_positions.len() == n_vis,
-                "image token count ({}) != vision features ({})",
-                img_positions.len(),
-                n_vis
-            );
-            if !img_positions.is_empty() {
-                // Contiguous single-image scatter (fast slice concatenation)
-                let first = img_positions[0];
-                let last = *img_positions.last().unwrap();
-                if last - first + 1 == n_vis {
-                    let h2d = hidden.squeeze(0)?; // [L, D]
-                    let mut segs: Vec<Tensor> = Vec::with_capacity(3);
-                    if first > 0 {
-                        segs.push(h2d.narrow(0, 0, first)?);
-                    }
-                    segs.push(v_emb);
-                    if last + 1 < seq_len {
-                        segs.push(h2d.narrow(0, last + 1, seq_len - last - 1)?);
-                    }
-                    let refs: Vec<&Tensor> = segs.iter().collect();
-                    hidden = Tensor::cat(&refs, 0)?.reshape((1, seq_len, d))?;
-                }
-            }
-        }
-
+        let mut hidden = self.embed(input_ids, vision_embeds)?;
         let (cos, sin) = self.build_mrope(positions_3d)?;
-        let full_mask = self.build_full_attn_mask(seq_len, attention_mode, state_len)?;
-
+        let mask = self.build_full_attn_mask(input_ids.len(), attention_mode, state_len)?;
         for layer in &self.layers {
-            hidden = layer.forward(&hidden, &cos, &sin, full_mask.as_ref())?;
+            let mut state = layer.empty_state()?;
+            hidden = layer.forward(
+                &hidden,
+                &cos,
+                &sin,
+                mask.as_ref(),
+                &mut state,
+                original_scan,
+            )?;
+        }
+        self.norm.forward(&hidden)
+    }
+
+    /// Run the tokens up to the end of the state in `prefix_bidir` mode.
+    ///
+    /// They cannot attend to the question, so the returned layer states do not depend on it and
+    /// any question about the same screen can continue from them with [`Self::forward_suffix`].
+    pub fn forward_prefix(
+        &self,
+        input_ids: &[u32],
+        vision_embeds: Option<&Tensor>,
+        positions_3d: &[[u32; 3]],
+    ) -> Result<PrefixState> {
+        let mut hidden = self.embed(input_ids, vision_embeds)?;
+        let (cos, sin) = self.build_mrope(positions_3d)?;
+        let mut layers = Vec::with_capacity(self.layers.len());
+        for layer in &self.layers {
+            let mut state = layer.empty_state()?;
+            hidden = layer.forward(&hidden, &cos, &sin, None, &mut state, false)?;
+            layers.push(state);
+        }
+        Ok(PrefixState {
+            layers,
+            len: input_ids.len(),
+        })
+    }
+
+    /// Continue from `prefix` with the question tokens, which attend to everything, and return
+    /// their final-norm hidden states.
+    pub fn forward_suffix(
+        &self,
+        prefix: &PrefixState,
+        input_ids: &[u32],
+        positions_3d: &[[u32; 3]],
+    ) -> Result<Tensor> {
+        anyhow::ensure!(
+            prefix.layers.len() == self.layers.len(),
+            "prefix state does not belong to this model"
+        );
+        let mut hidden = self.embed(input_ids, None)?;
+        let (cos, sin) = self.build_mrope(positions_3d)?;
+        for (layer, state) in self.layers.iter().zip(&prefix.layers) {
+            let mut state = state.clone();
+            hidden = layer.forward(&hidden, &cos, &sin, None, &mut state, false)?;
         }
         self.norm.forward(&hidden)
     }

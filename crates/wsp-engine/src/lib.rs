@@ -1,9 +1,20 @@
+pub mod cache;
 pub mod config;
+pub mod fingerprint;
 pub mod image_prep;
 pub mod model;
 pub mod runtime;
+pub mod safe_text;
+pub mod scan;
+#[cfg(all(feature = "metal", target_os = "macos"))]
+pub mod scan_metal;
+pub mod tensor_file;
+pub mod threads;
 pub mod vision;
 
+pub use cache::CacheStats;
 pub use config::{AttentionMode, DecisionConfig, ModelConfig, TextConfig, VisionConfig};
+pub use fingerprint::{checkpoint_fingerprint, sha256_file};
 pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
 pub use runtime::{DecisionEngine, DecisionOutput, DeviceChoice, EngineOptions};
+pub use safe_text::SafeTokenizer;

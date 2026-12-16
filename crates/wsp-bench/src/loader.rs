@@ -241,13 +241,12 @@ pub fn load_benchmark_split(
     let manifest_path = dir.join("manifest.json");
     let samples_path = dir.join("samples.jsonl");
 
-    if !manifest_path.is_file() {
-        return Ok(BenchmarkDataset {
-            manifest: default_manifest(id, seed),
-            base_dir: dir,
-            samples: Vec::new(),
-        });
-    }
+    anyhow::ensure!(
+        manifest_path.is_file() && samples_path.is_file(),
+        "{}: no benchmark data in {} (run scripts/download_benchmarks.py first)",
+        id.slug(),
+        dir.display()
+    );
 
     let manifest_str = std::fs::read_to_string(&manifest_path)
         .with_context(|| format!("failed to read {}", manifest_path.display()))?;
@@ -255,23 +254,21 @@ pub fn load_benchmark_split(
         .with_context(|| format!("failed to parse {}", manifest_path.display()))?;
 
     let mut all_samples = Vec::new();
-    if samples_path.is_file() {
-        let content = std::fs::read_to_string(&samples_path)
-            .with_context(|| format!("failed to read {}", samples_path.display()))?;
-        for (line_no, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let sample: EvalSample = serde_json::from_str(trimmed).with_context(|| {
-                format!(
-                    "failed to parse line {} of {}",
-                    line_no + 1,
-                    samples_path.display()
-                )
-            })?;
-            all_samples.push(sample);
+    let content = std::fs::read_to_string(&samples_path)
+        .with_context(|| format!("failed to read {}", samples_path.display()))?;
+    for (line_no, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
         }
+        let sample: EvalSample = serde_json::from_str(trimmed).with_context(|| {
+            format!(
+                "failed to parse line {} of {}",
+                line_no + 1,
+                samples_path.display()
+            )
+        })?;
+        all_samples.push(sample);
     }
 
     let mut samples = if let Some(target_split) = split {

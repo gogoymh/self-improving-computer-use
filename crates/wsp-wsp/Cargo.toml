@@ -12,6 +12,7 @@ tracing.workspace = true
 safetensors.workspace = true
 memmap2.workspace = true
 half.workspace = true
+rayon.workspace = true
 chrono.workspace = true
 wsp-core = { path = "../wsp-core" }
 wsp-engine = { path = "../wsp-engine" }
@@ -19,3 +20,4 @@ wsp-bench = { path = "../wsp-bench" }
 
 [dev-dependencies]
 tempfile.workspace = true
+wsp-testkit = { path = "../wsp-testkit" }

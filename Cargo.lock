@@ -2253,6 +2253,16 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "digest",
+ "sha2-asm",
+]
+
+[[package]]
+name = "sha2-asm"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b845214d6175804686b2bd482bcffe96651bb2d1200742b712003504a2dac1ab"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -2654,6 +2664,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-normalization-alignments"
@@ -3073,8 +3092,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "wsp-core",
  "wsp-engine",
+ "wsp-testkit",
 ]
 
 [[package]]
@@ -3092,6 +3113,7 @@ dependencies = [
  "wsp-bench",
  "wsp-core",
  "wsp-engine",
+ "wsp-mcp",
  "wsp-publish",
  "wsp-wsp",
 ]
@@ -3113,17 +3135,45 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "candle-core",
+ "candle-metal-kernels",
  "candle-nn",
  "half",
  "hex",
  "image",
+ "objc2-metal",
+ "rayon",
  "safetensors",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "thiserror 2.0.21",
  "tokenizers",
  "wsp-core",
+ "wsp-testkit",
+]
+
+[[package]]
+name = "wsp-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "image",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "wsp-bench",
+ "wsp-core",
+ "wsp-engine",
+ "wsp-testkit",
+ "wsp-wsp",
 ]
 
 [[package]]
@@ -3139,7 +3189,19 @@ dependencies = [
  "sha2",
  "tempfile",
  "wsp-core",
+ "wsp-engine",
+ "wsp-testkit",
  "wsp-wsp",
+]
+
+[[package]]
+name = "wsp-testkit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "half",
+ "safetensors",
+ "serde_json",
 ]
 
 [[package]]
@@ -3150,6 +3212,7 @@ dependencies = [
  "chrono",
  "half",
  "memmap2",
+ "rayon",
  "safetensors",
  "serde",
  "serde_json",
@@ -3158,6 +3221,7 @@ dependencies = [
  "wsp-bench",
  "wsp-core",
  "wsp-engine",
+ "wsp-testkit",
 ]
 
 [[package]]
