@@ -210,8 +210,8 @@ pub fn generate_model_card_for_dir(
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
-<img src=\"assets/banner.gif\" alt=\"Weight-Space Programming for Computer-Use Decision Models\" width=\"100%\" />\n\n\
-# Weight-Space Programming for Computer-Use Decision Models\n\n\
+<img src=\"assets/banner-dark.svg\" alt=\"wsp-cu-dm: sparse weight edits illuminate a path to a UI button and guide a cursor click\" width=\"100%\" />\n\n\
+<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>\n\n\
 **`{repo_id}`** — Weight-Space Programmed (WSP) System-1 Computer-Use Decision Model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 </div>\n\n\
 - **License**: [Apache 2.0](LICENSE)\n\
@@ -809,8 +809,8 @@ mod tests {
         assert!(!card.contains("OSWorld-Verified"));
         assert!(!card.contains("VisualWebArena"));
         assert!(!card.contains("env-required"));
-        assert!(card.contains("# Weight-Space Programming for Computer-Use Decision Models"));
-        assert!(card.contains("assets/banner.gif"));
+        assert!(card.contains("<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>"));
+        assert!(card.contains("assets/banner-dark.svg"));
     }
 
     #[test]
