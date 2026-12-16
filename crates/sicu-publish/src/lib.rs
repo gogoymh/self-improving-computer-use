@@ -264,7 +264,7 @@ pub fn generate_model_card_for_dir(
 **`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 </div>\n\n\
 - **License**: [Apache 2.0](LICENSE)\n\
-- **GitHub**: [gogoymh/free-self-improving-computer-use](https://github.com/gogoymh/free-self-improving-computer-use)\n\
+- **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
 - **Tuning Method**: {method}\n\
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
@@ -444,7 +444,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
             ));
 
             let report_link = if rep.schema_version.starts_with("wsp-") {
-                "[`reports/wsp-v1-report.json`](https://github.com/gogoymh/free-self-improving-computer-use/blob/main/reports/wsp-v1-report.json)".to_string()
+                "[`reports/wsp-v1-report.json`](https://github.com/gogoymh/self-improving-computer-use/blob/main/reports/wsp-v1-report.json)".to_string()
             } else {
                 format!("the tuning report (`{}`)", rep.schema_version)
             };
@@ -907,7 +907,7 @@ mod tests {
         assert!(card.contains(
             "Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models"
         ));
-        assert!(card.contains("gogoymh/free-self-improving-computer-use"));
+        assert!(card.contains("gogoymh/self-improving-computer-use"));
         assert!(card.contains("assets/banner.svg"));
     }
 
