@@ -144,9 +144,9 @@ fn adopted_finetune(report: Option<&TuneReport>) -> Option<String> {
 fn tuning_method(report: Option<&TuneReport>) -> String {
     match adopted_finetune(report) {
         Some(mode) => format!(
-            "Rust-native hybrid tuning (`Free Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/): a `{mode}` fine-tune of the decision tail with `candle` autograd, then Weight-Space Programming (`wsp-edit-ir/1`) for targeted fixes, copy-on-write `safetensors` writes, and holdout-gated rollback"
+            "Rust-native hybrid tuning (`Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/): a `{mode}` fine-tune of the decision tail with `candle` autograd, then Weight-Space Programming (`wsp-edit-ir/1`) for targeted fixes, copy-on-write `safetensors` writes, and holdout-gated rollback"
         ),
-        None => "Original Rust-native Weight-Space Programming (`Free Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback".to_string(),
+        None => "Original Rust-native Weight-Space Programming (`Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback".to_string(),
     }
 }
 
@@ -258,8 +258,8 @@ pub fn generate_model_card_for_dir(
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
-<img src=\"assets/banner.svg\" alt=\"Free Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try\" width=\"100%\" />\n\n\
-<h1>Free Self-Improving Computer Use</h1>\n\n\
+<img src=\"assets/banner.svg\" alt=\"Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try\" width=\"100%\" />\n\n\
+<h1>Self-Improving Computer Use</h1>\n\n\
 **Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**\n\n\
 **`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 </div>\n\n\
@@ -269,7 +269,7 @@ pub fn generate_model_card_for_dir(
 - **Tuning Method**: {method}\n\
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
 ## Modification Notice\n\n\
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Free Self-Improving Computer Use`, CLI `sicu`):\n\
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):\n\
 {mod_md}\n"
     );
 
@@ -899,7 +899,11 @@ mod tests {
         assert!(!card.contains("OSWorld-Verified"));
         assert!(!card.contains("VisualWebArena"));
         assert!(!card.contains("env-required"));
-        assert!(card.contains("<h1>Free Self-Improving Computer Use</h1>"));
+        assert!(card.contains("<h1>Self-Improving Computer Use</h1>"));
+        assert!(
+            !card.contains("Free"),
+            "the project name carries no \"Free\""
+        );
         assert!(card.contains(
             "Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models"
         ));

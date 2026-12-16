@@ -32,6 +32,10 @@ impl Client {
                             "clientInfo": {"name": "test", "version": "1"}});
         let hello = client.request("initialize", params);
         assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(
+            hello["result"]["serverInfo"]["title"],
+            "Self-Improving Computer Use"
+        );
         client.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string());
         client
     }

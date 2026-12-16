@@ -234,7 +234,7 @@ fn read_messages(
                 json!({
                     "protocolVersion": version.unwrap_or(&VERSIONS[0]),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "sicu", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "sicu", "title": "Self-Improving Computer Use", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": INSTRUCTIONS,
                 })
             }
