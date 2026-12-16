@@ -22,6 +22,14 @@ tags:
 
 </div>
 
+> [!WARNING]
+> **🚧 Work in progress: benchmark results are under re-evaluation.**
+> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit, and the effect of the weights alone has not been measured on this split.
+> - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
+> - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
+>
+> A revised model and a like-for-like evaluation are in progress. Please do not cite these numbers as final.
+
 - **License**: [Apache 2.0](LICENSE)
 - **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
@@ -36,6 +44,9 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 - **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.
 
 ## Measured Benchmark Comparison
+
+> [!WARNING]
+> **Under re-evaluation.** `computer-use-2b-v1` was run with zoom verification, the baselines with a single pass. See the notice at the top of this page.
 
 All scores below are actual measured outputs from native Rust `candle` execution on the deterministic, leak-free `test` split (`reports/split-manifest.json`; WSP tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once) (`hardware = macos (arm64)`, `device = metal`, `seed = 42`, `preprocessing = som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`). No scores are estimated or fabricated.
 
