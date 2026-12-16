@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.gif" alt="8-bit animation: under a flowing aurora borealis and parallax starfield, a desktop UI window, Set-of-Marks crosshair, 2B safetensors weight matrix, and 8-benchmark meter fire rainbow comet bits into a Rust candle Weight-Space Programming engine, which grows a UI decision graph in firework bursts and locks onto the target with a double rainbow shockwave" width="100%" />
+<img src="assets/banner.gif" alt="8-bit cyber-lab animation for wsp-cu-dm: on the left, a Set-of-Marks scanline sweeps a retro desktop OS window and probes an ambiguous widget; across the center PCB data bus and live oscilloscope, failure traces stream to a 2B safetensors weight-matrix slab on the right, where a magenta-gold WSP laser scalpel edits sparse failing channels with welding sparks; upgraded emerald-gold 1-pass decision pulses return to lock a 2-stage ZoomVerify reticle and pixel cursor click onto the target button" width="100%" />
 
 # Weight-Space Programming for Computer-Use Decision Models
 
