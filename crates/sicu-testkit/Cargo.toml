@@ -1,0 +1,20 @@
+[package]
+name = "sicu-testkit"
+description = "Tiny synthetic checkpoints for tests; never part of a release build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+half.workspace = true
+safetensors.workspace = true
+serde_json.workspace = true
+
+# The fine-tune smoke test drives the real engine and tuner on a tiny checkpoint.
+[dev-dependencies]
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+sicu-tune = { path = "../sicu-tune" }
+tempfile.workspace = true

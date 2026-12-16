@@ -111,7 +111,7 @@ def fetch_images_parallel(tasks: list[tuple[str, Path]], max_workers: int = 12) 
 
 
 def fetch_bytes(url: str, timeout: int = 45) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "wsp-cu-dm/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "sicu/0.1"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 

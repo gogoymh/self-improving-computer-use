@@ -1,0 +1,20 @@
+[package]
+name = "sicu-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+hex.workspace = true
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+
+[dev-dependencies]
+tempfile.workspace = true
+sicu-testkit = { path = "../sicu-testkit" }

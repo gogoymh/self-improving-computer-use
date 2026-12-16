@@ -1,0 +1,34 @@
+[package]
+name = "sicu-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sicu-mcp-server"
+path = "src/bin/sicu-mcp-server.rs"
+
+[[bin]]
+name = "sicu-sim-driver"
+path = "src/bin/sicu-sim-driver.rs"
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+chrono.workspace = true
+clap.workspace = true
+image.workspace = true
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-normalization = "0.1"
+sicu-bench = { path = "../sicu-bench" }
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+sicu-tune = { path = "../sicu-tune" }
+
+[dev-dependencies]
+tempfile.workspace = true
+sicu-testkit = { path = "../sicu-testkit" }

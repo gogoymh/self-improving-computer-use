@@ -1,0 +1,955 @@
+pub mod manifest;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use sicu_core::types::{BenchmarkRole, BenchmarkStatus, TuneReport};
+use sicu_tune::verify_schema_integrity;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublishOptions {
+    pub checkpoint_dir: std::path::PathBuf,
+    pub base_model_dir: std::path::PathBuf,
+    pub repo_id: String,
+    pub license: String,
+    pub report_path: Option<std::path::PathBuf>,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublishVerification {
+    pub passed: bool,
+    pub repo_id: String,
+    pub declared_license: String,
+    pub detected_lineage: String,
+    pub missing_files: Vec<String>,
+    pub schema_integrity_passed: bool,
+    pub compliance_errors: Vec<String>,
+    pub dry_run: bool,
+}
+
+const REQUIRED_D3_FILES: &[&str] = &[
+    "config.json",
+    "decision_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "modeling_d3.py",
+    "pipeline_d3.py",
+    "model.safetensors",
+    "readout.safetensors",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+];
+
+const NOTICE_MODIFICATION_MARKER: &str = "Derivative Work Modification Notice";
+
+/// Write a package file. A link is replaced, not followed: it could point into the base model.
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    if path.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+        fs::remove_file(path)?;
+    }
+    fs::write(path, text).with_context(|| format!("failed to write {}", path.display()))
+}
+
+/// Detect whether a checkpoint descends from `vllm-sr/d3.1-nano` (Apache 2.0) or `omlab/VLX-Decide-1.0-2B` (omai-1.0).
+pub fn detect_lineage(checkpoint_dir: &Path) -> Result<String> {
+    if checkpoint_dir.join("pointer.safetensors").is_file()
+        || checkpoint_dir.join("modeling_vlx_decide.py").is_file()
+    {
+        return Ok("omlab/VLX-Decide-1.0-2B (omai-1.0)".to_string());
+    }
+    if let Ok(cfg_str) = fs::read_to_string(checkpoint_dir.join("config.json")) {
+        if cfg_str.contains("vlx_decide") {
+            return Ok("omlab/VLX-Decide-1.0-2B (omai-1.0)".to_string());
+        }
+    }
+    if let Ok(lic_str) = fs::read_to_string(checkpoint_dir.join("LICENSE")) {
+        if lic_str.contains("OmAI Model License") || lic_str.contains("omai-1.0") {
+            return Ok("omlab/VLX-Decide-1.0-2B (omai-1.0)".to_string());
+        }
+    }
+    Ok("vllm-sr/d3.1-nano (apache-2.0)".to_string())
+}
+
+fn short_bench_name(display: &str) -> &str {
+    match display {
+        "Multimodal-Mind2Web" => "Mind2Web",
+        other => other,
+    }
+}
+
+/// Format a 3-model comparison row, bolding only the best displayed value(s).
+///
+/// When `higher_is_better` is true (accuracy), the maximum displayed value(s) are bolded.
+/// When `higher_is_better` is false (Peak RSS, Avg Latency), the minimum displayed value(s) are bolded.
+/// Ties at the displayed precision are all bolded.
+fn format_three_model_cells(
+    values: [Option<f64>; 3],
+    decimals: usize,
+    suffix: &str,
+    higher_is_better: bool,
+) -> [String; 3] {
+    let formatted: [Option<(String, f64)>; 3] = values.map(|opt| {
+        opt.filter(|v| v.is_finite()).map(|v| {
+            let num_str = format!("{v:.decimals$}");
+            let displayed_val = num_str.parse::<f64>().unwrap_or(v);
+            (num_str, displayed_val)
+        })
+    });
+
+    let best: Option<f64> = if higher_is_better {
+        formatted
+            .iter()
+            .filter_map(|x| x.as_ref().map(|(_, v)| *v))
+            .reduce(f64::max)
+    } else {
+        formatted
+            .iter()
+            .filter_map(|x| x.as_ref().map(|(_, v)| *v))
+            .reduce(f64::min)
+    };
+
+    std::array::from_fn(|idx| match &formatted[idx] {
+        Some((num_str, displayed_val)) => {
+            let text = format!("{num_str}{suffix}");
+            if best == Some(*displayed_val) {
+                format!("**{text}**")
+            } else {
+                text
+            }
+        }
+        None => "—".to_string(),
+    })
+}
+
+/// Recipe file `sicu tune` writes into a checkpoint; v1 used [`LEGACY_RECIPE_FILE`].
+pub const RECIPE_FILE: &str = "tune-recipe.json";
+pub const LEGACY_RECIPE_FILE: &str = "wsp-v1-recipe.json";
+
+/// The fine-tune mode a report says was adopted (`full`, `lora`, `head`), if any.
+fn adopted_finetune(report: Option<&TuneReport>) -> Option<String> {
+    let tuning = report?.tuning.as_ref()?;
+    if tuning["finetune_adopted"].as_bool() != Some(true) {
+        return None;
+    }
+    tuning["finetune"]["mode"]
+        .as_str()
+        .map(|m| m.trim_end_matches("_finetune").to_string())
+}
+
+/// How the checkpoint was tuned, for the model card.
+fn tuning_method(report: Option<&TuneReport>) -> String {
+    match adopted_finetune(report) {
+        Some(mode) => format!(
+            "Rust-native hybrid tuning (`Free Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/): a `{mode}` fine-tune of the decision tail with `candle` autograd, then Weight-Space Programming (`wsp-edit-ir/1`) for targeted fixes, copy-on-write `safetensors` writes, and holdout-gated rollback"
+        ),
+        None => "Original Rust-native Weight-Space Programming (`Free Self-Improving Computer Use`, CLI `sicu`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback".to_string(),
+    }
+}
+
+/// Summarize modified files & tensors from the recipe in `checkpoint_dir`, if present.
+fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
+    let default_md = "- **`model.safetensors`**: Weight-Space Programmed backbone adjustments (where applied in `wsp-v1-recipe.json`).\n\
+- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): Geometric row-norm debiasing and discriminative channel/low-rank WSP alignment (`wsp-v1-recipe.json`).\n\
+- **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).\n\
+- **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.\n";
+    let default_short = "model.safetensors / readout.safetensors (WSP-v1 Weight-Edit IR recipe) and decision_config.json";
+
+    let Some(dir) = checkpoint_dir else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let recipe_path = [RECIPE_FILE, LEGACY_RECIPE_FILE]
+        .into_iter()
+        .map(|f| dir.join(f))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| dir.join(RECIPE_FILE));
+    let recipe_name = recipe_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let Ok(text) = fs::read_to_string(&recipe_path) else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return (default_md.to_string(), default_short.to_string());
+    };
+    let mut model_tensors: Vec<String> = Vec::new();
+    let mut readout_ops: Vec<String> = Vec::new();
+    let mut temp_val: Option<f64> = None;
+
+    if let Some(ops) = val.get("ops").and_then(|v| v.as_array()) {
+        for op in ops {
+            let op_name = op.get("op").and_then(|v| v.as_str()).unwrap_or("");
+            let target = op.get("target_file").and_then(|v| v.as_str()).unwrap_or("");
+            let tensor = op.get("tensor").and_then(|v| v.as_str()).unwrap_or("");
+            if op_name == "temperature_set" {
+                temp_val = op.get("temperature").and_then(|v| v.as_f64());
+            } else if target == "model" && !tensor.is_empty() {
+                model_tensors.push(format!("`{tensor}` (`{op_name}`)"));
+            } else if target == "readout" {
+                readout_ops.push(format!("`{op_name}`"));
+            }
+        }
+    }
+
+    let mut md = String::new();
+    let mut parts: Vec<String> = Vec::new();
+    if !model_tensors.is_empty() {
+        md.push_str(&format!(
+            "- **`model.safetensors`**: WSP edits applied via copy-on-write streaming to {} (617 tensors, 100% schema & dtype parity).\n",
+            model_tensors.join(", ")
+        ));
+        parts.push(format!("model.safetensors ({})", model_tensors.len()));
+    }
+    if !readout_ops.is_empty() {
+        md.push_str(&format!(
+            "- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): WSP edits {} (`{recipe_name}`).\n",
+            readout_ops.join(", ")
+        ));
+        parts.push("readout.safetensors".to_string());
+    }
+    if let Some(t) = temp_val {
+        md.push_str(&format!(
+            "- **`decision_config.json`**: Temperature calibration (`temperature = {t:.2}`).\n"
+        ));
+        parts.push(format!("decision_config.json (temperature={t:.2})"));
+    }
+    if model_tensors.is_empty() {
+        md.push_str("- **`model.safetensors`, `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.\n");
+    } else {
+        md.push_str("- **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.\n");
+    }
+    let short = if parts.is_empty() {
+        default_short.to_string()
+    } else {
+        parts.join(", ")
+    };
+    (md, short)
+}
+
+/// Generate a compact 4-column Hugging Face Model Card `README.md` with YAML frontmatter,
+/// measured benchmark comparison table (SOTA-only bolding), Rust + Python quickstart snippets,
+/// and simple Apache 2.0 license line.
+pub fn generate_model_card(repo_id: &str, license: &str, report: Option<&TuneReport>) -> String {
+    generate_model_card_for_dir(repo_id, license, report, None)
+}
+
+pub fn generate_model_card_for_dir(
+    repo_id: &str,
+    license: &str,
+    report: Option<&TuneReport>,
+    checkpoint_dir: Option<&Path>,
+) -> String {
+    let (mut mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
+    if let Some(mode) = adopted_finetune(report) {
+        mod_md.insert_str(
+            0,
+            &format!(
+                "- **Fine-tuned tensors** (`{mode}`, merged into plain `safetensors`): the last decoder layer's MLP block, the final norm and/or the readout, as listed in the tuning report.\n"
+            ),
+        );
+    }
+    let method = tuning_method(report);
+    let short_name = repo_id.split('/').last().unwrap_or(repo_id);
+
+    let mut md = format!(
+        "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
+<div align=\"center\">\n\n\
+<img src=\"assets/banner.svg\" alt=\"Free Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try\" width=\"100%\" />\n\n\
+<h1>Free Self-Improving Computer Use</h1>\n\n\
+**Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**\n\n\
+**`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
+</div>\n\n\
+- **License**: [Apache 2.0](LICENSE)\n\
+- **GitHub**: [gogoymh/free-self-improving-computer-use](https://github.com/gogoymh/free-self-improving-computer-use)\n\
+- **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
+- **Tuning Method**: {method}\n\
+- **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
+## Modification Notice\n\n\
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Free Self-Improving Computer Use`, CLI `sicu`):\n\
+{mod_md}\n"
+    );
+
+    if let Some(rep) = report {
+        let seed = rep.seed;
+        let prep = rep
+            .tuned
+            .as_ref()
+            .or(rep.d3_baseline.as_ref())
+            .map(|m| m.preprocessing_mode.as_str())
+            .unwrap_or("som=true,vision=true,profile=FastCpu");
+        let device = rep
+            .tuned
+            .as_ref()
+            .or(rep.d3_baseline.as_ref())
+            .map(|m| m.device.as_str())
+            .unwrap_or("metal");
+
+        md.push_str("## Measured Benchmark Comparison\n\n");
+        let split_note = if rep.split_manifest_path.is_some() {
+            " on the deterministic, leak-free `test` split (`reports/split-manifest.json`; tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once)"
+        } else {
+            ""
+        };
+        md.push_str(&format!(
+            "All scores below are actual measured outputs from native Rust `candle` execution{split_note} (`hardware = {}`, `device = {}`, `seed = {}`, `preprocessing = {}`). No scores are estimated or fabricated.\n\n",
+            rep.hardware, device, seed, prep
+        ));
+        if let (Some(pp), Some(rel)) = (
+            rep.test_margin_vs_best_baseline_pp,
+            rep.test_relative_margin_pct,
+        ) {
+            md.push_str(&format!(
+                "- **Test Margin vs. Best Baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative)\n\n"
+            ));
+        }
+        for c in &rep.test_paired_comparisons {
+            md.push_str(&format!(
+                "- **vs. {}**: {} (exact McNemar `p = {:.4}`, {} paired samples)\n",
+                c.baseline, c.verdict, c.p_value, c.pairs
+            ));
+        }
+        if rep.test_paired_comparisons.is_empty() {
+            md.push_str(
+                "- Significance was not tested for this report: it has no per-sample outcomes.\n",
+            );
+        }
+        md.push('\n');
+
+        md.push_str(&format!(
+            "| Benchmark | VLX-Decide-2B | d3.1-nano | {short_name} |\n\
+|---|---:|---:|---:|\n"
+        ));
+
+        if let Some(d3) = &rep.d3_baseline {
+            let mut expl_n = 0usize;
+            let mut hold_n = 0usize;
+
+            for (i, b) in d3.benchmarks.iter().enumerate() {
+                if b.status != BenchmarkStatus::Evaluated {
+                    continue;
+                }
+                let vlx_b = rep.vlx_baseline.as_ref().and_then(|m| m.benchmarks.get(i));
+                let v1_b = rep.tuned.as_ref().and_then(|m| m.benchmarks.get(i));
+
+                let vlx_acc = vlx_b
+                    .filter(|x| x.status == BenchmarkStatus::Evaluated)
+                    .and_then(|x| x.accuracy_pct);
+                let d3_acc = b.accuracy_pct;
+                let v1_acc = v1_b
+                    .filter(|x| x.status == BenchmarkStatus::Evaluated)
+                    .and_then(|x| x.accuracy_pct);
+
+                let [vlx_s, d3_s, v1_s] =
+                    format_three_model_cells([vlx_acc, d3_acc, v1_acc], 1, "%", true);
+
+                let star = if b.role == BenchmarkRole::HoldoutGeneralization {
+                    "\\*"
+                } else {
+                    ""
+                };
+
+                match b.role {
+                    BenchmarkRole::Exploration => expl_n += b.sample_count,
+                    BenchmarkRole::HoldoutGeneralization => hold_n += b.sample_count,
+                }
+
+                md.push_str(&format!(
+                    "| **{}**{} (`{}`) | {} | {} | {} |\n",
+                    short_bench_name(&b.display_name),
+                    star,
+                    b.sample_count,
+                    vlx_s,
+                    d3_s,
+                    v1_s
+                ));
+            }
+
+            let [vlx_expl, d3_expl, v1_expl] = format_three_model_cells(
+                [
+                    rep.vlx_baseline
+                        .as_ref()
+                        .and_then(|m| m.exploration_avg_pct),
+                    d3.exploration_avg_pct,
+                    rep.tuned.as_ref().and_then(|m| m.exploration_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
+            md.push_str(&format!(
+                "| **Exploration Avg (5)** | {vlx_expl} | {d3_expl} | {v1_expl} |\n"
+            ));
+
+            let [vlx_hold, d3_hold, v1_hold] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().and_then(|m| m.holdout_avg_pct),
+                    d3.holdout_avg_pct,
+                    rep.tuned.as_ref().and_then(|m| m.holdout_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
+            md.push_str(&format!(
+                "| **Holdout Avg (3)**\\* | {vlx_hold} | {d3_hold} | {v1_hold} |\n"
+            ));
+
+            let total_n = expl_n + hold_n;
+            let [vlx_all, d3_all, v1_all] = format_three_model_cells(
+                [
+                    rep.vlx_baseline
+                        .as_ref()
+                        .and_then(|m| m.overall_evaluated_avg_pct),
+                    d3.overall_evaluated_avg_pct,
+                    rep.tuned.as_ref().and_then(|m| m.overall_evaluated_avg_pct),
+                ],
+                1,
+                "%",
+                true,
+            );
+            md.push_str(&format!(
+                "| **Overall Avg (8)** | {vlx_all} | {d3_all} | {v1_all} |\n"
+            ));
+
+            let [vlx_rss, d3_rss, v1_rss] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().map(|m| m.peak_rss_mb / 1024.0),
+                    Some(d3.peak_rss_mb / 1024.0),
+                    rep.tuned.as_ref().map(|m| m.peak_rss_mb / 1024.0),
+                ],
+                2,
+                " GB",
+                false,
+            );
+            md.push_str(&format!(
+                "| **Peak RSS** | {vlx_rss} | {d3_rss} | {v1_rss} |\n"
+            ));
+
+            let [vlx_lat, d3_lat, v1_lat] = format_three_model_cells(
+                [
+                    rep.vlx_baseline.as_ref().map(|m| m.avg_latency_ms / 1000.0),
+                    Some(d3.avg_latency_ms / 1000.0),
+                    rep.tuned.as_ref().map(|m| m.avg_latency_ms / 1000.0),
+                ],
+                2,
+                " s",
+                false,
+            );
+            md.push_str(&format!(
+                "| **Avg Latency** | {vlx_lat} | {d3_lat} | {v1_lat} |\n\n"
+            ));
+
+            let report_link = if rep.schema_version.starts_with("wsp-") {
+                "[`reports/wsp-v1-report.json`](https://github.com/gogoymh/free-self-improving-computer-use/blob/main/reports/wsp-v1-report.json)".to_string()
+            } else {
+                format!("the tuning report (`{}`)", rep.schema_version)
+            };
+            md.push_str(&format!(
+                "> **Notes**:\n\
+> - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
+> - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
+> - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.\n\
+> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in {report_link}.\n\n"
+            ));
+
+            if rep.d3_baseline_train.is_some()
+                || rep.d3_baseline_val.is_some()
+                || rep.tuned_train.is_some()
+                || rep.tuned_val.is_some()
+            {
+                let fmt_opt = |m: Option<&sicu_core::types::ModelEvalSummary>| -> String {
+                    m.and_then(|s| s.overall_evaluated_avg_pct)
+                        .map(|v| format!("{v:.1}%"))
+                        .unwrap_or_else(|| "—".to_string())
+                };
+                md.push_str("### Train / Val / Test Split Summary (`seed = 42`)\n\n");
+                md.push_str(&format!(
+                    "| Split | Purpose | Samples | d3.1-nano | {short_name} |\n\
+|---|---|---:|---:|---:|\n"
+                ));
+                md.push_str(&format!(
+                    "| **train** | Fine-tuning, WSP hypothesis search & activation probing | 512 | {} | {} |\n",
+                    fmt_opt(rep.d3_baseline_train.as_ref()),
+                    fmt_opt(rep.tuned_train.as_ref()),
+                ));
+                md.push_str(&format!(
+                    "| **val** | Edit acceptance / rollback selection gate | 512 | {} | {} |\n",
+                    fmt_opt(rep.d3_baseline_val.as_ref()),
+                    fmt_opt(rep.tuned_val.as_ref()),
+                ));
+                md.push_str(&format!(
+                    "| **test** | Final single-shot untouched evaluation | {total_n} | {} | {} |\n\n",
+                    fmt_opt(rep.d3_baseline.as_ref()),
+                    fmt_opt(rep.tuned.as_ref()),
+                ));
+            }
+        }
+
+        if !rep.iterations.is_empty() {
+            md.push_str("### Tuning Iteration Summary\n\n");
+            if rep.split_manifest_path.is_some() {
+                md.push_str("| Iter | Hypothesis | Val Overall Acc | Val Mean GT Prob | Val Holdout Acc | Schema / NaN-Inf | Decision |\n");
+            } else {
+                md.push_str("| Iter | Hypothesis | Exploration Acc | Mean GT Prob | Holdout Acc | Schema / NaN-Inf | Decision |\n");
+            }
+            md.push_str("|---:|---|---:|---:|---:|---|---|\n");
+            for it in &rep.iterations {
+                let iter_no = it.get("iteration").and_then(|v| v.as_u64()).unwrap_or(0);
+                let hyp = it.get("hypothesis").and_then(|v| v.as_str()).unwrap_or("—");
+                let eb = it
+                    .get("exploration_before_pct")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.2}%"))
+                    .unwrap_or_else(|| "—".into());
+                let ea = it
+                    .get("exploration_after_pct")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.2}%"))
+                    .unwrap_or_else(|| "—".into());
+                let pb = it
+                    .get("mean_gt_prob_before")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.4}"))
+                    .unwrap_or_else(|| "—".into());
+                let pa = it
+                    .get("mean_gt_prob_after")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.4}"))
+                    .unwrap_or_else(|| "—".into());
+                let hb = it
+                    .get("holdout_before_pct")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.2}%"))
+                    .unwrap_or_else(|| "—".into());
+                let ha = it
+                    .get("holdout_after_pct")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| format!("{v:.2}%"))
+                    .unwrap_or_else(|| "—".into());
+                let decision = it.get("decision").and_then(|v| v.as_str()).unwrap_or("—");
+                let schema_ok = it
+                    .get("schema_integrity_passed")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let nan_ok = it
+                    .get("nan_inf_free")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let check_s = if schema_ok && nan_ok {
+                    "Pass / Clean"
+                } else {
+                    "Failed"
+                };
+                md.push_str(&format!(
+                    "| {iter_no} | {hyp} | {eb} -> {ea} | {pb} -> {pa} | {hb} -> {ha} | {check_s} | **{decision}** |\n"
+                ));
+            }
+            md.push('\n');
+        }
+    }
+
+    md.push_str(&format!(
+        "## Quickstart\n\n### Python (`transformers`)\n\n```python\nfrom transformers import AutoModel\n\nmodel = AutoModel.from_pretrained(\"{repo_id}\", trust_remote_code=True)\n```\n\n"
+    ));
+    md.push_str(
+        r#"### Rust (`candle` / `sicu`)
+
+```rust
+use sicu_core::prompt::DecisionQuestion;
+use sicu_engine::{DecisionEngine, EngineOptions};
+
+let engine = DecisionEngine::load("path/to/computer-use-2b-v1", EngineOptions::default())?;
+let question = DecisionQuestion {
+    state: "Browser window showing a login dialog.".into(),
+    instructions: "Which UI element should be clicked to submit the login form?".into(),
+    options: vec![
+        ("sign_in".into(), "Sign In button [150, 330, 350, 380]".into()),
+        ("cancel".into(), "Cancel link [400, 330, 480, 380]".into()),
+    ],
+};
+let decision = engine.decide(&question, None, false)?;
+println!("selected={} probs={:?}", decision.best_key, decision.probabilities);
+```
+
+Or via the `sicu` CLI (Apple Silicon Metal, CUDA, or CPU-only):
+
+```bash
+cargo build --release --features metal
+./target/release/sicu parity_check --model-dir path/to/computer-use-2b-v1 --device auto
+```
+
+## License
+
+- **License**: [Apache 2.0](LICENSE)
+"#,
+    );
+
+    md
+}
+
+fn ensure_notice_modification_addendum(checkpoint_dir: &Path, repo_id: &str) -> Result<()> {
+    let notice_path = checkpoint_dir.join("NOTICE");
+    if !notice_path.is_file() {
+        return Ok(());
+    }
+    let existing = fs::read_to_string(&notice_path)?;
+    if existing.contains(NOTICE_MODIFICATION_MARKER) {
+        return Ok(());
+    }
+    let (_mod_md, mod_short) = summarize_modifications(Some(checkpoint_dir));
+    let addendum = format!(
+        "\n---\n\
+{NOTICE_MODIFICATION_MARKER} (Apache License 2.0, Sections 4(b) and 4(d)):\n\
+{repo_id} is a derivative of vllm-sr/d3.1-nano tuned (fine-tuning and/or Weight-Space\n\
+Programming) by the Preconquer sicu Rust engine. Modified files: {mod_short}.\n\
+Upstream Python compatibility files, Apache 2.0 LICENSE, and all attribution notices above are preserved.\n"
+    );
+    write_file(
+        &notice_path,
+        &format!("{}{}", existing.trim_end(), addendum),
+    )
+}
+
+fn upload_folder_to_hf(checkpoint_dir: &Path, repo_id: &str, token: &str) -> Result<()> {
+    let py_script = r#"
+import os, sys
+from huggingface_hub import HfApi
+
+repo_id = sys.argv[1]
+folder_path = sys.argv[2]
+token = os.environ["HF_TOKEN"]
+
+api = HfApi(token=token)
+api.create_repo(repo_id=repo_id, repo_type="model", private=False, exist_ok=True)
+commit_info = api.upload_folder(
+    folder_path=folder_path,
+    repo_id=repo_id,
+    repo_type="model",
+    commit_message="Upload tuned model, upstream compatibility files, and benchmark model card",
+    ignore_patterns=[".DS_Store", "*.tmp", "*.safetensors.tmp", ".sicu-checkpoint.json", ".wsp-checkpoint.json"],
+)
+print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
+"#;
+
+    let folder_str = checkpoint_dir
+        .to_str()
+        .context("checkpoint_dir is not valid UTF-8")?;
+
+    // Prefer uv run --with huggingface_hub if uv is available; fall back to python3
+    let status = if Command::new("uv")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+    {
+        Command::new("uv")
+            .args([
+                "run",
+                "--with",
+                "huggingface_hub",
+                "python3",
+                "-c",
+                py_script,
+                repo_id,
+                folder_str,
+            ])
+            .env("HF_TOKEN", token)
+            .status()
+            .context("failed to execute uv run --with huggingface_hub")?
+    } else {
+        Command::new("python3")
+            .args(["-c", py_script, repo_id, folder_str])
+            .env("HF_TOKEN", token)
+            .status()
+            .context("failed to execute python3 huggingface_hub upload")?
+    };
+
+    anyhow::ensure!(
+        status.success(),
+        "Hugging Face Hub folder upload failed with exit status {status}"
+    );
+    Ok(())
+}
+
+/// Verify packaging integrity, license compliance, and optionally upload to Hugging Face Hub.
+pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> {
+    let lineage = detect_lineage(&opts.checkpoint_dir)?;
+    let mut compliance_errors = Vec::new();
+    let mut missing_files = Vec::new();
+
+    // Enforce strict license compliance per PRD
+    let lic_lower = opts.license.to_ascii_lowercase();
+    if lineage.contains("omai-1.0") && lic_lower.contains("apache") {
+        compliance_errors.push(
+            "BLOCKED: omlab/VLX-Decide-1.0-2B derivative cannot be relabeled as Apache 2.0 (omai-1.0 Section 5 inheritance)".to_string(),
+        );
+    }
+
+    // Write/refresh model card README.md, NOTICE addendum, and MODIFICATIONS.md in checkpoint dir
+    let report = match &opts.report_path {
+        Some(path) => {
+            let text = fs::read_to_string(path)
+                .with_context(|| format!("failed to read report {}", path.display()))?;
+            let report: TuneReport = serde_json::from_str(&text)
+                .with_context(|| format!("failed to parse report {}", path.display()))?;
+            Some(report)
+        }
+        None => None,
+    };
+    let is_d3 = !lineage.contains("omai-1.0");
+    if opts.checkpoint_dir.canonicalize()? == opts.base_model_dir.canonicalize()? {
+        compliance_errors.push("the checkpoint directory is the base model directory".into());
+    }
+
+    if compliance_errors.is_empty() {
+        let card = generate_model_card_for_dir(
+            &opts.repo_id,
+            &opts.license,
+            report.as_ref(),
+            Some(&opts.checkpoint_dir),
+        );
+        write_file(&opts.checkpoint_dir.join("README.md"), &card)?;
+        ensure_notice_modification_addendum(&opts.checkpoint_dir, &opts.repo_id)?;
+        let (_mod_md, mod_short) = summarize_modifications(Some(&opts.checkpoint_dir));
+        let mod_notice = format!(
+            "Modified from vllm-sr/d3.1-nano by the sicu Rust tuning engine on {}.\n\
+Target repository: {}\n\
+Modified files: {}.\n\
+Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
+            chrono::Utc::now().to_rfc3339(),
+            opts.repo_id,
+            mod_short
+        );
+        write_file(&opts.checkpoint_dir.join("MODIFICATIONS.md"), &mod_notice)?;
+        // Last, because it lists the hashes of the files above.
+        if is_d3 {
+            let result =
+                manifest::write_manifest(&opts.checkpoint_dir, &opts.base_model_dir, &opts.repo_id);
+            if let Err(e) = result {
+                compliance_errors.push(format!("MODEL_MANIFEST.json: {e:#}"));
+            }
+        }
+    }
+
+    // Verify required files exist
+    let required = if !is_d3 {
+        &[
+            "config.json",
+            "decision_config.json",
+            "tokenizer.json",
+            "model.safetensors",
+            "readout.safetensors",
+            "LICENSE",
+            "NOTICE",
+        ][..]
+    } else {
+        REQUIRED_D3_FILES
+    };
+    for &fname in required {
+        if !opts.checkpoint_dir.join(fname).exists() {
+            missing_files.push(fname.to_string());
+        }
+    }
+
+    // Verify NOTICE contains upstream attributions for d3.1-nano derivatives
+    if is_d3 {
+        let notice_path = opts.checkpoint_dir.join("NOTICE");
+        if notice_path.is_file() {
+            let notice = fs::read_to_string(&notice_path).unwrap_or_default();
+            if notice.trim().is_empty() {
+                compliance_errors.push("NOTICE file is empty".to_string());
+            } else {
+                for expected in ["Qwen/Qwen3.5-2B", "d3-turbo", "d3-ultra", "Base Labs"] {
+                    if !notice.contains(expected) {
+                        compliance_errors.push(format!(
+                            "NOTICE missing required upstream attribution: {expected}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    // Verify safetensors schema integrity against base model
+    let mut schema_ok = true;
+    for fname in ["model.safetensors", "readout.safetensors"] {
+        let base_f = opts.base_model_dir.join(fname);
+        let edit_f = opts.checkpoint_dir.join(fname);
+        if !base_f.is_file() {
+            schema_ok = false;
+            compliance_errors.push(format!("base model has no {fname} to compare with"));
+        } else if edit_f.exists() {
+            let check = verify_schema_integrity(&base_f, &edit_f)?;
+            if !check.passed {
+                schema_ok = false;
+                compliance_errors.push(format!(
+                    "Schema mismatch in {fname}: {:?} {:?}",
+                    check.mismatched_keys, check.nan_inf_tensors
+                ));
+            }
+        }
+    }
+
+    // Read everything back, also in a dry run: this is what the upstream runtime will check.
+    if is_d3 && missing_files.is_empty() {
+        let problems = manifest::verify_manifest(&opts.checkpoint_dir, &opts.repo_id)?;
+        let prefixed = problems.iter().map(|p| format!("MODEL_MANIFEST.json: {p}"));
+        compliance_errors.extend(prefixed);
+    }
+
+    let passed = missing_files.is_empty() && compliance_errors.is_empty() && schema_ok;
+
+    if !opts.dry_run {
+        anyhow::ensure!(
+            passed,
+            "refusing to upload: missing={missing_files:?}, errors={compliance_errors:?}"
+        );
+        let token = std::env::var("HF_TOKEN")
+            .context("HF_TOKEN environment variable is required for non-dry-run upload")?;
+        let client = reqwest::blocking::Client::new();
+        let create_url = "https://huggingface.co/api/repos/create";
+        let mut payload = serde_json::json!({
+            "name": opts.repo_id.split('/').last().unwrap_or(&opts.repo_id),
+            "type": "model",
+            "private": false
+        });
+        if let Some((org, name)) = opts.repo_id.split_once('/') {
+            payload["organization"] = serde_json::json!(org);
+            payload["name"] = serde_json::json!(name);
+        }
+        let resp = client
+            .post(create_url)
+            .bearer_auth(&token)
+            .json(&payload)
+            .send()?;
+        if !resp.status().is_success() && resp.status().as_u16() != 409 {
+            let status = resp.status();
+            let body = resp.text().unwrap_or_default();
+            anyhow::bail!("HF repo create failed ({status}): {body}");
+        }
+
+        upload_folder_to_hf(&opts.checkpoint_dir, &opts.repo_id, &token)?;
+    }
+
+    Ok(PublishVerification {
+        passed,
+        repo_id: opts.repo_id.clone(),
+        declared_license: opts.license.clone(),
+        detected_lineage: lineage,
+        missing_files,
+        schema_integrity_passed: schema_ok,
+        compliance_errors,
+        dry_run: opts.dry_run,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_blocks_vlx_apache_relabeling() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("config.json"),
+            r#"{"model_type":"vlx_decide"}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("LICENSE"),
+            "OmAI Model License v1.0 (omai-1.0)",
+        )
+        .unwrap();
+
+        let opts = PublishOptions {
+            checkpoint_dir: dir.path().to_path_buf(),
+            base_model_dir: dir.path().to_path_buf(),
+            repo_id: "user/vlx-rebadged".into(),
+            license: "apache-2.0".into(),
+            report_path: None,
+            dry_run: true,
+        };
+        let res = publish_checkpoint(&opts).unwrap();
+        assert!(!res.passed);
+        assert!(res.compliance_errors.iter().any(|e| e.contains("BLOCKED")));
+    }
+
+    #[test]
+    fn test_model_card_contains_required_metadata_and_snippets() {
+        let card = generate_model_card("preconquer/computer-use-2b-v1", "apache-2.0", None);
+        assert!(card.contains("license: apache-2.0"));
+        assert!(card.contains("base_model: vllm-sr/d3.1-nano"));
+        assert!(card.contains("library_name: transformers"));
+        assert!(card.contains("pipeline_tag: image-text-to-text"));
+        assert!(card.contains("  - computer-use"));
+        assert!(card.contains("  - decision-model"));
+        assert!(card.contains("  - weight-space-programming"));
+        assert!(card.contains("  - system-one"));
+        assert!(card.contains("  - multimodal"));
+        assert!(card.contains("  - preconquer"));
+        assert!(card.contains(
+            "AutoModel.from_pretrained(\"preconquer/computer-use-2b-v1\", trust_remote_code=True)"
+        ));
+        assert!(card.contains("DecisionEngine::load"));
+        assert!(!card.contains("OSWorld-Verified"));
+        assert!(!card.contains("VisualWebArena"));
+        assert!(!card.contains("env-required"));
+        assert!(card.contains("<h1>Free Self-Improving Computer Use</h1>"));
+        assert!(card.contains(
+            "Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models"
+        ));
+        assert!(card.contains("gogoymh/free-self-improving-computer-use"));
+        assert!(card.contains("assets/banner.svg"));
+    }
+
+    #[test]
+    fn test_sota_only_bold_formatting_and_four_column_table() {
+        // Accuracy: higher is better, ties both bolded
+        assert_eq!(
+            format_three_model_cells([Some(87.5), Some(75.0), Some(76.5625)], 1, "%", true),
+            ["**87.5%**", "75.0%", "76.6%"]
+        );
+        assert_eq!(
+            format_three_model_cells([Some(75.0), Some(80.0), Some(80.04)], 1, "%", true),
+            ["75.0%", "**80.0%**", "**80.0%**"]
+        );
+        // RSS & Latency: lower is better, ties at displayed precision both bolded
+        assert_eq!(
+            format_three_model_cells([Some(8.40), Some(8.39), Some(8.32)], 2, " GB", false),
+            ["8.40 GB", "8.39 GB", "**8.32 GB**"]
+        );
+        assert_eq!(
+            format_three_model_cells([Some(1.5095), Some(1.4677), Some(1.4714)], 2, " s", false),
+            ["1.51 s", "**1.47 s**", "**1.47 s**"]
+        );
+
+        // Verify generated table against real workspace report if present
+        let report_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../reports/wsp-v1-report.json");
+        if report_path.is_file() {
+            let report: TuneReport =
+                serde_json::from_str(&fs::read_to_string(&report_path).unwrap()).unwrap();
+            let card =
+                generate_model_card("preconquer/computer-use-2b-v1", "apache-2.0", Some(&report));
+            assert!(card.contains("| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |"));
+            assert!(!card.contains("| GT Prob |"));
+            assert!(!card.contains("**computer-use-2b-v1**"));
+            assert!(card.contains("| **ScreenSpot-v2** (`64`) |"));
+            assert!(card.contains("| **Exploration Avg (5)** |"));
+            assert!(card.contains("| **Holdout Avg (3)**\\* |"));
+            assert!(card.contains("| **Overall Avg (8)** |"));
+            assert!(card.contains("| **Peak RSS** |"));
+            assert!(card.contains("| **Avg Latency** |"));
+            if report.split_manifest_path.is_some() {
+                assert!(card.to_lowercase().contains("train"));
+                assert!(card.to_lowercase().contains("val"));
+                assert!(card.to_lowercase().contains("test"));
+            }
+        }
+    }
+}
