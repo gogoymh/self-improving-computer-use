@@ -236,7 +236,7 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 - **CPU and Metal differ with a screenshot**: probabilities by up to about 0.04 (`F32` vs `BF16`).
 - **The word lists behind "irreversible" cannot be complete.** They cover common English, Korean, Japanese, Chinese, and a few words of other languages. Mark dangerous elements `sensitive` in your driver.
 - **Trace masking finds what has a form** (mail, phone, card, key, password), not names or street addresses.
-- **The copy of v1 on the Hub still carries the manifest of its base model**, which the strict Python loader rejects. The corrected manifest is in [`artifacts/v1`](artifacts/v1/MODEL_MANIFEST.json) and needs an upload.
+- **The copy of v1 on the Hub still carries the manifest of its base model**, so `from_pretrained` fails its default file check. The corrected manifest is in [`artifacts/v1`](artifacts/v1/MODEL_MANIFEST.json) and needs an upload.
 
 ---
 
