@@ -97,6 +97,41 @@ impl fmt::Display for BenchmarkId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DatasetSplit {
+    Train,
+    Val,
+    Test,
+}
+
+impl DatasetSplit {
+    pub const ALL: [DatasetSplit; 3] = [DatasetSplit::Train, DatasetSplit::Val, DatasetSplit::Test];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DatasetSplit::Train => "train",
+            DatasetSplit::Val => "val",
+            DatasetSplit::Test => "test",
+        }
+    }
+
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "train" => Some(Self::Train),
+            "val" | "valid" | "validation" => Some(Self::Val),
+            "test" => Some(Self::Test),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for DatasetSplit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BenchmarkRole {
@@ -136,6 +171,9 @@ pub struct EvalSample {
     /// Optional metadata (platform, app, split, refusal flag).
     #[serde(default)]
     pub metadata: serde_json::Value,
+    /// Deterministic leak-free split partition (`train`, `val`, or `test`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset_split: Option<DatasetSplit>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -168,6 +206,8 @@ pub struct BenchmarkResult {
     pub peak_rss_mb: f64,
     pub note: String,
     pub failure_samples: Vec<FailureCase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset_split: Option<DatasetSplit>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -179,12 +219,25 @@ pub struct ModelEvalSummary {
     pub preprocessing_mode: String,
     pub seed: u64,
     pub timestamp_utc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset_split: Option<DatasetSplit>,
     pub exploration_avg_pct: Option<f64>,
     pub holdout_avg_pct: Option<f64>,
     pub overall_evaluated_avg_pct: Option<f64>,
     pub peak_rss_mb: f64,
     pub avg_latency_ms: f64,
     pub benchmarks: Vec<BenchmarkResult>,
+}
+
+/// Separate train / val / test evaluation report produced by `bench_eval --eval-split all`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SplitEvalReport {
+    pub schema_version: String,
+    pub model_name: String,
+    pub seed: u64,
+    pub train: ModelEvalSummary,
+    pub val: ModelEvalSummary,
+    pub test: ModelEvalSummary,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -210,6 +263,20 @@ pub struct WspExperimentReport {
     pub vlx_baseline: Option<ModelEvalSummary>,
     pub d3_baseline: Option<ModelEvalSummary>,
     pub d3_wsp_v1: Option<ModelEvalSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d3_baseline_train: Option<ModelEvalSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d3_baseline_val: Option<ModelEvalSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d3_wsp_v1_train: Option<ModelEvalSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d3_wsp_v1_val: Option<ModelEvalSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_manifest_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_margin_vs_best_baseline_pp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_relative_margin_pct: Option<f64>,
     pub wsp_recipe_path: Option<String>,
     pub wsp_iterations: Vec<serde_json::Value>,
     pub schema_integrity_passed: bool,

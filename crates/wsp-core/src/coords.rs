@@ -64,6 +64,14 @@ impl NormalizedBBox {
         }
     }
 
+    pub fn width(self) -> f32 {
+        (self.x2 - self.x1).max(0.0)
+    }
+
+    pub fn height(self) -> f32 {
+        (self.y2 - self.y1).max(0.0)
+    }
+
     pub fn center(self) -> Point2D {
         Point2D::new((self.x1 + self.x2) * 0.5, (self.y1 + self.y2) * 0.5)
     }

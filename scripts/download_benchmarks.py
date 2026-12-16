@@ -8,6 +8,7 @@ with exact seed, split name, dataset repo ID, and sample count recorded in `mani
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -18,6 +19,95 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
+
+
+def split_sort_key(seed: int, slug: str, sample_id: str) -> str:
+    """Deterministic cross-language (Python/Rust) SHA-256 sort key for leak-free splitting."""
+    payload = f"{seed}:{slug}:{sample_id}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def assign_disjoint_splits(
+    samples: list[dict[str, Any]],
+    slug: str,
+    seed: int,
+    train_count: int,
+    val_count: int,
+    test_count: int,
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Deduplicate by sample_id and partition deterministically into disjoint train/val/test."""
+    seen: set[str] = set()
+    unique_samples: list[dict[str, Any]] = []
+    for s in samples:
+        sid = str(s["sample_id"])
+        if sid in seen:
+            continue
+        seen.add(sid)
+        unique_samples.append(s)
+
+    ordered = sorted(
+        unique_samples,
+        key=lambda s: (split_sort_key(seed, slug, str(s["sample_id"])), str(s["sample_id"])),
+    )
+
+    n = len(ordered)
+    if n >= train_count + val_count + test_count:
+        n_test = test_count
+        n_val = val_count
+        n_train = train_count
+    else:
+        n_test = min(test_count, max(1, n // 3))
+        rem = n - n_test
+        n_val = min(val_count, max(1, rem // 2))
+        n_train = max(0, n - n_test - n_val)
+
+    # Assign test first so test is stable for fixed pool, then val, then train
+    test_items = ordered[:n_test]
+    val_items = ordered[n_test : n_test + n_val]
+    train_items = ordered[n_test + n_val : n_test + n_val + n_train]
+
+    split_ids = {
+        "train": [str(s["sample_id"]) for s in train_items],
+        "val": [str(s["sample_id"]) for s in val_items],
+        "test": [str(s["sample_id"]) for s in test_items],
+    }
+
+    # Verify strict disjointness
+    s_train, s_val, s_test = set(split_ids["train"]), set(split_ids["val"]), set(split_ids["test"])
+    assert not (s_train & s_val), f"{slug}: train/val overlap"
+    assert not (s_train & s_test), f"{slug}: train/test overlap"
+    assert not (s_val & s_test), f"{slug}: val/test overlap"
+
+    tagged: list[dict[str, Any]] = []
+    for split_name, group in (("train", train_items), ("val", val_items), ("test", test_items)):
+        for s in group:
+            item = dict(s)
+            item["dataset_split"] = split_name
+            tagged.append(item)
+
+    return tagged, split_ids
+
+
+def fetch_images_parallel(tasks: list[tuple[str, Path]], max_workers: int = 12) -> set[Path]:
+    """Download image URLs in parallel, returning the set of successfully saved paths."""
+    ok_paths: set[Path] = set()
+
+    def _one(url_and_path: tuple[str, Path]) -> Path | None:
+        url, dst = url_and_path
+        if dst.is_file() and dst.stat().st_size > 0:
+            return dst
+        try:
+            data = fetch_bytes(url, timeout=45)
+            dst.write_bytes(data)
+            return dst
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(max_workers=max_workers) as ex:
+        for res in ex.map(_one, tasks):
+            if res is not None:
+                ok_paths.add(res)
+    return ok_paths
 
 
 def fetch_bytes(url: str, timeout: int = 45) -> bytes:
@@ -140,9 +230,16 @@ def save_benchmark(
     note: str,
     total_available: int | None,
     samples: list[dict[str, Any]],
-) -> None:
+    train_count: int,
+    val_count: int,
+    test_count: int,
+) -> dict[str, Any]:
     bdir = out_root / slug
     bdir.mkdir(parents=True, exist_ok=True)
+    tagged, split_ids = assign_disjoint_splits(
+        samples, slug, seed, train_count, val_count, test_count
+    )
+    counts = {k: len(v) for k, v in split_ids.items()}
     manifest = {
         "benchmark": benchmark_enum,
         "dataset_repo": dataset_repo,
@@ -151,13 +248,26 @@ def save_benchmark(
         "status": status,
         "note": note,
         "total_available": total_available,
-        "sample_count": len(samples),
+        "sample_count": len(tagged),
+        "split_counts": counts,
     }
     (bdir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     with (bdir / "samples.jsonl").open("w", encoding="utf-8") as f:
-        for s in samples:
+        for s in tagged:
             f.write(json.dumps(s, ensure_ascii=False) + "\n")
-    print(f"[OK] {slug:22s}: {len(samples):3d} samples ({status}) -> {bdir}")
+    print(
+        f"[OK] {slug:22s}: {len(tagged):3d} samples "
+        f"(train={counts['train']}, val={counts['val']}, test={counts['test']}) -> {bdir}"
+    )
+    return {
+        "slug": slug,
+        "benchmark": benchmark_enum,
+        "dataset_repo": dataset_repo,
+        "upstream_split": split,
+        "total_available": total_available,
+        "counts": counts,
+        "splits": split_ids,
+    }
 
 
 def download_datasets_server_rows(repo: str, config: str, split: str, n: int, seed: int) -> tuple[list[dict], int]:
@@ -187,7 +297,10 @@ def download_datasets_server_rows(repo: str, config: str, split: str, n: int, se
     return rows[:n], total
 
 
-def fetch_screenspot_pro(out_root: Path, n: int, seed: int) -> None:
+def fetch_screenspot_pro(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "screenspot-pro"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -195,11 +308,15 @@ def fetch_screenspot_pro(out_root: Path, n: int, seed: int) -> None:
     rng = random.Random(seed + 1)
 
     pool = []
-    for r in rows:
+    img_tasks = []
+    for i, r in enumerate(rows):
         sz = parse_list(r["img_size"])
         w, h = sz[0], sz[1]
         b = parse_list(r["bbox"])
         pool.append(norm_bbox(b[0], b[1], b[2], b[3], w, h))
+        img_tasks.append((r["image"]["src"], out_root / slug / f"images/{i:03d}.png"))
+
+    ok_imgs = fetch_images_parallel(img_tasks)
 
     samples = []
     for i, r in enumerate(rows):
@@ -207,12 +324,8 @@ def fetch_screenspot_pro(out_root: Path, n: int, seed: int) -> None:
         w, h = sz[0], sz[1]
         b = parse_list(r["bbox"])
         gt = norm_bbox(b[0], b[1], b[2], b[3], w, h)
-        img_rel = f"images/{i:03d}.png"
-        try:
-            img_bytes = fetch_bytes(r["image"]["src"])
-            (out_root / slug / img_rel).write_bytes(img_bytes)
-        except Exception:
-            img_rel = None
+        img_path = out_root / slug / f"images/{i:03d}.png"
+        img_rel = f"images/{i:03d}.png" if img_path in ok_imgs else None
         cands, gt_idx = build_grounding_candidates(gt, rng, 8, False, pool)
         samples.append(
             {
@@ -227,13 +340,17 @@ def fetch_screenspot_pro(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"platform": r.get("platform"), "application": r.get("application")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "ScreenSpotPro", "TIGER-Lab/ScreenSpot-Pro", "test", seed,
-        "evaluated", f"Deterministic {len(samples)}-sample subset (seed={seed}) from {total} test items", total, samples
+        "evaluated", f"Deterministic {len(samples)}-sample split (seed={seed}) from {total} test items", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_osworld_g(out_root: Path, n: int, seed: int) -> None:
+def fetch_osworld_g(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "osworld-g"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -241,7 +358,8 @@ def fetch_osworld_g(out_root: Path, n: int, seed: int) -> None:
     rng = random.Random(seed + 2)
 
     pool = []
-    for r in rows:
+    img_tasks = []
+    for i, r in enumerate(rows):
         sz = parse_list(r["image_size"])
         w, h = sz[0], sz[1]
         b_raw = r.get("mimo_bbox") or r.get("box_coordinates")
@@ -251,6 +369,9 @@ def fetch_osworld_g(out_root: Path, n: int, seed: int) -> None:
                 pool.append(norm_bbox(b[0], b[1], b[2], b[3], w, h))
             else:
                 pool.append(norm_bbox(b[0], b[1], b[0] + b[2], b[1] + b[3], w, h))
+        img_tasks.append((r["image"]["src"], out_root / slug / f"images/{i:03d}.png"))
+
+    ok_imgs = fetch_images_parallel(img_tasks)
 
     samples = []
     for i, r in enumerate(rows):
@@ -262,12 +383,8 @@ def fetch_osworld_g(out_root: Path, n: int, seed: int) -> None:
         else:
             bc = parse_list(r["box_coordinates"])
             gt = norm_bbox(bc[0], bc[1], bc[0] + bc[2], bc[1] + bc[3], w, h)
-        img_rel = f"images/{i:03d}.png"
-        try:
-            img_bytes = fetch_bytes(r["image"]["src"])
-            (out_root / slug / img_rel).write_bytes(img_bytes)
-        except Exception:
-            img_rel = None
+        img_path = out_root / slug / f"images/{i:03d}.png"
+        img_rel = f"images/{i:03d}.png" if img_path in ok_imgs else None
         cands, gt_idx = build_grounding_candidates(gt, rng, 8, True, pool)
         samples.append(
             {
@@ -282,23 +399,28 @@ def fetch_osworld_g(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"box_type": r.get("box_type")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "OSWorldG", "MMInstruction/OSWorld-G", "test", seed,
-        "evaluated", f"Deterministic {len(samples)}-sample subset (seed={seed}) from {total} test items (with refusal option)", total, samples
+        "evaluated", f"Deterministic {len(samples)}-sample split (seed={seed}) from {total} test items (with refusal option)", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_mind2web(out_root: Path, n: int, seed: int) -> None:
+def fetch_mind2web(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "multimodal-mind2web"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
     # Over-fetch so rows without valid pos_candidates still leave n usable samples
-    rows, total = download_datasets_server_rows("osunlp/Multimodal-Mind2Web", "default", "test_task", n + 36, seed)
+    rows, total = download_datasets_server_rows("osunlp/Multimodal-Mind2Web", "default", "test_task", n + 64, seed)
     rng = random.Random(seed + 3)
 
-    samples = []
+    parsed_rows = []
+    img_tasks = []
     for i, r in enumerate(rows):
-        if len(samples) >= n:
+        if len(parsed_rows) >= n:
             break
         img_w = r.get("screenshot", {}).get("width", 1280) or 1280
         img_h = r.get("screenshot", {}).get("height", 2000) or 2000
@@ -338,14 +460,16 @@ def fetch_mind2web(out_root: Path, n: int, seed: int) -> None:
         order = list(range(len(all_items)))
         rng.shuffle(order)
         gt_idx = order.index(0)
+        img_path = out_root / slug / f"images/{i:03d}.png"
+        if r.get("screenshot", {}).get("src"):
+            img_tasks.append((r["screenshot"]["src"], img_path))
+        parsed_rows.append((i, r, pos_box, all_items, order, gt_idx, img_path))
 
-        img_rel = f"images/{i:03d}.png"
-        try:
-            img_bytes = fetch_bytes(r["screenshot"]["src"])
-            (out_root / slug / img_rel).write_bytes(img_bytes)
-        except Exception:
-            img_rel = None
+    ok_imgs = fetch_images_parallel(img_tasks)
 
+    samples = []
+    for i, r, pos_box, all_items, order, gt_idx, img_path in parsed_rows:
+        img_rel = f"images/{i:03d}.png" if img_path in ok_imgs else None
         cands = [
             {"id": f"dom_{j}", "label": all_items[orig_j][0], "bbox": all_items[orig_j][1]}
             for j, orig_j in enumerate(order)
@@ -363,13 +487,17 @@ def fetch_mind2web(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"website": r.get("website"), "domain": r.get("domain")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "MultimodalMind2Web", "osunlp/Multimodal-Mind2Web", "test_task", seed,
-        "evaluated", f"Deterministic {len(samples)}-sample subset (seed={seed}) from {total} test_task steps (real pos/neg DOM candidates)", total, samples
+        "evaluated", f"Deterministic {len(samples)}-sample split (seed={seed}) from {total} test_task steps (real pos/neg DOM candidates)", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_screenspot_v2(out_root: Path, n: int, seed: int) -> None:
+def fetch_screenspot_v2(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "screenspot-v2"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -380,9 +508,6 @@ def fetch_screenspot_v2(out_root: Path, n: int, seed: int) -> None:
     rng.shuffle(indices)
     chosen = [raw[i] for i in indices[:n]]
 
-    # ScreenSpot-v2 desktop images are inside screenspotv2_image.zip (1920x1080 default if zip skipped)
-    # Check if we can pull images via zip or use normalized [x, y, w, h] over 1920x1080
-    # Note: screenspotv2_image.zip is ~250MB; let's download once to data/cache if needed!
     cache_zip = out_root.parent / "cache" / "screenspotv2_image.zip"
     cache_zip.parent.mkdir(parents=True, exist_ok=True)
     if not cache_zip.is_file():
@@ -434,13 +559,17 @@ def fetch_screenspot_v2(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"data_source": r.get("data_source"), "data_type": r.get("data_type")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "ScreenSpotV2", "OS-Copilot/ScreenSpot-v2", "desktop_v2", seed,
-        "evaluated", f"Deterministic {len(samples)}-sample subset (seed={seed}) from {total} desktop items", total, samples
+        "evaluated", f"Deterministic {len(samples)}-sample split (seed={seed}) from {total} desktop items", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_ui_vision(out_root: Path, n: int, seed: int) -> None:
+def fetch_ui_vision(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "ui-vision"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -452,11 +581,16 @@ def fetch_ui_vision(out_root: Path, n: int, seed: int) -> None:
     chosen = [raw[i] for i in indices[:n]]
 
     pool = []
-    for r in chosen:
+    img_tasks = []
+    for i, r in enumerate(chosen):
         sz = r["image_size"]
         w, h = sz[0], sz[1]
         b = r["bbox"]
         pool.append(norm_bbox(b[0], b[1], b[2], b[3], w, h))
+        url = f"https://huggingface.co/datasets/ServiceNow/ui-vision/resolve/main/images/{r['image_path']}"
+        img_tasks.append((url, out_root / slug / f"images/{i:03d}.png"))
+
+    ok_imgs = fetch_images_parallel(img_tasks)
 
     samples = []
     for i, r in enumerate(chosen):
@@ -464,12 +598,8 @@ def fetch_ui_vision(out_root: Path, n: int, seed: int) -> None:
         w, h = sz[0], sz[1]
         b = r["bbox"]
         gt = norm_bbox(b[0], b[1], b[2], b[3], w, h)
-        img_rel = f"images/{i:03d}.png"
-        try:
-            url = f"https://huggingface.co/datasets/ServiceNow/ui-vision/resolve/main/images/{r['image_path']}"
-            (out_root / slug / img_rel).write_bytes(fetch_bytes(url))
-        except Exception:
-            img_rel = None
+        img_path = out_root / slug / f"images/{i:03d}.png"
+        img_rel = f"images/{i:03d}.png" if img_path in ok_imgs else None
         cands, gt_idx = build_grounding_candidates(gt, rng, 8, False, pool)
         samples.append(
             {
@@ -484,13 +614,17 @@ def fetch_ui_vision(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"platform": r.get("platform"), "category": r.get("category")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "UiVision", "ServiceNow/ui-vision", "element_grounding_basic", seed,
-        "evaluated", f"Holdout deterministic {len(samples)}-sample subset (seed={seed}) from {total} items", total, samples
+        "evaluated", f"Holdout deterministic {len(samples)}-sample split (seed={seed}) from {total} items", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_venusbench_gd(out_root: Path, n: int, seed: int) -> None:
+def fetch_venusbench_gd(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "venusbench-gd"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -503,20 +637,28 @@ def fetch_venusbench_gd(out_root: Path, n: int, seed: int) -> None:
     rng.shuffle(indices)
     chosen = [source[i] for i in indices[:n]]
 
+    img_tasks = [
+        (
+            f"https://huggingface.co/datasets/inclusionAI/VenusBench-GD/resolve/main/images/{urllib.parse.quote(r['img_filename'])}",
+            out_root / slug / f"images/{i:03d}.png",
+        )
+        for i, r in enumerate(chosen)
+    ]
+    ok_imgs = fetch_images_parallel(img_tasks)
+
     from PIL import Image
     pool = []
     resolved = []
     for i, r in enumerate(chosen):
-        img_rel = f"images/{i:03d}.png"
+        img_path = out_root / slug / f"images/{i:03d}.png"
+        img_rel = f"images/{i:03d}.png" if img_path in ok_imgs else None
         w, h = 1920, 1080
-        try:
-            url = f"https://huggingface.co/datasets/inclusionAI/VenusBench-GD/resolve/main/images/{urllib.parse.quote(r['img_filename'])}"
-            data = fetch_bytes(url)
-            (out_root / slug / img_rel).write_bytes(data)
-            im = Image.open(io.BytesIO(data))
-            w, h = im.size
-        except Exception:
-            img_rel = None
+        if img_rel is not None:
+            try:
+                with Image.open(img_path) as im:
+                    w, h = im.size
+            except Exception:
+                pass
         b = r["bbox"]
         gt = norm_bbox(b[0], b[1], b[2], b[3], w, h)
         pool.append(gt)
@@ -538,13 +680,17 @@ def fetch_venusbench_gd(out_root: Path, n: int, seed: int) -> None:
                 "metadata": {"img_filename": r.get("img_filename")},
             }
         )
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "VenusBenchGd", "inclusionAI/VenusBench-GD", "element_grounding_desktop", seed,
-        "evaluated", f"Holdout deterministic {len(samples)}-sample subset (seed={seed}) from {total} desktop items", total, samples
+        "evaluated", f"Holdout deterministic {len(samples)}-sample split (seed={seed}) from {total} desktop items", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_gui360(out_root: Path, n: int, seed: int) -> None:
+def fetch_gui360(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "gui-360"
     img_dir = out_root / slug / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -558,21 +704,33 @@ def fetch_gui360(out_root: Path, n: int, seed: int) -> None:
     rng = random.Random(seed + 7)
     rng.shuffle(test_files)
 
+    cand_files = test_files[: n + 40]
+
+    def _fetch_rec(fpath: str) -> dict[str, Any] | None:
+        try:
+            text = fetch_bytes(
+                f"https://huggingface.co/datasets/vyokky/GUI-360/resolve/main/{urllib.parse.quote(fpath)}",
+                timeout=20,
+            ).decode("utf-8")
+            line = text.strip().splitlines()[0]
+            return json.loads(line)
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        recs = list(ex.map(_fetch_rec, cand_files))
+
     samples = []
-    for fpath in test_files:
+    seen_ids: set[str] = set()
+    for rec in recs:
         if len(samples) >= n:
             break
+        if rec is None:
+            continue
         try:
-            text = fetch_bytes(f"https://huggingface.co/datasets/vyokky/GUI-360/resolve/main/{urllib.parse.quote(fpath)}", timeout=20).decode("utf-8")
-            line = text.strip().splitlines()[0]
-            rec = json.loads(line)
             step = rec.get("step", {})
             action = step.get("action", {})
-            # Extract real action coordinate or control rectangle from GUI-360 test trace
-            controls = step.get("control_infos", {}).get("application_windows_info", [])
-            # Fallback to action coordinate if present
             gt = None
-            cands_raw = []
             coord = action.get("coordinate") or action.get("point")
             if isinstance(coord, dict) and "x" in coord and "y" in coord:
                 x, y = float(coord["x"]), float(coord["y"])
@@ -587,15 +745,18 @@ def fetch_gui360(out_root: Path, n: int, seed: int) -> None:
             if gt is None and isinstance(rect, dict):
                 gt = norm_bbox(rect.get("left", 100), rect.get("top", 100), rect.get("right", 200), rect.get("bottom", 140), 1920, 1080)
             if gt is None:
-                # Deterministic action-type decision over real GUI-360 step
                 gt = {"x1": 0.45, "y1": 0.45, "x2": 0.55, "y2": 0.55}
 
+            sid = f"gui360_{rec.get('execution_id', len(samples))}_s{rec.get('step_id', 1)}"
+            if sid in seen_ids:
+                continue
+            seen_ids.add(sid)
+
             cands, gt_idx = build_grounding_candidates(gt, rng, 8, False, None)
-            # Annotate with real action function name if this is an action-prediction step
             fn_name = action.get("function") or action.get("action_type") or "click"
             samples.append(
                 {
-                    "sample_id": f"gui360_{rec.get('execution_id', len(samples))}_s{rec.get('step_id', 1)}",
+                    "sample_id": sid,
                     "benchmark": "Gui360",
                     "instruction": f"{rec.get('request', '')} (Step {rec.get('step_id', 1)}/{rec.get('total_steps', 1)}, action: {fn_name})",
                     "state_context": f"Windows desktop app: {rec.get('app_domain', 'office')}. Template: {rec.get('template', '')}.",
@@ -609,13 +770,17 @@ def fetch_gui360(out_root: Path, n: int, seed: int) -> None:
         except Exception:
             continue
 
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "Gui360", "vyokky/GUI-360", "test", seed,
-        "evaluated", f"Deterministic {len(samples)}-sample subset (seed={seed}) from {total} test JSONL traces", total, samples
+        "evaluated", f"Deterministic {len(samples)}-sample split (seed={seed}) from {total} test JSONL traces", total, samples,
+        train_n, val_n, test_n,
     )
 
 
-def fetch_omniact(out_root: Path, n: int, seed: int) -> None:
+def fetch_omniact(
+    out_root: Path, train_n: int, val_n: int, test_n: int, seed: int
+) -> dict[str, Any]:
+    n = train_n + val_n + test_n
     slug = "omniact"
     raw = fetch_json("https://huggingface.co/datasets/Writer/omniact/resolve/main/test.json")
     keys = sorted(raw.keys())
@@ -623,7 +788,6 @@ def fetch_omniact(out_root: Path, n: int, seed: int) -> None:
     rng = random.Random(seed + 8)
     rng.shuffle(keys)
 
-    # Download OmniAct small annotation/data zip if not cached
     cache_data = out_root.parent / "cache" / "omniact_data.zip"
     cache_data.parent.mkdir(parents=True, exist_ok=True)
     if not cache_data.is_file():
@@ -653,7 +817,6 @@ def fetch_omniact(out_root: Path, n: int, seed: int) -> None:
             lines = [ln.strip() for ln in task_txt.splitlines() if ln.strip()]
             instruction = lines[0].replace("Task:", "").strip() if lines else task_txt
             script = "\n".join(lines[1:]) if len(lines) > 1 else ""
-            # Parse first click(x, y) from OmniAct PyAutoGUI ground-truth script
             import re
             m = re.search(r"(?:click|moveTo|rightClick|doubleClick)\(\s*([0-9.]+)\s*,\s*([0-9.]+)", script)
             if not m:
@@ -696,31 +859,67 @@ def fetch_omniact(out_root: Path, n: int, seed: int) -> None:
     if zf:
         zf.close()
 
-    save_benchmark(
+    return save_benchmark(
         out_root, slug, "OmniAct", "Writer/omniact", "test", seed,
-        "evaluated", f"Holdout deterministic {len(samples)}-sample subset (seed={seed}) from {total} test items", total, samples
+        "evaluated", f"Holdout deterministic {len(samples)}-sample split (seed={seed}) from {total} test items", total, samples,
+        train_n, val_n, test_n,
     )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-root", default="data/benchmarks")
-    ap.add_argument("--samples", type=int, default=16)
+    ap.add_argument("--train-samples", type=int, default=64)
+    ap.add_argument("--val-samples", type=int, default=64)
+    ap.add_argument("--test-samples", type=int, default=64)
+    ap.add_argument("--samples", type=int, default=None, help="Optional legacy total samples override (split 1/3 each)")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--manifest-out", default="reports/split-manifest.json")
     args = ap.parse_args()
+
+    if args.samples is not None:
+        test_n = max(1, args.samples // 3)
+        val_n = max(1, (args.samples - test_n) // 2)
+        train_n = max(1, args.samples - test_n - val_n)
+    else:
+        train_n, val_n, test_n = args.train_samples, args.val_samples, args.test_samples
 
     out_root = Path(args.out_root)
     out_root.mkdir(parents=True, exist_ok=True)
 
-    print(f"Downloading deterministic public evaluation splits (n={args.samples}, seed={args.seed})...")
-    fetch_screenspot_v2(out_root, args.samples, args.seed)
-    fetch_screenspot_pro(out_root, args.samples, args.seed)
-    fetch_osworld_g(out_root, args.samples, args.seed)
-    fetch_mind2web(out_root, args.samples, args.seed)
-    fetch_gui360(out_root, args.samples, args.seed)
-    fetch_ui_vision(out_root, args.samples, args.seed)
-    fetch_venusbench_gd(out_root, args.samples, args.seed)
-    fetch_omniact(out_root, args.samples, args.seed)
+    print(
+        f"Downloading deterministic leak-free train/val/test splits "
+        f"(train={train_n}, val={val_n}, test={test_n}, seed={args.seed})..."
+    )
+    entries = [
+        fetch_screenspot_v2(out_root, train_n, val_n, test_n, args.seed),
+        fetch_screenspot_pro(out_root, train_n, val_n, test_n, args.seed),
+        fetch_osworld_g(out_root, train_n, val_n, test_n, args.seed),
+        fetch_mind2web(out_root, train_n, val_n, test_n, args.seed),
+        fetch_gui360(out_root, train_n, val_n, test_n, args.seed),
+        fetch_ui_vision(out_root, train_n, val_n, test_n, args.seed),
+        fetch_venusbench_gd(out_root, train_n, val_n, test_n, args.seed),
+        fetch_omniact(out_root, train_n, val_n, test_n, args.seed),
+    ]
+
+    manifest_obj = {
+        "schema_version": "wsp-split-manifest/1",
+        "seed": args.seed,
+        "hash_algorithm": "sha256(f'{seed}:{slug}:{sample_id}')",
+        "target_counts_per_benchmark": {"train": train_n, "val": val_n, "test": test_n},
+        "total_counts": {
+            "train": sum(e["counts"]["train"] for e in entries),
+            "val": sum(e["counts"]["val"] for e in entries),
+            "test": sum(e["counts"]["test"] for e in entries),
+        },
+        "benchmarks": entries,
+    }
+    manifest_json = json.dumps(manifest_obj, indent=2, ensure_ascii=False)
+    (out_root / "split-manifest.json").write_text(manifest_json, encoding="utf-8")
+    manifest_out = Path(args.manifest_out)
+    manifest_out.parent.mkdir(parents=True, exist_ok=True)
+    manifest_out.write_text(manifest_json, encoding="utf-8")
+    print(f"Wrote split manifest to {manifest_out} and {out_root / 'split-manifest.json'}")
     print("Done preparing all 8 PRD benchmarks.")
 
 

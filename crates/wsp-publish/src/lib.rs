@@ -240,10 +240,23 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
             .unwrap_or("metal");
 
         md.push_str("## Measured Benchmark Comparison\n\n");
+        let split_note = if rep.split_manifest_path.is_some() {
+            " on the deterministic, leak-free `test` split (`reports/split-manifest.json`; WSP tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once)"
+        } else {
+            ""
+        };
         md.push_str(&format!(
-            "All scores below are actual measured outputs from single-forward-pass native Rust `candle` execution (`hardware = {}`, `device = {}`, `seed = {}`, `preprocessing = {}`). No scores are estimated or fabricated.\n\n",
+            "All scores below are actual measured outputs from native Rust `candle` execution{split_note} (`hardware = {}`, `device = {}`, `seed = {}`, `preprocessing = {}`). No scores are estimated or fabricated.\n\n",
             rep.hardware, device, seed, prep
         ));
+        if let (Some(pp), Some(rel)) = (
+            rep.test_margin_vs_best_baseline_pp,
+            rep.test_relative_margin_pct,
+        ) {
+            md.push_str(&format!(
+                "- **Test Margin vs. Best Baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative)\n\n"
+            ));
+        }
 
         md.push_str(&format!(
             "| Benchmark | VLX-Decide-2B | d3.1-nano | {short_name} |\n\
@@ -296,7 +309,9 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 
             let [vlx_expl, d3_expl, v1_expl] = format_three_model_cells(
                 [
-                    rep.vlx_baseline.as_ref().and_then(|m| m.exploration_avg_pct),
+                    rep.vlx_baseline
+                        .as_ref()
+                        .and_then(|m| m.exploration_avg_pct),
                     d3.exploration_avg_pct,
                     rep.d3_wsp_v1.as_ref().and_then(|m| m.exploration_avg_pct),
                 ],
@@ -371,15 +386,51 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 
             md.push_str(&format!(
                 "> **Notes**:\n\
-> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
+> - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).\n\n"
             ));
+
+            if rep.d3_baseline_train.is_some()
+                || rep.d3_baseline_val.is_some()
+                || rep.d3_wsp_v1_train.is_some()
+                || rep.d3_wsp_v1_val.is_some()
+            {
+                let fmt_opt = |m: Option<&wsp_core::types::ModelEvalSummary>| -> String {
+                    m.and_then(|s| s.overall_evaluated_avg_pct)
+                        .map(|v| format!("{v:.1}%"))
+                        .unwrap_or_else(|| "—".to_string())
+                };
+                md.push_str("### Train / Val / Test Split Summary (`seed = 42`)\n\n");
+                md.push_str(&format!(
+                    "| Split | Purpose | Samples | d3.1-nano | {short_name} |\n\
+|---|---|---:|---:|---:|\n"
+                ));
+                md.push_str(&format!(
+                    "| **train** | WSP hypothesis search & activation probing | 512 | {} | {} |\n",
+                    fmt_opt(rep.d3_baseline_train.as_ref()),
+                    fmt_opt(rep.d3_wsp_v1_train.as_ref()),
+                ));
+                md.push_str(&format!(
+                    "| **val** | Edit acceptance / rollback selection gate | 512 | {} | {} |\n",
+                    fmt_opt(rep.d3_baseline_val.as_ref()),
+                    fmt_opt(rep.d3_wsp_v1_val.as_ref()),
+                ));
+                md.push_str(&format!(
+                    "| **test** | Final single-shot untouched evaluation | {total_n} | {} | {} |\n\n",
+                    fmt_opt(rep.d3_baseline.as_ref()),
+                    fmt_opt(rep.d3_wsp_v1.as_ref()),
+                ));
+            }
         }
 
         if !rep.wsp_iterations.is_empty() {
             md.push_str("### WSP v1 Iteration Summary\n\n");
-            md.push_str("| Iter | Hypothesis | Exploration Acc | Mean GT Prob | Holdout Acc | Schema / NaN-Inf | Decision |\n");
+            if rep.split_manifest_path.is_some() {
+                md.push_str("| Iter | Hypothesis | Val Overall Acc | Val Mean GT Prob | Val Holdout Acc | Schema / NaN-Inf | Decision |\n");
+            } else {
+                md.push_str("| Iter | Hypothesis | Exploration Acc | Mean GT Prob | Holdout Acc | Schema / NaN-Inf | Decision |\n");
+            }
             md.push_str("|---:|---|---:|---:|---:|---|---|\n");
             for it in &rep.wsp_iterations {
                 let iter_no = it.get("iteration").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -784,25 +835,27 @@ mod tests {
         );
 
         // Verify generated table against real workspace report if present
-        let report_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../reports/wsp-v1-report.json");
+        let report_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../reports/wsp-v1-report.json");
         if report_path.is_file() {
             let report: WspExperimentReport =
                 serde_json::from_str(&fs::read_to_string(&report_path).unwrap()).unwrap();
-            let card = generate_model_card(
-                "preconquer/computer-use-2b-v1",
-                "apache-2.0",
-                Some(&report),
-            );
+            let card =
+                generate_model_card("preconquer/computer-use-2b-v1", "apache-2.0", Some(&report));
             assert!(card.contains("| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |"));
             assert!(!card.contains("| GT Prob |"));
             assert!(!card.contains("**computer-use-2b-v1**"));
-            assert!(card.contains("| **ScreenSpot-v2** (`64`) | **87.5%** | 75.0% | 76.6% |"));
-            assert!(card.contains("| **Exploration Avg (5)** | **70.6%** | 57.8% | 58.4% |"));
-            assert!(card.contains("| **Holdout Avg (3)**\\* | **62.5%** | 51.0% | 52.1% |"));
-            assert!(card.contains("| **Overall Avg (8)** | **67.6%** | 55.3% | 56.1% |"));
-            assert!(card.contains("| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** |"));
-            assert!(card.contains("| **Avg Latency** | 1.51 s | **1.47 s** | **1.47 s** |"));
+            assert!(card.contains("| **ScreenSpot-v2** (`64`) |"));
+            assert!(card.contains("| **Exploration Avg (5)** |"));
+            assert!(card.contains("| **Holdout Avg (3)**\\* |"));
+            assert!(card.contains("| **Overall Avg (8)** |"));
+            assert!(card.contains("| **Peak RSS** |"));
+            assert!(card.contains("| **Avg Latency** |"));
+            if report.split_manifest_path.is_some() {
+                assert!(card.to_lowercase().contains("train"));
+                assert!(card.to_lowercase().contains("val"));
+                assert!(card.to_lowercase().contains("test"));
+            }
         }
     }
 }

@@ -2,9 +2,9 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::PathBuf;
-use wsp_bench::{evaluate_all_benchmarks, EvalConfig};
+use wsp_bench::{evaluate_all_benchmarks, evaluate_all_splits, EvalConfig, GroundingMode};
 use wsp_core::prompt::DecisionQuestion;
-use wsp_core::types::{AccuracyGateSummary, BenchmarkId, WspExperimentReport};
+use wsp_core::types::{AccuracyGateSummary, BenchmarkId, DatasetSplit, WspExperimentReport};
 use wsp_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 use wsp_publish::{publish_checkpoint, PublishOptions};
 use wsp_wsp::{
@@ -46,6 +46,15 @@ enum Commands {
         use_vision: bool,
         #[arg(long)]
         benchmarks: Option<String>,
+        /// Which split to evaluate: `all` (reports train/val/test separately), `train`, `val`, or `test`
+        #[arg(long, default_value = "all")]
+        eval_split: String,
+        /// Grounding mode: `standard`, `zoom-fusion`, or `zoom-verify`
+        #[arg(long, default_value = "standard")]
+        grounding_mode: String,
+        /// Weight for native-res zoom grid logits in `zoom-fusion` mode [0..1]
+        #[arg(long, default_value_t = 0.60)]
+        zoom_weight: f32,
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -77,6 +86,10 @@ enum Commands {
         max_samples: Option<usize>,
         #[arg(long, default_value_t = true)]
         use_vision: bool,
+        #[arg(long, default_value = "standard")]
+        grounding_mode: String,
+        #[arg(long, default_value_t = 0.60)]
+        zoom_weight: f32,
     },
 
     /// Apply a declarative Weight-Edit IR recipe via copy-on-write streaming
@@ -114,6 +127,25 @@ enum Commands {
         seed: u64,
         #[arg(long)]
         output: PathBuf,
+    },
+
+    /// Fit a sparse train-only Weight-Edit IR recipe from saved `wsp_probe` train traces
+    #[command(name = "wsp_fit", alias = "wsp-fit")]
+    WspFit {
+        #[arg(long)]
+        probe_json: PathBuf,
+        #[arg(long)]
+        base_model_dir: PathBuf,
+        #[arg(long)]
+        recipe_out: PathBuf,
+        #[arg(long, default_value_t = 40.0)]
+        lambda: f64,
+        #[arg(long, default_value_t = 512)]
+        top_k: usize,
+        #[arg(long, default_value_t = 0.15)]
+        clip: f32,
+        #[arg(long, default_value_t = 0.85)]
+        temperature: f32,
     },
 
     /// Verify packaging, license compliance, schema integrity, and upload to Hugging Face Hub
@@ -166,6 +198,9 @@ fn main() -> Result<()> {
             use_som,
             use_vision,
             benchmarks,
+            eval_split,
+            grounding_mode,
+            zoom_weight,
             output,
         } => {
             let bench_list: Vec<BenchmarkId> = if let Some(spec) = benchmarks {
@@ -179,16 +214,39 @@ fn main() -> Result<()> {
                 load_vision: use_vision,
             };
             let engine = DecisionEngine::load(&model_dir, opts)?;
-            let eval_cfg = EvalConfig {
-                seed,
-                max_samples_per_benchmark: max_samples,
-                use_som_overlay: use_som,
-                use_vision,
-                capture_traces: false,
+            let gm = GroundingMode::from_str_name(&grounding_mode);
+            let json = if eval_split.eq_ignore_ascii_case("all") {
+                let eval_cfg = EvalConfig {
+                    seed,
+                    max_samples_per_benchmark: max_samples,
+                    use_som_overlay: use_som,
+                    use_vision,
+                    capture_traces: false,
+                    eval_split: None,
+                    grounding_mode: gm,
+                    zoom_weight,
+                };
+                let report =
+                    evaluate_all_splits(&engine, &data_root, &bench_list, &eval_cfg, &label)?;
+                serde_json::to_string_pretty(&report)?
+            } else {
+                let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
+                    format!("invalid --eval-split: {eval_split} (expected all|train|val|test)")
+                })?;
+                let eval_cfg = EvalConfig {
+                    seed,
+                    max_samples_per_benchmark: max_samples,
+                    use_som_overlay: use_som,
+                    use_vision,
+                    capture_traces: false,
+                    eval_split: Some(split),
+                    grounding_mode: gm,
+                    zoom_weight,
+                };
+                let (summary, _) =
+                    evaluate_all_benchmarks(&engine, &data_root, &bench_list, &eval_cfg, &label)?;
+                serde_json::to_string_pretty(&summary)?
             };
-            let (summary, _) =
-                evaluate_all_benchmarks(&engine, &data_root, &bench_list, &eval_cfg, &label)?;
-            let json = serde_json::to_string_pretty(&summary)?;
             if let Some(out) = output {
                 if let Some(parent) = out.parent() {
                     fs::create_dir_all(parent)?;
@@ -213,6 +271,8 @@ fn main() -> Result<()> {
             max_iterations,
             max_samples,
             use_vision,
+            grounding_mode,
+            zoom_weight,
         } => {
             let cfg = WspConfig {
                 seed,
@@ -224,6 +284,8 @@ fn main() -> Result<()> {
                 use_vision,
                 agent_backend: AgentBackend::BuiltinWeightLoop,
                 holdout_tolerance_pct: 0.0,
+                grounding_mode: GroundingMode::from_str_name(&grounding_mode),
+                zoom_weight,
             };
             let run = WspRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
 
@@ -270,6 +332,25 @@ fn main() -> Result<()> {
                 .map(|b| b.sample_count)
                 .sum();
 
+            let vlx_overall = vlx_summary
+                .as_ref()
+                .and_then(|v: &wsp_core::types::ModelEvalSummary| v.overall_evaluated_avg_pct);
+            let d3_overall = run.baseline_summary.overall_evaluated_avg_pct;
+            let best_base = match (vlx_overall, d3_overall) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            let (margin_pp, rel_margin_pct) =
+                match (run.final_summary.overall_evaluated_avg_pct, best_base) {
+                    (Some(v1), Some(bb)) if bb > 1e-6 => {
+                        let pp = v1 - bb;
+                        (Some(pp), Some((pp / bb) * 100.0))
+                    }
+                    _ => (None, None),
+                };
+
             let report = WspExperimentReport {
                 schema_version: "wsp-experiment-report/1".to_string(),
                 generated_at_utc: chrono::Utc::now().to_rfc3339(),
@@ -282,6 +363,13 @@ fn main() -> Result<()> {
                 vlx_baseline: vlx_summary,
                 d3_baseline: Some(run.baseline_summary),
                 d3_wsp_v1: Some(run.final_summary),
+                d3_baseline_train: Some(run.baseline_train_summary),
+                d3_baseline_val: Some(run.baseline_val_summary),
+                d3_wsp_v1_train: Some(run.final_train_summary),
+                d3_wsp_v1_val: Some(run.final_val_summary),
+                split_manifest_path: Some("reports/split-manifest.json".to_string()),
+                test_margin_vs_best_baseline_pp: margin_pp,
+                test_relative_margin_pct: rel_margin_pct,
                 wsp_recipe_path: Some(recipe_out.display().to_string()),
                 wsp_iterations: run
                     .iterations
@@ -344,13 +432,16 @@ fn main() -> Result<()> {
                 use_som_overlay: true,
                 use_vision: true,
                 capture_traces: true,
+                eval_split: Some(DatasetSplit::Train),
+                grounding_mode: GroundingMode::Standard,
+                zoom_weight: 0.60,
             };
             let (summary, traces) = evaluate_all_benchmarks(
                 &engine,
                 &data_root,
-                &BenchmarkId::EXPLORATION,
+                &BenchmarkId::ALL,
                 &eval_cfg,
-                "vllm-sr/d3.1-nano (exploration-probe)",
+                "vllm-sr/d3.1-nano (train-probe)",
             )?;
             let (readout_w, _rows, cols) = wsp_wsp::load_readout_f32(&model_dir)?;
             let probe_summary = wsp_wsp::analyze_exploration_probe(&traces, &readout_w, cols);
@@ -364,6 +455,58 @@ fn main() -> Result<()> {
             });
             fs::write(&output, serde_json::to_string_pretty(&payload)?)?;
             println!("{}", serde_json::to_string_pretty(&probe_summary)?);
+        }
+
+        Commands::WspFit {
+            probe_json,
+            base_model_dir,
+            recipe_out,
+            lambda,
+            top_k,
+            clip,
+            temperature,
+        } => {
+            let val: serde_json::Value = serde_json::from_str(
+                &fs::read_to_string(&probe_json)
+                    .with_context(|| format!("failed to read {}", probe_json.display()))?,
+            )?;
+            let traces: Vec<wsp_bench::SampleTrace> = serde_json::from_value(
+                val.get("traces")
+                    .cloned()
+                    .context("probe json missing 'traces' array")?,
+            )?;
+            let (readout_w, _rows, cols) = wsp_wsp::load_readout_f32(&base_model_dir)?;
+            let raw_scales = wsp_wsp::fit_l2_diagonal_channel_scales(
+                &traces, &readout_w, cols, lambda, 50, 0.05,
+            );
+            let sparse = wsp_wsp::sparsify_channel_scales(&raw_scales, top_k, clip);
+            let shift: Vec<f32> = sparse.iter().map(|&g| g - 1.0).collect();
+            let recipe = WeightEditRecipe::new(
+                "wsp-v1",
+                "vllm-sr/d3.1-nano",
+                format!(
+                    "Train-only sparse backbone final RMSNorm channel scalpel (top_k={top_k}, lambda={lambda:.1}, clip={clip:.2}) + temperature calibration ({temperature:.2})"
+                ),
+                AgentBackend::BuiltinWeightLoop.as_str(),
+                vec![
+                    wsp_wsp::WeightEditOp::VectorAffine {
+                        target_file: wsp_wsp::TargetFile::Model,
+                        tensor: "language_model.norm.weight".to_string(),
+                        scale: sparse,
+                        shift,
+                    },
+                    wsp_wsp::WeightEditOp::TemperatureSet { temperature },
+                ],
+            );
+            if let Some(p) = recipe_out.parent() {
+                fs::create_dir_all(p)?;
+            }
+            fs::write(&recipe_out, serde_json::to_string_pretty(&recipe)?)?;
+            println!(
+                "Wrote train-fitted WSP recipe ({} traces) to {}",
+                traces.len(),
+                recipe_out.display()
+            );
         }
 
         Commands::ModelPublish {
