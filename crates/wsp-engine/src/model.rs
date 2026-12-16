@@ -155,6 +155,8 @@ impl GatedDeltaNet {
             }
             _ => None,
         };
+        #[cfg(not(all(feature = "metal", target_os = "macos")))]
+        let () = kernels;
         Ok(Self {
             in_proj_qkv,
             in_proj_z,

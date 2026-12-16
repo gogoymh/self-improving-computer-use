@@ -1,3 +1,4 @@
+use crate::guards::{check_dataset, preflight, sample_image, SampleImage};
 use crate::loader::{load_benchmark_split, BenchmarkDataset};
 use anyhow::Result;
 use chrono::Utc;
@@ -8,6 +9,7 @@ use wsp_core::som::{
     render_candidate_zoom_grid, render_enhanced_som_overlay, render_single_candidate_crop,
     render_som_overlay, SomCandidate, SomConfig,
 };
+use wsp_core::stats::{wilson_95_pct, ResultStats, SampleOutcome};
 use wsp_core::types::{
     BenchmarkId, BenchmarkResult, BenchmarkRole, DatasetSplit, EvalSample, FailureCase,
     ModelEvalSummary, SplitEvalReport,
@@ -33,12 +35,16 @@ impl GroundingMode {
         }
     }
 
-    pub fn from_str_name(s: &str) -> Self {
-        match s.trim().to_ascii_lowercase().as_str() {
+    /// Parse a mode name; an unknown name is an error rather than a silent `standard`.
+    pub fn from_str_name(s: &str) -> Result<Self> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
+            "standard" => Self::Standard,
             "zoom" | "zoom-fusion" | "zoom_fusion" => Self::ZoomFusion,
             "zoom-verify" | "zoom_verify" | "verify" => Self::ZoomVerify,
-            _ => Self::Standard,
-        }
+            _ => anyhow::bail!(
+                "unknown grounding mode '{s}' (expected standard, zoom-fusion or zoom-verify)"
+            ),
+        })
     }
 }
 
@@ -52,6 +58,8 @@ pub struct EvalConfig {
     pub eval_split: Option<DatasetSplit>,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    /// Leave samples with a missing screenshot out of the score instead of refusing to run.
+    pub allow_missing_images: bool,
 }
 
 impl Default for EvalConfig {
@@ -65,6 +73,7 @@ impl Default for EvalConfig {
             eval_split: None,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.75,
+            allow_missing_images: false,
         }
     }
 }
@@ -309,6 +318,12 @@ pub fn evaluate_benchmark(
     cfg: &EvalConfig,
 ) -> Result<(BenchmarkResult, Vec<SampleTrace>)> {
     let m = &dataset.manifest;
+    check_dataset(dataset, cfg)?;
+    anyhow::ensure!(
+        !cfg.use_vision || engine.model.vision.is_some(),
+        "vision is on but the model was loaded without its vision encoder"
+    );
+    let mut stats = ResultStats::default();
 
     let mut correct = 0usize;
     let mut total_latency_ms = 0.0f64;
@@ -317,6 +332,16 @@ pub fn evaluate_benchmark(
     let mut traces = Vec::new();
 
     for sample in &dataset.samples {
+        if cfg.use_vision {
+            match sample_image(sample, &dataset.base_dir) {
+                SampleImage::Present(_) => {}
+                SampleImage::NotProvided => stats.text_only_count += 1,
+                SampleImage::Missing(_) => {
+                    stats.missing_image_count += 1;
+                    continue;
+                }
+            }
+        }
         let out = match cfg.grounding_mode {
             GroundingMode::Standard => {
                 let (question, img) = prepare_sample_input(
@@ -493,9 +518,7 @@ pub fn evaluate_benchmark(
         };
         total_latency_ms += out.latency_ms;
 
-        let gt = sample
-            .ground_truth_index
-            .min(sample.candidates.len().saturating_sub(1));
+        let gt = sample.ground_truth_index;
         let gt_prob = out.probabilities.get(gt).copied().unwrap_or(0.0);
         total_gt_prob += gt_prob as f64;
 
@@ -512,6 +535,10 @@ pub fn evaluate_benchmark(
             false
         };
 
+        stats.outcomes.push(SampleOutcome {
+            sample_id: sample.sample_id.clone(),
+            correct: is_correct,
+        });
         if is_correct {
             correct += 1;
         } else if failures.len() < 10 {
@@ -544,7 +571,11 @@ pub fn evaluate_benchmark(
         }
     }
 
-    let n = dataset.samples.len();
+    let n = stats.outcomes.len();
+    if let Some((low, high)) = wilson_95_pct(correct, n) {
+        stats.wilson_low_pct = Some(low);
+        stats.wilson_high_pct = Some(high);
+    }
     let accuracy_pct = if n > 0 {
         Some((correct as f64 / n as f64) * 100.0)
     } else {
@@ -579,6 +610,7 @@ pub fn evaluate_benchmark(
             note: m.note.clone(),
             failure_samples: failures,
             dataset_split: cfg.eval_split,
+            stats: Some(stats),
         },
         traces,
     ))
@@ -592,6 +624,7 @@ pub fn evaluate_all_benchmarks(
     cfg: &EvalConfig,
     model_label: &str,
 ) -> Result<(ModelEvalSummary, Vec<SampleTrace>)> {
+    preflight(data_root, benchmarks, cfg)?;
     let mut results = Vec::with_capacity(benchmarks.len());
     let mut all_traces = Vec::new();
 
@@ -724,17 +757,18 @@ mod tests {
     #[test]
     fn test_grounding_mode_parsing_and_spatial_hints() {
         assert_eq!(
-            GroundingMode::from_str_name("standard"),
+            GroundingMode::from_str_name("standard").unwrap(),
             GroundingMode::Standard
         );
         assert_eq!(
-            GroundingMode::from_str_name("zoom-fusion"),
+            GroundingMode::from_str_name("zoom-fusion").unwrap(),
             GroundingMode::ZoomFusion
         );
         assert_eq!(
-            GroundingMode::from_str_name("zoom-verify"),
+            GroundingMode::from_str_name("zoom-verify").unwrap(),
             GroundingMode::ZoomVerify
         );
+        assert!(GroundingMode::from_str_name("zoom-verfy").is_err());
         assert_eq!(GroundingMode::ZoomVerify.as_str(), "zoom_verify");
 
         assert_eq!(

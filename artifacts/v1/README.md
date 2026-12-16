@@ -41,6 +41,8 @@ All scores below are actual measured outputs from native Rust `candle` execution
 
 - **Test Margin vs. Best Baseline**: `+11.52` percentage points (`+20.8%` relative)
 
+- Significance was not tested for this report: it has no per-sample outcomes.
+
 | Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
 |---|---:|---:|---:|
 | **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | **95.3%** |
@@ -60,6 +62,7 @@ All scores below are actual measured outputs from native Rust `candle` execution
 > **Notes**:
 > - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
+> - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).
 
 ### Train / Val / Test Split Summary (`seed = 42`)

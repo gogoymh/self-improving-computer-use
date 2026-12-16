@@ -2,6 +2,7 @@ pub mod coords;
 pub mod memory;
 pub mod prompt;
 pub mod som;
+pub mod stats;
 pub mod types;
 
 pub use coords::{DpiScale, NormalizedBBox, PixelBBox, Point2D};
@@ -15,3 +16,6 @@ pub use types::{
     BenchmarkId, BenchmarkResult, BenchmarkRole, BenchmarkStatus, CandidateBox, EvalSample,
     FailureCase, ModelEvalSummary, WspExperimentReport,
 };
+
+/// `rustc --version` of the compiler that built this binary.
+pub const RUSTC_VERSION: &str = env!("WSP_RUSTC_VERSION");

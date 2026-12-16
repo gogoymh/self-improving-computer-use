@@ -2,6 +2,7 @@ pub mod inspect;
 pub mod ir;
 pub mod probe;
 pub mod runner;
+pub mod safety;
 pub mod writer;
 
 pub use inspect::{inspect_safetensors, TensorStats};
@@ -14,4 +15,8 @@ pub use probe::{
 pub use runner::{
     sparsify_channel_scales, AgentBackend, WspConfig, WspIterationLog, WspRunOutput, WspRunner,
 };
-pub use writer::{apply_recipe_cow, verify_no_nan_inf, verify_schema_integrity, SchemaCheckResult};
+pub use safety::{identify_checkpoint, remove_owned_dir, MARKER_FILE};
+pub use writer::{
+    apply_recipe_cow, validate_recipe, verify_no_nan_inf, verify_schema_integrity,
+    SchemaCheckResult,
+};

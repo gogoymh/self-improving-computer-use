@@ -1,4 +1,5 @@
 use crate::coords::NormalizedBBox;
+use crate::stats::{compare_paired, PairedComparison, ResultStats};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -208,6 +209,9 @@ pub struct BenchmarkResult {
     pub failure_samples: Vec<FailureCase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dataset_split: Option<DatasetSplit>,
+    /// Absent in reports written before intervals were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<ResultStats>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -227,6 +231,26 @@ pub struct ModelEvalSummary {
     pub peak_rss_mb: f64,
     pub avg_latency_ms: f64,
     pub benchmarks: Vec<BenchmarkResult>,
+}
+
+impl ModelEvalSummary {
+    /// Paired comparison with `self` as the baseline; `None` when no per-sample outcomes overlap.
+    pub fn compare_with(&self, candidate: &ModelEvalSummary) -> Option<PairedComparison> {
+        fn outcomes(
+            m: &ModelEvalSummary,
+        ) -> impl Iterator<Item = (&str, &crate::stats::SampleOutcome)> {
+            m.benchmarks.iter().flat_map(|b| {
+                let stats = b.stats.iter().flat_map(|s| &s.outcomes);
+                stats.map(move |o| (b.benchmark.slug(), o))
+            })
+        }
+        compare_paired(
+            &self.model_name,
+            &candidate.model_name,
+            outcomes(self),
+            outcomes(candidate),
+        )
+    }
 }
 
 /// Separate train / val / test evaluation report produced by `bench_eval --eval-split all`.
@@ -277,6 +301,9 @@ pub struct WspExperimentReport {
     pub test_margin_vs_best_baseline_pp: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test_relative_margin_pct: Option<f64>,
+    /// Paired tests of the final checkpoint against each baseline on the same test samples.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_paired_comparisons: Vec<PairedComparison>,
     pub wsp_recipe_path: Option<String>,
     pub wsp_iterations: Vec<serde_json::Value>,
     pub schema_integrity_passed: bool,
