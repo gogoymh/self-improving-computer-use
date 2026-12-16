@@ -1,4 +1,4 @@
-Modified from vllm-sr/d3.1-nano by wsp-cu-dm Rust WSP engine on 2026-12-16T01:42:17.155789+00:00.
+Modified from vllm-sr/d3.1-nano by wsp-cu-dm Rust WSP engine on 2026-12-16T02:29:19.866275+00:00.
 Target repository: preconquer/computer-use-2b-v1
 Modified files: model.safetensors (1), decision_config.json (temperature=0.85).
 Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.
