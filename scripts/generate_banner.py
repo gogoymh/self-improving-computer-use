@@ -1,655 +1,585 @@
 #!/usr/bin/env python3
-"""Generate the 8-bit pixel-art animated banner GIF for wsp-cu-dm.
+"""Render the 8-bit README banner (assets/banner.gif) for wsp-cu-dm.
 
-Renders a crisp 300x90 pixel-art canvas across 32 frames (120 ms/frame = 3.84 s
-seamless loop) and upscales 4x via nearest-neighbor to 1200x360 so every pixel
-is razor-sharp with zero antialiasing blur.
+Story of one loop: under a flowing aurora borealis and parallax starfield,
+four Computer-Use & Weight-Space Programming inputs (desktop UI window,
+Set-of-Marks crosshair, 2B safetensors weight matrix, and 8-benchmark bar
+meter) fire rainbow-tailed comet bits into a Rust candle WSP engine. The
+engine grows a UI decision graph node by node with firework bursts and locks
+onto the target action with a double rainbow shockwave before collapsing
+for a seamless 120-frame loop.
+
+Every motion is mathematically periodic in FRAMES, so the loop has zero seam.
+Deterministic: the same Pillow version always writes the exact same bytes.
+
+Usage: python3 scripts/generate_banner.py [--out assets/banner.gif]
 """
-
-from __future__ import annotations
-
+import argparse
+import colorsys
 import math
-from pathlib import Path
-from typing import Dict, List, Sequence, Tuple
+import os
+import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-# ---------------------------------------------------------------------------
-# Canvas & Animation Constants
-# ---------------------------------------------------------------------------
-BASE_W = 300
-BASE_H = 90
-SCALE = 4
-OUT_W = BASE_W * SCALE  # 1200
-OUT_H = BASE_H * SCALE  # 360
-NUM_FRAMES = 32
-FRAME_MS = 120  # 32 * 120ms = 3.84s seamless loop
+W, H, SCALE = 240, 80, 4
+FRAMES, FRAME_MS = 120, 50
+TAU = 2 * math.pi
 
-# ---------------------------------------------------------------------------
-# Goyo Drive 8-bit Palette
-# ---------------------------------------------------------------------------
-BG = (5, 6, 8)            # #050608 Goyo Drive dark background
-GRID = (15, 23, 42)       # #0F172A subtle dark grid
-PANEL_BG = (9, 13, 24)    # #090D18 slightly lifted panel interior
-BORDER = (30, 41, 59)     # #1E293B crisp 8-bit window border
-BLUE = (37, 99, 235)      # #2563EB electric blue
-BLUE_DIM = (20, 42, 96)   # #142A60 dim weight cell
-BLUE_MID = (29, 78, 216)  # #1D4ED8 mid weight cell
-CYAN = (56, 189, 248)     # #38BDF8 bright cyan
-CYAN_DIM = (14, 78, 114)  # #0E4E72 muted cyan
-EMERALD = (16, 185, 129)  # #10B981 emerald
-EMERALD_DIM = (6, 78, 59) # #064E3B dark emerald fill
-GOLD = (245, 158, 11)     # #F59E0B gold
-GOLD_DIM = (120, 74, 8)   # #784A08 dim gold
-WHITE = (248, 250, 252)   # #F8FAFC crisp off-white
-SLATE = (100, 116, 139)   # #64748B muted slate
+BASE = [
+    (11, 13, 23),     # BG
+    (22, 27, 46),     # GRID
+    (42, 51, 82),     # DIM
+    (244, 244, 248),  # WHITE
+    (139, 147, 176),  # GRAY
+    (62, 230, 214),   # CYAN
+    (59, 130, 246),   # BLUE
+    (139, 92, 246),   # PURPLE
+    (244, 114, 182),  # PINK
+    (251, 191, 36),   # YELLOW
+    (251, 146, 60),   # ORANGE
+    (52, 211, 153),   # GREEN
+    (248, 113, 113),  # RED
+    (76, 42, 133),    # DPURPLE
+    (17, 112, 107),   # DCYAN
+    (0, 0, 0),        # BLACK
+    (14, 14, 34),     # SKY1 (top band)
+    (13, 14, 29),     # SKY2
+    (12, 13, 26),     # SKY3
+]
+(BG, GRID, DIM, WHITE, GRAY, CYAN, BLUE, PURPLE, PINK, YELLOW, ORANGE, GREEN, RED,
+ DPURPLE, DCYAN, BLACK, SKY1, SKY2, SKY3) = range(len(BASE))
 
-# ---------------------------------------------------------------------------
-# Custom 5x7 Pixel Bitmap Font (Title Line 1)
-# ---------------------------------------------------------------------------
-FONT_5X7: Dict[str, List[str]] = {
+# 12-step saturated rainbow for the title, rings, edges, and fireworks.
+RB_N = 12
+RAINBOW_RGB = [tuple(round(v * 255) for v in colorsys.hsv_to_rgb(i / RB_N, 0.72, 1.0)) for i in range(RB_N)]
+# Aurora: 3 hues (green, teal, violet) x 3 intensities (faint, mid, core).
+AURORA_RGB = [
+    (14, 52, 44), (22, 92, 70), (40, 150, 110),
+    (12, 46, 66), (18, 82, 110), (34, 140, 170),
+    (34, 24, 72), (62, 40, 120), (110, 70, 190),
+]
+PALETTE = BASE + RAINBOW_RGB + AURORA_RGB
+RB0 = len(BASE)
+AU0 = RB0 + RB_N
+N_COLORS = len(PALETTE)
+# Every color has a CRT scanline twin (72% brightness) at index + N_COLORS.
+FULL_PALETTE = PALETTE + [tuple(int(c * 0.72) for c in rgb) for rgb in PALETTE]
+SCANLINE = bytes(i + N_COLORS if i < N_COLORS else i for i in range(256))
+
+
+def rb(i):
+    return RB0 + i % RB_N
+
+
+FONT = {
     "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
     "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
-    "C": ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+    "C": ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
     "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
     "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
-    "G": ["01111", "10000", "10000", "10111", "10001", "10001", "01110"],
+    "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
     "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
     "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
-    "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
-    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
     "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
     "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
     "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
     "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
     "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
     "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
     "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-    "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
     "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
-    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
-    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-    "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
     "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
-    " ": ["0000", "0000", "0000", "0000", "0000", "0000", "0000"],
-}
-
-# ---------------------------------------------------------------------------
-# Custom 4x5 / 5x5 Compact Pixel Bitmap Font (Subtitle, Panel Labels, Strip)
-# ---------------------------------------------------------------------------
-FONT_5: Dict[str, List[str]] = {
-    "A": ["0110", "1001", "1111", "1001", "1001"],
-    "B": ["1110", "1001", "1110", "1001", "1110"],
-    "C": ["0111", "1000", "1000", "1000", "0111"],
-    "D": ["1110", "1001", "1001", "1001", "1110"],
-    "E": ["1111", "1000", "1110", "1000", "1111"],
-    "F": ["1111", "1000", "1110", "1000", "1000"],
-    "G": ["0111", "1000", "1011", "1001", "0111"],
-    "H": ["1001", "1001", "1111", "1001", "1001"],
-    "I": ["111", "010", "010", "010", "111"],
-    "J": ["0011", "0001", "0001", "1001", "0110"],
-    "K": ["1001", "1010", "1100", "1010", "1001"],
-    "L": ["1000", "1000", "1000", "1000", "1111"],
-    "M": ["10001", "11011", "10101", "10001", "10001"],
-    "N": ["1001", "1101", "1011", "1001", "1001"],
-    "O": ["0110", "1001", "1001", "1001", "0110"],
-    "P": ["1110", "1001", "1110", "1000", "1000"],
-    "Q": ["0110", "1001", "1001", "1011", "0111"],
-    "R": ["1110", "1001", "1110", "1010", "1001"],
-    "S": ["0111", "1000", "0110", "0001", "1110"],
-    "T": ["11111", "00100", "00100", "00100", "00100"],
-    "U": ["1001", "1001", "1001", "1001", "0110"],
-    "V": ["10001", "10001", "10001", "01010", "00100"],
-    "W": ["10001", "10001", "10101", "11011", "10001"],
-    "X": ["1001", "1001", "0110", "1001", "1001"],
-    "Y": ["10001", "01010", "00100", "00100", "00100"],
-    "Z": ["1111", "0001", "0110", "1000", "1111"],
-    "0": ["0110", "1001", "1001", "1001", "0110"],
-    "1": ["010", "110", "010", "010", "111"],
-    "2": ["1110", "0001", "0110", "1000", "1111"],
-    "3": ["1110", "0001", "0110", "0001", "1110"],
-    "4": ["1001", "1001", "1111", "0001", "0001"],
-    "5": ["1111", "1000", "1110", "0001", "1110"],
-    "6": ["0111", "1000", "1110", "1001", "0110"],
-    "7": ["1111", "0001", "0010", "0100", "0100"],
-    "8": ["0110", "1001", "0110", "1001", "0110"],
-    "9": ["0110", "1001", "0111", "0001", "1110"],
-    "-": ["000", "000", "111", "000", "000"],
-    "+": ["000", "010", "111", "010", "000"],
-    ".": ["0", "0", "0", "0", "1"],
-    "|": ["1", "1", "1", "1", "1"],
-    "[": ["11", "10", "10", "10", "11"],
-    "]": ["11", "01", "01", "01", "11"],
-    "!": ["1", "1", "1", "0", "1"],
-    "Δ": ["00100", "01010", "01010", "10001", "11111"],
-    " ": ["00", "00", "00", "00", "00"],
+    "+": ["00000", "00100", "00100", "11111", "00100", "00100", "00000"],
+    ">": ["10000", "01000", "00100", "00010", "00100", "01000", "10000"],
+    " ": ["00000"] * 7,
 }
 
 
-def measure_text(text: str, font: Dict[str, List[str]], spacing: int = 1) -> int:
-    if not text:
-        return 0
-    total = 0
-    for idx, ch in enumerate(text):
-        glyph = font[ch]
-        total += len(glyph[0])
-        if idx < len(text) - 1:
-            total += spacing
-    return total
+class Canvas:
+    def __init__(self):
+        self.px = bytearray([BG]) * (W * H)
 
+    def set(self, x, y, c):
+        x, y = int(x), int(y)
+        if 0 <= x < W and 0 <= y < H:
+            self.px[y * W + x] = c
 
-def draw_text(
-    px,
-    x: int,
-    y: int,
-    text: str,
-    color: Tuple[int, int, int],
-    font: Dict[str, List[str]],
-    spacing: int = 1,
-) -> int:
-    cx = x
-    for idx, ch in enumerate(text):
-        glyph = font[ch]
-        w = len(glyph[0])
-        for row_i, row in enumerate(glyph):
-            for col_i, bit in enumerate(row):
+    def get(self, x, y):
+        return self.px[y * W + x] if 0 <= x < W and 0 <= y < H else BG
+
+    def rect(self, x, y, w, h, c):
+        x, y = int(x), int(y)
+        for j in range(h):
+            for i in range(w):
+                self.set(x + i, y + j, c)
+
+    def frame(self, x, y, w, h, c):
+        for i in range(w):
+            self.set(x + i, y, c)
+            self.set(x + i, y + h - 1, c)
+        for j in range(h):
+            self.set(x, y + j, c)
+            self.set(x + w - 1, y + j, c)
+
+    def line(self, x0, y0, x1, y1, c, dash=0, offset=0):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for k in range(int(n) + 1):
+            if dash and (k + offset) % dash >= dash // 2:
+                continue
+            col = c(k, n) if callable(c) else c
+            self.set(round(x0 + (x1 - x0) * k / n), round(y0 + (y1 - y0) * k / n), col)
+
+    def ring(self, cx, cy, r, c, step=15):
+        for a in range(0, 360, step):
+            col = c(a) if callable(c) else c
+            self.set(cx + math.cos(math.radians(a)) * r, cy + math.sin(math.radians(a)) * r, col)
+
+    def glyph(self, ch, x, y, c, scale=1):
+        for gy, row in enumerate(FONT[ch]):
+            for gx, bit in enumerate(row):
                 if bit == "1":
-                    gx = cx + col_i
-                    gy = y + row_i
-                    if 0 <= gx < BASE_W and 0 <= gy < BASE_H:
-                        px[gx, gy] = color
-        cx += w
-        if idx < len(text) - 1:
-            cx += spacing
-    return cx
+                    self.rect(x + gx * scale, y + gy * scale, scale, scale, c)
+
+    def sparkle(self, x, y, size, c):
+        """Four-point pixel star; size 0 is a dot, 1 a plus, 2 a long cross."""
+        self.set(x, y, WHITE if size else c)
+        for d in range(1, size + 1):
+            col = c if d == size else WHITE
+            for dx, dy in ((d, 0), (-d, 0), (0, d), (0, -d)):
+                self.set(x + dx, y + dy, col)
+
+    def image(self):
+        rows = []
+        for y in range(H):
+            row = bytes(b for b in self.px[y * W:(y + 1) * W] for _ in range(SCALE))
+            rows.extend([row] * (SCALE - 1))
+            rows.append(row.translate(SCANLINE))  # CRT scanline
+        img = Image.frombytes("P", (W * SCALE, H * SCALE), b"".join(rows))
+        img.putpalette([v for rgb in FULL_PALETTE for v in rgb])
+        return img
 
 
-def draw_rect(
-    draw: ImageDraw.ImageDraw,
-    x0: int,
-    y0: int,
-    x1: int,
-    y1: int,
-    fill: Tuple[int, int, int] | None = None,
-    outline: Tuple[int, int, int] | None = None,
-) -> None:
-    draw.rectangle([x0, y0, x1, y1], fill=fill, outline=outline)
+def hash01(*vals):
+    h = 2166136261
+    for v in vals:
+        h = ((h ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+    return h / 0xFFFFFFFF
 
 
-def draw_butterfly(px, cx: int, cy: int, flap: int) -> None:
-    """Draw a crisp 8-bit blue/cyan butterfly with dark outline for contrast."""
-    if flap == 0:
-        sprite = [
-            ".KK...KK.",
-            "KBBK.KBBK",
-            "KBCKGKCBK",
-            "KCCKWKCCK",
-            ".KBKGKBK.",
-            ".KCK.KCK.",
-            "..K...K..",
-        ]
-    else:
-        sprite = [
-            "..KK.KK..",
-            ".KBBKBBK.",
-            "KBCKGKCBK",
-            ".KCKWKCK.",
-            "KBCKGKCBK",
-            ".KK...KK.",
-            ".........",
-        ]
-    cmap = {"K": BG, "B": BLUE, "C": CYAN, "W": WHITE, "G": GOLD}
-    h = len(sprite)
-    w = len(sprite[0])
-    ox = cx - w // 2
-    oy = cy - h // 2
-    for r, row in enumerate(sprite):
-        for c, ch in enumerate(row):
-            if ch != ".":
-                gx, gy = ox + c, oy + r
-                if 0 <= gx < BASE_W and 0 <= gy < BASE_H:
-                    px[gx, gy] = cmap[ch]
+def wave(f, cycles=1, phase=0.0):
+    """Sine that completes an integer number of cycles per loop."""
+    return math.sin(TAU * (cycles * f / FRAMES + phase))
 
 
-def draw_cursor(px, x: int, y: int) -> None:
-    """Draw a crisp 8-bit pixel mouse pointer with dark outline."""
-    sprite = [
-        "K.....",
-        "KW....",
-        "KWW...",
-        "KWWW..",
-        "KWWWW.",
-        "KWWKKK",
-        "K.KW..",
-        "..KK..",
-    ]
-    cmap = {"K": BG, "W": WHITE}
-    for r, row in enumerate(sprite):
-        for c, ch in enumerate(row):
-            if ch != ".":
-                gx, gy = x + c, y + r
-                if 0 <= gx < BASE_W and 0 <= gy < BASE_H:
-                    px[gx, gy] = cmap[ch]
+# ---------- layout ----------
+
+ICONS = [
+    (10, 27, "ui", CYAN),
+    (32, 27, "som", GREEN),
+    (10, 49, "wt", PINK),
+    (32, 49, "eval", RED),
+]
+ENGINE = (106, 35, 22, 22)  # x, y, w, h
+EX, EY = ENGINE[0] + ENGINE[2] // 2, ENGINE[1] + ENGINE[3] // 2
+NODES = [  # x, y, color
+    (174, 46, YELLOW),  # primary locked-on UI decision target
+    (156, 31, CYAN),    # vision / Set-of-Marks feature node
+    (194, 29, PINK),    # sparse RMSNorm scalpel node
+    (212, 47, GREEN),   # ZoomVerify confirmation node
+    (190, 63, ORANGE),  # holdout validation gate node
+    (156, 61, PURPLE),  # candidate logit scoring node
+    (224, 30, BLUE),    # executed click decision node
+]
+EDGES = [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (2, 3), (1, 2), (3, 4), (4, 5), (2, 6), (3, 6)]
+BUILD_START, NODE_STEP = 10, 9
+DONE = BUILD_START + (len(NODES) - 1) * NODE_STEP  # decision graph complete (64)
+CELEBRATE = DONE + 4                                # double rainbow shockwave starts (68)
+COLLAPSE = 106                                      # nodes start collapsing cleanly
+BURST_LEN = 12
+TITLE = "WEIGHT-SPACE WSP"
 
 
-def lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
+# ---------- scene pieces ----------
+
+def draw_sky(cv, f):
+    for y in range(H):
+        band = SKY1 if y < 8 else SKY2 if y < 16 else SKY3 if y < 24 else BG
+        cv.rect(0, y, W, 1, band)
+    for y in range(28, 72, 12):  # faint floor grid, drifting slowly
+        for x in range((f // 2) % 12, W, 12):
+            cv.set(W - 1 - x, y, GRID)
 
 
-def smoothstep(t: float) -> float:
-    t = max(0.0, min(1.0, t))
-    return t * t * (3.0 - 2.0 * t)
+def draw_aurora(cv, f):
+    for x in range(W):
+        cy = 13 + 4.0 * math.sin(TAU * (x / 80 + f / FRAMES)) + 2.0 * math.sin(TAU * (x / 37 - 2 * f / FRAMES))
+        thick = 3.3 + 2.3 * math.sin(TAU * (x / 53 + 3 * f / FRAMES))
+        hue = ((x + 2 * f) % W) * 3 // W  # 0 green, 1 teal, 2 violet; drifts with time
+        for y in range(int(cy - thick), int(cy + thick) + 1):
+            d = abs(y - cy) / max(thick, 0.1)
+            level = 2 if d < 0.3 else 1 if d < 0.65 else 0
+            cv.set(x, y, AU0 + hue * 3 + level)
 
 
-def render_frame(frame: int) -> Image.Image:
-    img = Image.new("RGB", (BASE_W, BASE_H), BG)
-    draw = ImageDraw.Draw(img)
-    px = img.load()
-
-    # 1. Subtle 8-bit background grid (#0F172A)
-    for gx in range(0, BASE_W, 10):
-        draw.line([(gx, 0), (gx, BASE_H - 1)], fill=GRID)
-    for gy in range(0, BASE_H, 10):
-        draw.line([(0, gy), (BASE_W - 1, gy)], fill=GRID)
-
-    # Outer crisp frame accents (corner ticks)
-    draw.rectangle([0, 0, BASE_W - 1, BASE_H - 1], outline=GRID)
-    for cx, cy, dx, dy in [
-        (1, 1, 1, 1),
-        (BASE_W - 2, 1, -1, 1),
-        (1, BASE_H - 2, 1, -1),
-        (BASE_W - 2, BASE_H - 2, -1, -1),
-    ]:
-        for k in range(5):
-            px[cx + dx * k, cy] = BLUE
-            px[cx, cy + dy * k] = BLUE
-
-    # 2. Top Pixel Typography (5x7 Line 1 + 4x5 Line 2)
-    # Line 1: WEIGHT-SPACE PROGRAMMING (bright off-white + cyan accent)
-    l1_a = "WEIGHT-SPACE"
-    l1_b = " PROGRAMMING"
-    l1_w = measure_text(l1_a + l1_b, FONT_5X7, spacing=2)
-    l1_x = (BASE_W - l1_w) // 2
-    l1_y = 3
-    # Subtle 1px drop shadow in dark blue for razor-sharp contrast
-    draw_text(px, l1_x + 1, l1_y + 1, l1_a + l1_b, BLUE_DIM, FONT_5X7, spacing=2)
-    next_x = draw_text(px, l1_x, l1_y, l1_a, WHITE, FONT_5X7, spacing=2)
-    draw_text(px, next_x + 2, l1_y, l1_b, CYAN, FONT_5X7, spacing=2)
-
-    # Line 2: FOR COMPUTER-USE DECISION MODELS (electric blue / cyan)
-    l2_parts: Sequence[Tuple[str, Tuple[int, int, int]]] = [
-        ("FOR ", BLUE),
-        ("COMPUTER-USE", CYAN),
-        (" DECISION MODELS", BLUE),
-    ]
-    l2_full = "".join(t for t, _ in l2_parts)
-    l2_w = measure_text(l2_full, FONT_5, spacing=1)
-    l2_x = (BASE_W - l2_w) // 2
-    l2_y = 12
-    cur_x = l2_x
-    for part_text, part_col in l2_parts:
-        cur_x = draw_text(px, cur_x, l2_y, part_text, part_col, FONT_5, spacing=1) + 1
-
-    # -----------------------------------------------------------------------
-    # Animation Timeline (32 frames = 3.84s seamless loop)
-    #   Frames  0..11: WSP butterfly glides over Weight Matrix, lighting ΔW cells
-    #   Frames 12..19: Single-forward-pass bright pulse sweeps L -> C -> R
-    #   Frames 16..22: Right panel probability bars animate up ([2] 0.91 emerald)
-    #   Frames 18..21: Pixel cursor snaps onto [2] in Left Panel
-    #   Frames 22..27: CLICK spark bursts on [2], [2] glows emerald
-    #   Frames 28..31: Smooth reset to idle for seamless loop
-    # -----------------------------------------------------------------------
-
-    # Panel geometry (y = 20..75, height = 56)
-    py0, py1 = 20, 75
-    lp_x0, lp_x1 = 8, 92     # Left panel: 85px wide
-    cp_x0, cp_x1 = 106, 193  # Center panel: 88px wide
-    rp_x0, rp_x1 = 207, 291  # Right panel: 85px wide
-
-    # Compute forward-pass wave x-position (frames 12..20)
-    wave_active = 12 <= frame <= 20
-    wave_x = int(lerp(lp_x1, rp_x0 + 10, (frame - 12) / 8.0)) if wave_active else -100
-
-    # Compute bar animation factor [0..1]
-    if 16 <= frame <= 20:
-        bar_t = smoothstep((frame - 16) / 4.0)
-    elif 21 <= frame <= 27:
-        bar_t = 1.0
-    elif 28 <= frame <= 31:
-        bar_t = 1.0 - smoothstep((frame - 27) / 4.0)
-    else:
-        bar_t = 0.0
-
-    # Compute click state
-    click_active = 22 <= frame <= 27
-    click_frame = frame - 22  # 0..5
-
-    # -----------------------------------------------------------------------
-    # 3. Connecting Conduits (Left -> Center -> Right)
-    # -----------------------------------------------------------------------
-    mid_y = 49
-    for cx0, cx1 in [(lp_x1 + 1, cp_x0 - 1), (cp_x1 + 1, rp_x0 - 1)]:
-        # Base rail
-        draw.line([(cx0, mid_y), (cx1, mid_y)], fill=BORDER)
-        draw.line([(cx0, mid_y - 1), (cx1, mid_y - 1)], fill=GRID)
-        draw.line([(cx0, mid_y + 1), (cx1, mid_y + 1)], fill=GRID)
-        # Arrowhead
-        ax = cx1 - 2
-        px[ax, mid_y - 2] = SLATE
-        px[ax + 1, mid_y - 1] = SLATE
-        px[ax + 2, mid_y] = SLATE
-        px[ax + 1, mid_y + 1] = SLATE
-        px[ax, mid_y + 2] = SLATE
-
-        # Subtle ambient data pixel during non-wave frames
-        dot_x = cx0 + ((frame * 2) % max(1, (cx1 - cx0 - 2)))
-        px[dot_x, mid_y] = BLUE
-
-        # Bright single-forward-pass pulse wave traveling across conduit
-        if wave_active:
-            for wx in range(cx0, cx1 + 1):
-                dist = abs(wx - wave_x)
-                if dist <= 3:
-                    col = WHITE if dist == 0 else (CYAN if dist <= 2 else BLUE)
-                    px[wx, mid_y] = col
-                    if dist <= 1:
-                        px[wx, mid_y - 1] = CYAN
-                        px[wx, mid_y + 1] = CYAN
-            if abs(cx1 - wave_x) <= 4:
-                px[ax, mid_y - 2] = CYAN
-                px[ax + 1, mid_y - 1] = WHITE
-                px[ax + 2, mid_y] = WHITE
-                px[ax + 1, mid_y + 1] = WHITE
-                px[ax, mid_y + 2] = CYAN
-
-    # -----------------------------------------------------------------------
-    # 4. LEFT PANEL: Desktop GUI & Set-of-Marks Candidates
-    # -----------------------------------------------------------------------
-    lp_border = EMERALD if click_active else (CYAN if 12 <= frame <= 14 else BORDER)
-    draw_rect(draw, lp_x0, py0, lp_x1, py1, fill=PANEL_BG, outline=lp_border)
-    # Retro window title bar
-    draw_rect(draw, lp_x0 + 1, py0 + 1, lp_x1 - 1, py0 + 7, fill=GRID)
-    draw.line([(lp_x0 + 1, py0 + 8), (lp_x1 - 1, py0 + 8)], fill=BORDER)
-    # Window control dots
-    draw_rect(draw, lp_x0 + 3, py0 + 3, lp_x0 + 4, py0 + 4, fill=GOLD)
-    draw_rect(draw, lp_x0 + 7, py0 + 3, lp_x0 + 8, py0 + 4, fill=SLATE)
-    draw_rect(draw, lp_x0 + 11, py0 + 3, lp_x0 + 12, py0 + 4, fill=EMERALD)
-    draw_text(px, lp_x0 + 21, py0 + 2, "DESKTOP GUI", SLATE, FONT_5, spacing=1)
-
-    # 3 Candidate UI Buttons in Set-of-Marks boxes
-    btn_specs = [
-        (1, "CANCEL", py0 + 12, False),
-        (2, "SUBMIT", py0 + 26, True),
-        (3, "RESET", py0 + 40, False),
-    ]
-    for num, label, by0, is_target in btn_specs:
-        bx0, bx1 = lp_x0 + 6, lp_x1 - 6
-        by1 = by0 + 10
-        if is_target and click_active:
-            box_fill = EMERALD_DIM
-            box_outline = EMERALD if (click_frame % 2 == 0) else CYAN
-            tag_bg = EMERALD
-            tag_fg = BG
-            lbl_col = WHITE
-        elif is_target and bar_t > 0.5:
-            box_fill = (10, 26, 44)
-            box_outline = CYAN
-            tag_bg = CYAN
-            tag_fg = BG
-            lbl_col = WHITE
-        else:
-            box_fill = (12, 18, 32)
-            box_outline = BLUE if (wave_active and frame <= 14) else BORDER
-            tag_bg = BLUE_DIM
-            tag_fg = CYAN
-            lbl_col = SLATE
-
-        # SoM dashed/cornered highlight frame
-        draw_rect(draw, bx0, by0, bx1, by1, fill=box_fill, outline=box_outline)
-        # Set-of-Marks corner pixels
-        for cx, cy in [(bx0, by0), (bx1, by0), (bx0, by1), (bx1, by1)]:
-            px[cx, cy] = CYAN if (is_target and bar_t > 0.3) else BLUE
-
-        # Tag badge [1], [2], [3]
-        draw_rect(draw, bx0 + 2, by0 + 2, bx0 + 15, by1 - 2, fill=tag_bg)
-        draw_text(px, bx0 + 3, by0 + 3, f"[{num}]", tag_fg, FONT_5, spacing=1)
-        # Button label text
-        draw_text(px, bx0 + 19, by0 + 3, label, lbl_col, FONT_5, spacing=1)
-
-    # 8-bit Pixel Mouse Cursor snapping to [2]
-    idle_x, idle_y = lp_x1 - 18, py1 - 11
-    target_x, target_y = lp_x0 + 55, py0 + 31  # right on [2] SUBMIT
-    if 18 <= frame <= 21:
-        ct = smoothstep((frame - 18) / 3.0)
-        cur_cx = int(round(lerp(idle_x, target_x, ct)))
-        cur_cy = int(round(lerp(idle_y, target_y, ct)))
-    elif 22 <= frame <= 27:
-        cur_cx, cur_cy = target_x, target_y
-    elif 28 <= frame <= 31:
-        ct = smoothstep((frame - 28) / 3.0)
-        cur_cx = int(round(lerp(target_x, idle_x, ct)))
-        cur_cy = int(round(lerp(target_y, idle_y, ct)))
-    else:
-        # Subtle 1px breathing hover while waiting
-        cur_cx = idle_x + int(round(math.sin(frame * math.pi / 9.0)))
-        cur_cy = idle_y
-
-    # CLICK spark rays & badge on [2]
-    if click_active:
-        # Expanding 8-bit pixel spark around cursor tip
-        r_spark = 2 + (click_frame % 3) * 2
-        spark_col = GOLD if click_frame % 2 == 0 else CYAN
-        for sx, sy in [
-            (-r_spark, -r_spark),
-            (r_spark, -r_spark),
-            (-r_spark, r_spark),
-            (r_spark, r_spark),
-            (0, -r_spark - 1),
-            (r_spark + 1, 0),
-        ]:
-            gx, gy = cur_cx + sx, cur_cy + sy
-            if lp_x0 < gx < lp_x1 and py0 + 8 < gy < py1:
-                px[gx, gy] = spark_col
-        # Crisp CLICK! pixel popup pill positioned cleanly in open right space
-        pill_x, pill_y = lp_x1 - 31, py0 + 15
-        draw_rect(draw, pill_x - 2, pill_y - 2, pill_x + 28, pill_y + 6, fill=BG, outline=EMERALD)
-        draw_text(px, pill_x, pill_y, "CLICK!", GOLD if click_frame % 2 == 0 else WHITE, FONT_5, spacing=1)
-
-    draw_cursor(px, cur_cx, cur_cy)
-
-    # -----------------------------------------------------------------------
-    # 5. CENTER PANEL: 2B Weight Matrix (W) + WSP Edit (ΔW) + Butterfly
-    # -----------------------------------------------------------------------
-    cp_border = CYAN if (13 <= frame <= 18) else BORDER
-    draw_rect(draw, cp_x0, py0, cp_x1, py1, fill=PANEL_BG, outline=cp_border)
-    draw_rect(draw, cp_x0 + 1, py0 + 1, cp_x1 - 1, py0 + 7, fill=GRID)
-    draw.line([(cp_x0 + 1, py0 + 8), (cp_x1 - 1, py0 + 8)], fill=BORDER)
-    draw_text(px, cp_x0 + 4, py0 + 2, "2B WEIGHTS", SLATE, FONT_5, spacing=1)
-    dw_col = GOLD if (frame % 4 < 2 and frame < 18) else CYAN
-    draw_text(px, cp_x1 - 19, py0 + 2, "ΔW", dw_col, FONT_5, spacing=1)
-
-    # 10x5 grid of 6x6 weight cells (W)
-    cols, rows = 10, 5
-    cell_w, cell_h = 6, 6
-    gap_x, gap_y = 2, 2
-    grid_x0 = cp_x0 + 5
-    grid_y0 = py0 + 13
-
-    # Butterfly closed smooth Lissajous loop over the weight matrix (seamless 32 frames)
-    theta = (2.0 * math.pi * frame) / NUM_FRAMES
-    bf_fx = grid_x0 + (cols * (cell_w + gap_x) - gap_x) * (0.5 + 0.38 * math.sin(theta))
-    bf_fy = grid_y0 + (rows * (cell_h + gap_y) - gap_y) * (0.5 + 0.36 * math.sin(2.0 * theta))
-    bf_x, bf_y = int(round(bf_fx)), int(round(bf_fy))
-
-    # Sparse WSP target cells edited by the butterfly (deterministic pattern)
-    wsp_targets = {
-        (1, 1), (2, 2), (3, 1), (4, 3), (5, 2),
-        (6, 1), (7, 3), (8, 2), (4, 1), (6, 3),
-    }
-
-    for r in range(rows):
-        for c in range(cols):
-            cx0 = grid_x0 + c * (cell_w + gap_x)
-            cy0 = grid_y0 + r * (cell_h + gap_y)
-            cx1 = cx0 + cell_w - 1
-            cy1 = cy0 + cell_h - 1
-            cell_mx = cx0 + cell_w // 2
-            cell_my = cy0 + cell_h // 2
-
-            dist_bf = math.hypot(cell_mx - bf_x, cell_my - bf_y)
-            # Base deterministic weight shade
-            h_val = (c * 7 + r * 13) % 5
-            base_col = BLUE_DIM if h_val < 3 else (15, 31, 68)
-
-            # Check if lit by WSP edit (butterfly proximity or sparse edited cell)
-            if dist_bf < 9.5:
-                fill_col = GOLD if ((c + r) % 2 == 0) else CYAN
-                out_col = WHITE
-            elif (c, r) in wsp_targets and (frame >= 4):
-                # Persistent ΔW highlight pulsing subtly in cyan/gold
-                pulse_on = ((frame + c + r) % 8) < 3
-                fill_col = CYAN if pulse_on else BLUE
-                out_col = GOLD if ((frame + c) % 10 == 0) else CYAN_DIM
-            else:
-                fill_col = base_col
-                out_col = GRID
-
-            # Forward-pass wave sweeping left-to-right across the weight matrix
-            if wave_active:
-                wdist = abs(cell_mx - wave_x)
-                if wdist <= 6:
-                    fill_col = WHITE if wdist <= 2 else CYAN
-                    out_col = WHITE if wdist <= 3 else CYAN
-
-            draw_rect(draw, cx0, cy0, cx1, cy1, fill=fill_col, outline=out_col)
-
-    # Draw 8-bit blue butterfly gliding over the weight cells
-    draw_butterfly(px, bf_x, bf_y, flap=(frame // 2) % 2)
-
-    # -----------------------------------------------------------------------
-    # 6. RIGHT PANEL: Single-Forward-Pass Decision + Probability Bars
-    # -----------------------------------------------------------------------
-    rp_border = EMERALD if click_active else (CYAN if (17 <= frame <= 21) else BORDER)
-    draw_rect(draw, rp_x0, py0, rp_x1, py1, fill=PANEL_BG, outline=rp_border)
-    draw_rect(draw, rp_x0 + 1, py0 + 1, rp_x1 - 1, py0 + 7, fill=GRID)
-    draw.line([(rp_x0 + 1, py0 + 8), (rp_x1 - 1, py0 + 8)], fill=BORDER)
-    draw_text(px, rp_x0 + 5, py0 + 2, "1-PASS DECIDE", CYAN if bar_t > 0.5 else SLATE, FONT_5, spacing=1)
-
-    bar_specs = [
-        (1, 0.04, py0 + 13, False),
-        (2, 0.91, py0 + 27, True),
-        (3, 0.05, py0 + 41, False),
-    ]
-    bar_x0 = rp_x0 + 20
-    bar_max_w = 40
-    for num, prob, by0, is_winner in bar_specs:
-        # Row label [1], [2], [3]
-        tag_col = EMERALD if (is_winner and bar_t > 0.4) else SLATE
-        draw_text(px, rp_x0 + 4, by0 + 2, f"[{num}]", tag_col, FONT_5, spacing=1)
-
-        # Bar track
-        track_outline = EMERALD if (is_winner and click_active) else BORDER
-        draw_rect(draw, bar_x0, by0 + 1, bar_x0 + bar_max_w, by0 + 8, fill=BG, outline=track_outline)
-
-        # Animated filled bar width (chunky 2px pixel segments for 8-bit feel)
-        cur_prob = prob * bar_t
-        raw_w = int(round((bar_max_w - 2) * cur_prob))
-        if bar_t > 0.15 and raw_w < 2:
-            raw_w = 2
-        if raw_w > 0:
-            for seg_x in range(bar_x0 + 1, bar_x0 + 1 + raw_w):
-                if is_winner:
-                    # Emerald bar with bright cyan highlight tip
-                    is_tip = seg_x >= bar_x0 + raw_w - 3
-                    seg_col = CYAN if is_tip else EMERALD
+def draw_stars(cv, f):
+    # far layer: 1 px/frame, pattern repeats every 120 px; near layer: 2 px/frame over 240 px
+    for layer, (count, period, speed) in enumerate(((14, 120, 1), (9, 240, 2))):
+        for s in range(count):
+            x0 = int(hash01(layer, s, 1) * period)
+            y = int(hash01(layer, s, 2) * (H - 10)) + 1
+            tw = (f + int(hash01(layer, s, 3) * FRAMES)) % 30
+            for rep in range(0, W, period):
+                x = (x0 - f * speed) % period + rep
+                if cv.get(x, y) not in (BG, SKY1, SKY2, SKY3, GRID):
+                    continue
+                if layer == 1 and tw < 3:
+                    cv.sparkle(x, y, 1, rb(s))
                 else:
-                    seg_col = BLUE if bar_t > 0.5 else SLATE
-                draw.line([(seg_x, by0 + 2), (seg_x, by0 + 7)], fill=seg_col)
-                # Crisp 1px top highlight pixel on winner bar
-                if is_winner and seg_x % 3 != 0:
-                    px[seg_x, by0 + 2] = WHITE if seg_x >= bar_x0 + raw_w - 2 else CYAN
-
-        # Numeric probability readout
-        disp_val = cur_prob if bar_t > 0.05 else 0.0
-        val_str = f"{disp_val:.2f}"
-        val_col = WHITE if (is_winner and bar_t > 0.6) else (EMERALD if is_winner and bar_t > 0.2 else SLATE)
-        draw_text(px, bar_x0 + bar_max_w + 3, by0 + 2, val_str, val_col, FONT_5, spacing=1)
-
-    # -----------------------------------------------------------------------
-    # 7. Bottom Pixel Strip
-    # -----------------------------------------------------------------------
-    draw.line([(8, 78), (BASE_W - 9, 78)], fill=GRID)
-    # Subtle animated scanner pixel along bottom divider
-    scan_x = 8 + int(((BASE_W - 18) * frame) / NUM_FRAMES)
-    for dx in range(-2, 3):
-        if 8 <= scan_x + dx <= BASE_W - 9:
-            px[scan_x + dx, 78] = CYAN if dx == 0 else BLUE
-
-    strip_segments: Sequence[Tuple[str, Tuple[int, int, int]]] = [
-        ("WSP-CU-DM", WHITE),
-        (" | ", BLUE),
-        ("RUST + CANDLE", CYAN),
-        (" | ", BLUE),
-        ("LOCAL 2B", EMERALD),
-        (" | ", BLUE),
-        ("APACHE 2.0", GOLD),
-        (" | ", BLUE),
-        ("PRECONQUER", WHITE),
-    ]
-    strip_full = "".join(t for t, _ in strip_segments)
-    strip_w = measure_text(strip_full, FONT_5, spacing=1)
-    sx = (BASE_W - strip_w) // 2
-    sy = 81
-    for seg_text, seg_col in strip_segments:
-        sx = draw_text(px, sx, sy, seg_text, seg_col, FONT_5, spacing=1) + 1
-
-    # 4x nearest-neighbor upscale -> 1200x360 razor-sharp 8-bit pixels
-    return img.resize((OUT_W, OUT_H), resample=Image.Resampling.NEAREST)
+                    cv.set(x, y, WHITE if layer == 1 else GRAY if tw < 15 else DIM)
 
 
-def build_banner(out_path: Path) -> None:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    frames_rgb = [render_frame(i) for i in range(NUM_FRAMES)]
+def draw_shooting_stars(cv, f):
+    tail = [WHITE, YELLOW, ORANGE, PINK, PURPLE, DPURPLE, DIM]
+    for start, x0, y0 in ((18, 150, 0), (78, 236, 2), (100, 70, 0)):
+        t = f - start
+        if not 0 <= t < 16:
+            continue
+        hx, hy = x0 - t * 5, y0 + t * 2
+        for k, c in enumerate(tail):
+            cv.set(hx + k * 2.5, hy - k, c)
+            cv.set(hx + k * 2.5 + 1, hy - k, c)
+        cv.sparkle(hx, hy, 1, YELLOW)
 
-    # Build a single shared exact 8-bit palette from all frames to keep GIF crisp & tiny
-    palette_colors = [
-        BG, GRID, PANEL_BG, BORDER, BLUE, BLUE_DIM, BLUE_MID,
-        CYAN, CYAN_DIM, EMERALD, EMERALD_DIM, GOLD, GOLD_DIM,
-        WHITE, SLATE, (10, 26, 44), (12, 18, 32), (15, 31, 68),
-    ]
-    pal_img = Image.new("P", (1, 1))
-    flat_pal: List[int] = []
-    for r, g, b in palette_colors:
-        flat_pal.extend([r, g, b])
-    flat_pal.extend([0, 0, 0] * (256 - len(palette_colors)))
-    pal_img.putpalette(flat_pal)
 
-    frames_p = [
-        f.quantize(palette=pal_img, dither=Image.Dither.NONE)
-        for f in frames_rgb
-    ]
+def draw_title(cv, f):
+    scale = 2
+    x0 = (W - (len(TITLE) * 6 - 1) * scale) // 2
+    sweep = (f * 3) % 90 - 20  # white shine passes over the letters
+    for i, ch in enumerate(TITLE):
+        if ch == " ":
+            continue
+        x = x0 + i * 6 * scale
+        dy = round(1.6 * wave(f, 2, -i / 11))
+        y = 4 + dy
+        cv.glyph(ch, x + 2, y + 2, BLACK, scale)
+        cv.glyph(ch, x + 1, y + 1, DPURPLE, scale)
+        d = i * 6 - sweep
+        col = WHITE if 0 <= d < 8 else rb(i + f // 2) if i < 12 else rb(i + 6 + f // 2)
+        cv.glyph(ch, x, y, col, scale)
+    # sparkles around the title
+    for s in range(9):
+        cycle = (f + s * 13) % 20
+        if cycle >= 8:
+            continue
+        sx = x0 - 6 + int(hash01(s, 7) * ((len(TITLE) * 6) * scale + 12))
+        sy = 2 + int(hash01(s, 8) * 17)
+        size = (0, 1, 2, 2, 1, 1, 0, 0)[cycle]
+        cv.sparkle(sx, sy, size, rb(s * 5))
 
-    frames_p[0].save(
-        out_path,
-        save_all=True,
-        append_images=frames_p[1:],
-        duration=FRAME_MS,
-        loop=0,
-        optimize=True,
-        disposal=1,
+
+def draw_icon(cv, x, y, kind, color, f, phase):
+    y -= round(1.2 * (wave(f, 4, phase / 4) + 1) / 2)
+    pulse = (f * 2 + phase * 15) % 30 < 8  # halo flashes when a bit leaves
+    cv.frame(x - 2, y - 2, 20, 18, color if pulse else DIM)
+    cv.rect(x + 1, y + 1, 16, 14, BLACK)  # drop shadow
+    if kind == "ui":
+        # Mini desktop window with titlebar dots, UI buttons, and scanning cursor
+        cv.rect(x, y, 16, 14, BG)
+        cv.frame(x, y, 16, 14, CYAN)
+        cv.rect(x + 1, y + 1, 14, 3, GRID)
+        cv.set(x + 2, y + 2, RED)
+        cv.set(x + 4, y + 2, YELLOW)
+        cv.set(x + 6, y + 2, GREEN)
+        step = (f // 6) % 4
+        # Two clickable UI buttons inside window
+        btn1_col = CYAN if step == 1 else DIM
+        btn2_col = GREEN if step in (2, 3) else BLUE
+        cv.rect(x + 2, y + 6, 10, 2, btn1_col)
+        cv.rect(x + 2, y + 10, 10, 2, btn2_col)
+        # Scanning pixel cursor
+        cx = x + 4 + (step * 2) % 8
+        cy = y + (6 if step < 2 else 10)
+        cv.set(cx, cy, WHITE)
+        cv.set(cx + 1, cy + 1, WHITE)
+        cv.set(cx, cy + 1, YELLOW if step == 3 else WHITE)
+    elif kind == "som":
+        # Set-of-Marks zoom crosshair & target bounding box
+        cv.rect(x, y, 16, 14, DCYAN)
+        cv.frame(x, y, 16, 14, GREEN)
+        # Corner brackets of bounding box
+        for bx, by in ((x + 2, y + 2), (x + 12, y + 2), (x + 2, y + 10), (x + 12, y + 10)):
+            cv.rect(bx, by, 2, 2, YELLOW if (f // 6) % 2 else WHITE)
+        # Animated scanning crosshair
+        ox = x + 7 + round(2 * wave(f, 3, 0.0))
+        oy = y + 6 + round(1.5 * wave(f, 2, 0.25))
+        cv.line(x + 2, oy, x + 13, oy, GREEN)
+        cv.line(ox, y + 2, ox, y + 11, GREEN)
+        cv.sparkle(ox, oy, 1 if (f // 5) % 2 else 0, rb(2 + f // 5))
+    elif kind == "wt":
+        # 2B safetensors weight matrix grid with shimmering delta-W cells
+        cv.rect(x, y, 16, 14, DPURPLE)
+        cv.frame(x, y, 16, 14, PURPLE)
+        scan = (f // 3) % 12
+        for r in range(3):
+            for c in range(4):
+                idx = r * 4 + c
+                if idx == scan:
+                    cell_col = WHITE
+                elif (idx + f // 5) % 5 == 0:
+                    cell_col = rb(idx + f // 2)
+                elif (r + c) % 2 == 0:
+                    cell_col = PINK
+                else:
+                    cell_col = DIM
+                cv.rect(x + 2 + c * 3, y + 2 + r * 3 + 1, 2, 2, cell_col)
+    else:  # eval
+        # 8-benchmark animated bar meter
+        cv.rect(x, y, 16, 14, BLACK)
+        cv.frame(x, y, 16, 14, RED)
+        for i in range(6):
+            h = 3 + int(7 * (0.5 + 0.5 * wave(f, 3, i / 6)))
+            bar_col = GREEN if h >= 8 else rb(i * 2 + f // 5)
+            cv.rect(x + 2 + i * 2, y + 12 - h, 1, h, bar_col)
+            if h >= 8:
+                cv.set(x + 2 + i * 2, y + 12 - h, WHITE)
+
+
+def draw_streams(cv, f):
+    for n, (ix, iy, _, color) in enumerate(ICONS):
+        sx, sy = ix + 18, iy + 7
+        ex = ENGINE[0] - 4
+        cv.line(sx + 2, sy, ex, EY, DIM, dash=4, offset=-f)
+        for k in range(4):  # comet bits with rainbow tails
+            t = ((f * 3 + n * 15 + k * 30) % 120) / 120
+            for j, c in enumerate((WHITE, color, rb(n * 3 + k + f // 2), DIM)):
+                tj = t - j * 0.035
+                if tj < 0:
+                    continue
+                bx = sx + (ex - sx) * tj
+                by = sy + (EY - sy) * tj
+                cv.rect(bx, by, 2 if j < 2 else 1, 2 if j < 2 else 1, c)
+
+
+def draw_engine(cv, f):
+    x, y, w, h = ENGINE
+    # expanding concentric shockwave rings every 20 frames
+    for k in range(2):
+        age = (f + k * 10) % 20
+        r = 14 + age
+        col = (CYAN, CYAN, BLUE, BLUE, PURPLE, DPURPLE)[min(age // 3, 5)]
+        if age < 16:
+            cv.ring(EX, EY, r, col, step=10 if age < 8 else 20)
+    # rotating rainbow perimeter border
+    per = []
+    for i in range(w + 8):
+        per.append((x - 4 + i, y - 4))
+    for j in range(h + 8):
+        per.append((x + w + 3, y - 4 + j))
+    for i in range(w + 8):
+        per.append((x + w + 3 - i, y + h + 3))
+    for j in range(h + 8):
+        per.append((x - 4, y + h + 3 - j))
+    for p, (px, py) in enumerate(per):
+        if p % 2 == 0:
+            cv.set(px, py, rb(p // 3 - f))
+    glow = (DPURPLE, PURPLE, PINK, PURPLE)[(f // 3) % 4]
+    cv.frame(x - 2, y - 2, w + 4, h + 4, glow)
+    cv.rect(x, y, w, h, BLACK)
+    cv.frame(x, y, w, h, CYAN)
+    cv.frame(x + 1, y + 1, w - 2, h - 2, DCYAN)
+    # rotating 3x3 single-forward-pass scalpel core
+    order = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
+    head = (f // 3) % 8
+    for i, (cx, cy) in enumerate(order):
+        d = (head - i) % 8
+        c = WHITE if d == 0 else rb(f // 2 + 2) if d == 1 else rb(f // 2 + 4) if d == 2 else DIM
+        cv.rect(x + 5 + cx * 4, y + 5 + cy * 4, 3, 3, c)
+    cv.rect(x + 9, y + 9, 3, 3, YELLOW if (f // 4) % 2 else ORANGE)
+    for cx, cy in ((x, y), (x + w - 1, y), (x, y + h - 1), (x + w - 1, y + h - 1)):
+        cv.set(cx, cy, WHITE)
+    # three electrons on a tilted 3D ellipse
+    for k in range(3):
+        a = TAU * (3 * f / FRAMES + k / 3)
+        ox, oy = EX + 19 * math.cos(a), EY + 8 * math.sin(a) - 4 * math.cos(a)
+        cv.rect(ox, oy, 2, 2, (CYAN, PINK, YELLOW)[k])
+        a2 = a - 0.25
+        cv.set(EX + 19 * math.cos(a2), EY + 8 * math.sin(a2) - 4 * math.cos(a2), DIM)
+
+
+def node_alive(i, f):
+    born = BUILD_START + i * NODE_STEP
+    die = COLLAPSE + (len(NODES) - 1 - i) * 2
+    return born <= f < die
+
+
+def draw_burst(cv, nx, ny, age, seed, color):
+    """Firework: 12 sparks fly out, slow down, fall with gravity and fade."""
+    if not 0 <= age < BURST_LEN:
+        return
+    for k in range(12):
+        a = TAU * k / 12 + seed
+        sp = 1.4 + 0.8 * hash01(seed * 100 + k)
+        dist = sp * age * (1 - age / (2.4 * BURST_LEN))
+        px = nx + math.cos(a) * dist
+        py = ny + math.sin(a) * dist + 0.04 * age * age
+        c = WHITE if age < 3 else rb(k + seed * 3) if age < 7 else color if age < 10 else DIM
+        cv.set(px, py, c)
+        if age < 6:
+            cv.set(px - math.cos(a), py - math.sin(a), color)
+
+
+def draw_graph(cv, f):
+    out_x = ENGINE[0] + ENGINE[2] + 5
+    cv.line(out_x, EY, 150, EY, DIM, dash=4, offset=-f)
+    for i, (nx, ny, c) in enumerate(NODES):
+        born = BUILD_START + i * NODE_STEP
+        travel = born - NODE_STEP
+        if travel <= f < born:  # comet bit flies from the engine to spawn the node
+            t = (f - travel) / NODE_STEP
+            for j, tc in enumerate((WHITE, c, DIM)):
+                tj = max(0, t - j * 0.08)
+                cv.rect(out_x + (nx - out_x) * tj, EY + (ny - EY) * tj, 2, 2, tc)
+    complete = DONE <= f < COLLAPSE
+    for e, (a, b) in enumerate(EDGES):
+        if not (node_alive(a, f) and node_alive(b, f)):
+            continue
+        ax, ay, _ = NODES[a]
+        bx, by, _ = NODES[b]
+        if complete:
+            cv.line(ax, ay, bx, by, lambda k, n, e=e: rb(e + (k - f) // 3))
+        else:
+            cv.line(ax, ay, bx, by, GRAY)
+        if f >= DONE - NODE_STEP:  # traveling white data pulse along each edge
+            t = ((f + a * 3 + b * 5) % 15) / 15
+            cv.rect(ax + (bx - ax) * t - 0.5, ay + (by - ay) * t - 0.5, 2, 2, WHITE)
+    for i, (nx, ny, c) in enumerate(NODES):
+        born = BUILD_START + i * NODE_STEP
+        die = COLLAPSE + (len(NODES) - 1 - i) * 2
+        draw_burst(cv, nx, ny, f - born, i + 1, c)
+        draw_burst(cv, nx, ny, f - die, i + 7, DIM)
+        if not node_alive(i, f):
+            continue
+        age = f - born
+        r = 4 if i == 0 else 3
+        if age < 2:  # pop-in white flash
+            cv.rect(nx - r - 1, ny - r - 1, 2 * r + 3, 2 * r + 3, WHITE)
+            continue
+        if complete or (f // 4 + i) % 3 == 0:  # breathing halo
+            cv.ring(nx, ny, r + 2 + (f // 4 + i) % 2, c, step=30)
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if dx * dx + dy * dy <= r * r + 1:
+                    cv.set(nx + dx, ny + dy, c)
+        cv.set(nx - 1, ny - 1, WHITE)
+        cv.set(nx - 2, ny - 1, WHITE)
+        # Target lock-on crosshair ticks on the primary decision hub when complete
+        if i == 0 and complete:
+            tick_col = WHITE if (f // 3) % 2 == 0 else CYAN
+            for d in (6, 7):
+                cv.set(nx + d, ny, tick_col)
+                cv.set(nx - d, ny, tick_col)
+                cv.set(nx, ny + d, tick_col)
+                cv.set(nx, ny - d, tick_col)
+    # decision-graph-complete celebration: double rainbow shockwave + sparkle shower
+    age = f - CELEBRATE
+    if 0 <= age < 22:
+        cx, cy, _ = NODES[0]
+        for k, r in enumerate((age * 4, age * 4 - 7)):
+            if 0 < r < 90:
+                cv.ring(cx, cy, r, lambda a, k=k: rb(a // 30 + k * 6 + age), step=6 if r > 30 else 12)
+        for s in range(14):
+            sx = 140 + int(hash01(s, 40) * 98)
+            sy = 22 + int(hash01(s, 41) * 50)
+            if (age + s) % 5 < 3:
+                cv.sparkle(sx, sy, (age + s) % 5 % 3, rb(s * 2 + age))
+
+
+TAG_LEFT, TAG_RIGHT = "2B WEIGHTS", "DECISION"
+TAG_Y = 72
+TAG_W = len(TAG_LEFT) * 6 + 4 + 3 * 6 + 4 + len(TAG_RIGHT) * 6 - 1  # glyphs only, no cursor
+TAG_X = (W - TAG_W) // 2  # centered under the engine
+TAG_GAP = 7               # space between the phrase and its side rails
+
+
+def draw_rail(cv, f, x_near, x_far, side):
+    """Rainbow data rail beside the tagline; bits flow toward the phrase.
+    side=-1 is the left rail (flows right), side=1 the mirrored right rail."""
+    y = TAG_Y + 3
+    n = abs(x_far - x_near)
+    for d in range(n + 1):
+        x = x_near + side * d
+        phase = (d + f) % 6  # moving dashes: 1 px/frame, period 6 divides FRAMES
+        if phase < 3:
+            cv.set(x, y, rb(d // 4 - f // 2) if phase < 2 else DIM)
+        elif d % 2 == 0:
+            cv.set(x, y, GRID)
+    # end caps: a small diamond far out, a chevron pointing at the phrase
+    fx = x_far
+    glow = (f // 5 + (side > 0)) % 2
+    for dx, dy in ((0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (-1, 1), (1, 1), (0, 2)):
+        cv.set(fx + dx, y + dy, rb(f // 5 + (6 if side > 0 else 0)))
+    cv.set(fx, y, WHITE if glow else YELLOW)
+    for k in range(3):
+        cv.set(x_near - side * k, y - 2 + k, WHITE if k == 2 else GRAY)
+        cv.set(x_near - side * k, y + 2 - k, WHITE if k == 2 else GRAY)
+    # a twinkle hops along the rail
+    tx = x_near + side * (((f * 2) % (n * 2)) // 2 if n else 0)
+    if (f // 2) % 4 == 0:
+        cv.sparkle(tx, y, 1, rb(f // 5 + (3 if side > 0 else 9)))
+
+
+def draw_tagline(cv, f):
+    y = TAG_Y
+    x0 = TAG_X
+    for i, ch in enumerate(TAG_LEFT):
+        cv.glyph(ch, x0 + i * 6, y, GRAY)
+    arrow_x = x0 + len(TAG_LEFT) * 6 + 4
+    for k in range(3):
+        on = (f // 3 - k) % 3
+        cv.glyph(">", arrow_x + k * 6, y, (rb(6 + k * 2 + f // 2), DIM, GRID)[on])
+    rx = arrow_x + 3 * 6 + 4
+    for i, ch in enumerate(TAG_RIGHT):
+        cv.glyph(ch, rx + i * 6 + 1, y + 1, DPURPLE)
+        cv.glyph(ch, rx + i * 6, y, rb(i - f // 2))
+    if (f // 6) % 2 == 0:  # blinking terminal cursor
+        cv.rect(rx + len(TAG_RIGHT) * 6, y, 4, 7, WHITE)
+    # symmetric rails fill the bottom corners so the phrase sits in a balanced frame
+    draw_rail(cv, f, x0 - TAG_GAP, 8, -1)
+    draw_rail(cv, f, x0 + TAG_W + TAG_GAP, W - 9, 1)
+
+
+def render(f):
+    cv = Canvas()
+    draw_sky(cv, f)
+    draw_aurora(cv, f)
+    draw_stars(cv, f)
+    draw_shooting_stars(cv, f)
+    draw_title(cv, f)
+    draw_streams(cv, f)
+    for n, (ix, iy, kind, color) in enumerate(ICONS):
+        draw_icon(cv, ix, iy, kind, color, f, n)
+    draw_engine(cv, f)
+    draw_graph(cv, f)
+    draw_tagline(cv, f)
+    return cv.image()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "assets", "banner.gif"))
+    args = ap.parse_args()
+    frames = [render(f) for f in range(FRAMES)]
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    frames[0].save(
+        args.out, save_all=True, append_images=frames[1:], duration=FRAME_MS,
+        loop=0, optimize=True, disposal=1,  # optimize trims the palette to used colors
     )
-
-
-def main() -> None:
-    repo_root = Path(__file__).resolve().parent.parent
-    out_path = repo_root / "assets" / "banner.gif"
-    build_banner(out_path)
-    size_kb = out_path.stat().st_size / 1024.0
-    print(f"Generated {out_path} ({OUT_W}x{OUT_H}, {NUM_FRAMES} frames @ {FRAME_MS}ms, {size_kb:.1f} KB)")
+    print(f"[generate_banner] wrote {args.out}: {W * SCALE}x{H * SCALE}, {FRAMES} frames, "
+          f"{N_COLORS} colors (+scanline twins), {os.path.getsize(args.out)} bytes", file=sys.stderr)
 
 
 if __name__ == "__main__":
