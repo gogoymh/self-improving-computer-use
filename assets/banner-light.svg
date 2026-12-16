@@ -1,0 +1,414 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 280" width="960" height="280" role="img" aria-label="wsp-cu-dm: sparse weight edits guide a single UI click">
+  <!-- Wordmark paths converted from Inter Medium (SIL Open Font License 1.1) -->
+  <defs>
+    <radialGradient id="bgWash-light" cx="74%" cy="54%" r="58%">
+      <stop offset="0%" stop-color="#f4f6f9" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="goldHalo-light" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#dba021" stop-opacity="0.88" />
+      <stop offset="55%" stop-color="#c2880f" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#c2880f" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldLine-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c2880f" stop-opacity="0.45" />
+      <stop offset="65%" stop-color="#dba021" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#c2880f" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="goldPulse-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9e6b05" stop-opacity="0.2" />
+      <stop offset="55%" stop-color="#dba021" stop-opacity="1" />
+      <stop offset="100%" stop-color="#c2880f" stop-opacity="0.95" />
+    </linearGradient>
+    <filter id="btnShadow-light" x="-18%" y="-30%" width="136%" height="180%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="rgba(31, 35, 40, 0.08)" flood-opacity="1" />
+    </filter>
+    <filter id="cursorShadow-light" x="-40%" y="-40%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="rgba(31, 35, 40, 0.08)" flood-opacity="1" />
+    </filter>
+  </defs>
+
+  <style>
+    .sdot, .shalo, .btn-wrap, .click-ring, .bus-node, .btn-dot, .btn-glow-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    @keyframes dotGold0 {
+      0%, 8.0% { fill: #c4ccd5; transform: scale(1); }
+      13.5%, 80% { fill: #c2880f; transform: scale(1.36); }
+      91%, 100% { fill: #c4ccd5; transform: scale(1); }
+    }
+    @keyframes halo0 {
+      0%, 8.0% { opacity: 0; transform: scale(0.7); }
+      13.5%, 79% { opacity: 0.36; transform: scale(1); }
+      91%, 100% { opacity: 0; transform: scale(0.7); }
+    }
+    @keyframes pulse0 {
+      0%, 20.0% { stroke-dashoffset: 66.0; opacity: 0; }
+      22.5% { opacity: 1; }
+      36.0% { opacity: 1; }
+      38.0%, 100% { stroke-dashoffset: -493.1; opacity: 0; }
+    }
+    @keyframes trace0 {
+      0%, 24.0% { opacity: 0; }
+      40.0%, 78% { opacity: 0.56; }
+      90%, 100% { opacity: 0; }
+    }
+    .sdot.d0 { animation: dotGold0 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .shalo.h0 { animation: halo0 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .gold-pulse.p0 { animation: pulse0 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .gold-trace.t0 { animation: trace0 7.2s ease-in-out infinite; }
+    @keyframes dotGold1 {
+      0%, 9.9% { fill: #c4ccd5; transform: scale(1); }
+      15.4%, 80% { fill: #c2880f; transform: scale(1.36); }
+      91%, 100% { fill: #c4ccd5; transform: scale(1); }
+    }
+    @keyframes halo1 {
+      0%, 9.9% { opacity: 0; transform: scale(0.7); }
+      15.4%, 79% { opacity: 0.36; transform: scale(1); }
+      91%, 100% { opacity: 0; transform: scale(0.7); }
+    }
+    @keyframes pulse1 {
+      0%, 21.5% { stroke-dashoffset: 66.0; opacity: 0; }
+      24.0% { opacity: 1; }
+      37.5% { opacity: 1; }
+      39.5%, 100% { stroke-dashoffset: -395.5; opacity: 0; }
+    }
+    @keyframes trace1 {
+      0%, 25.5% { opacity: 0; }
+      41.5%, 78% { opacity: 0.56; }
+      90%, 100% { opacity: 0; }
+    }
+    .sdot.d1 { animation: dotGold1 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .shalo.h1 { animation: halo1 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .gold-pulse.p1 { animation: pulse1 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .gold-trace.t1 { animation: trace1 7.2s ease-in-out infinite; }
+    @keyframes dotGold2 {
+      0%, 11.8% { fill: #c4ccd5; transform: scale(1); }
+      17.3%, 80% { fill: #c2880f; transform: scale(1.36); }
+      91%, 100% { fill: #c4ccd5; transform: scale(1); }
+    }
+    @keyframes halo2 {
+      0%, 11.8% { opacity: 0; transform: scale(0.7); }
+      17.3%, 79% { opacity: 0.36; transform: scale(1); }
+      91%, 100% { opacity: 0; transform: scale(0.7); }
+    }
+    @keyframes pulse2 {
+      0%, 23.0% { stroke-dashoffset: 66.0; opacity: 0; }
+      25.5% { opacity: 1; }
+      39.0% { opacity: 1; }
+      41.0%, 100% { stroke-dashoffset: -331.0; opacity: 0; }
+    }
+    @keyframes trace2 {
+      0%, 27.0% { opacity: 0; }
+      43.0%, 78% { opacity: 0.56; }
+      90%, 100% { opacity: 0; }
+    }
+    .sdot.d2 { animation: dotGold2 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .shalo.h2 { animation: halo2 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .gold-pulse.p2 { animation: pulse2 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .gold-trace.t2 { animation: trace2 7.2s ease-in-out infinite; }
+    @keyframes dotGold3 {
+      0%, 13.7% { fill: #c4ccd5; transform: scale(1); }
+      19.2%, 80% { fill: #c2880f; transform: scale(1.36); }
+      91%, 100% { fill: #c4ccd5; transform: scale(1); }
+    }
+    @keyframes halo3 {
+      0%, 13.7% { opacity: 0; transform: scale(0.7); }
+      19.2%, 79% { opacity: 0.36; transform: scale(1); }
+      91%, 100% { opacity: 0; transform: scale(0.7); }
+    }
+    @keyframes pulse3 {
+      0%, 24.5% { stroke-dashoffset: 66.0; opacity: 0; }
+      27.0% { opacity: 1; }
+      40.5% { opacity: 1; }
+      42.5%, 100% { stroke-dashoffset: -426.2; opacity: 0; }
+    }
+    @keyframes trace3 {
+      0%, 28.5% { opacity: 0; }
+      44.5%, 78% { opacity: 0.56; }
+      90%, 100% { opacity: 0; }
+    }
+    .sdot.d3 { animation: dotGold3 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .shalo.h3 { animation: halo3 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .gold-pulse.p3 { animation: pulse3 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .gold-trace.t3 { animation: trace3 7.2s ease-in-out infinite; }
+    @keyframes dotGold4 {
+      0%, 15.6% { fill: #c4ccd5; transform: scale(1); }
+      21.1%, 80% { fill: #c2880f; transform: scale(1.36); }
+      91%, 100% { fill: #c4ccd5; transform: scale(1); }
+    }
+    @keyframes halo4 {
+      0%, 15.6% { opacity: 0; transform: scale(0.7); }
+      21.1%, 79% { opacity: 0.36; transform: scale(1); }
+      91%, 100% { opacity: 0; transform: scale(0.7); }
+    }
+    @keyframes pulse4 {
+      0%, 26.0% { stroke-dashoffset: 66.0; opacity: 0; }
+      28.5% { opacity: 1; }
+      42.0% { opacity: 1; }
+      44.0%, 100% { stroke-dashoffset: -373.0; opacity: 0; }
+    }
+    @keyframes trace4 {
+      0%, 30.0% { opacity: 0; }
+      46.0%, 78% { opacity: 0.56; }
+      90%, 100% { opacity: 0; }
+    }
+    .sdot.d4 { animation: dotGold4 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .shalo.h4 { animation: halo4 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .gold-pulse.p4 { animation: pulse4 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .gold-trace.t4 { animation: trace4 7.2s ease-in-out infinite; }
+
+    @keyframes busNodeGlow {
+      0%, 34% { fill: #e6eaef; stroke: #e1e6ec; transform: scale(1); }
+      43%, 78% { fill: #c2880f; stroke: #dba021; transform: scale(1.28); }
+      90%, 100% { fill: #e6eaef; stroke: #e1e6ec; transform: scale(1); }
+    }
+    .bus-node {
+      animation: busNodeGlow 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes btnSurface {
+      0%, 40% { fill: #ffffff; stroke: #cfd7df; }
+      46%, 57% { fill: #ffffff; stroke: #c2880f; }
+      61%, 80% { fill: #fdf9ef; stroke: #c2880f; }
+      91%, 100% { fill: #ffffff; stroke: #cfd7df; }
+    }
+    .btn-surface {
+      animation: btnSurface 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes btnPress {
+      0%, 58% { transform: scale(1); }
+      61.5% { transform: scale(0.972); }
+      66.5%, 100% { transform: scale(1); }
+    }
+    .btn-wrap {
+      animation: btnPress 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes btnBar {
+      0%, 57% { fill: #8c959f; }
+      61%, 80% { fill: #b87e0a; }
+      91%, 100% { fill: #8c959f; }
+    }
+    .btn-bar {
+      animation: btnBar 7.2s ease-in-out infinite;
+    }
+
+    @keyframes btnCheck {
+      0%, 58% { opacity: 0; transform: scale(0.72); }
+      63%, 80% { opacity: 1; transform: scale(1); }
+      90%, 100% { opacity: 0; transform: scale(0.85); }
+    }
+    .btn-dot {
+      animation: btnCheck 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes btnGlowRing {
+      0%, 59% { opacity: 0; transform: scale(0.96); }
+      62% { opacity: 0.55; transform: scale(1.01); }
+      75% { opacity: 0; transform: scale(1.08); }
+      100% { opacity: 0; transform: scale(1.08); }
+    }
+    .btn-glow-ring {
+      animation: btnGlowRing 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+
+    @keyframes clickRipple {
+      0%, 60% { opacity: 0; transform: scale(0.32); }
+      63% { opacity: 0.78; transform: scale(0.85); }
+      74% { opacity: 0; transform: scale(2.15); }
+      100% { opacity: 0; transform: scale(2.15); }
+    }
+    .click-ring {
+      animation: clickRipple 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+
+    @keyframes cursorMove {
+      0%, 40% { transform: translate(44px, 40px); }
+      56%, 81% { transform: translate(0px, 0px); }
+      94%, 100% { transform: translate(44px, 40px); }
+    }
+    .cursor-move {
+      animation: cursorMove 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes cursorClick {
+      0%, 58.5% { transform: scale(1); }
+      61.5% { transform: scale(0.88); }
+      66%, 100% { transform: scale(1); }
+    }
+    .cursor-press {
+      transform-origin: 0px 0px;
+      animation: cursorClick 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sdot, .shalo, .gold-pulse, .gold-trace, .bus-node,
+      .btn-surface, .btn-wrap, .btn-bar, .btn-dot,
+      .btn-glow-ring, .click-ring, .cursor-move, .cursor-press {
+        animation: none !important;
+      }
+      .sdot {
+        fill: #c2880f !important;
+        transform: scale(1.36) !important;
+      }
+      .shalo {
+        opacity: 0.36 !important;
+        transform: scale(1) !important;
+      }
+      .gold-trace {
+        opacity: 0.64 !important;
+      }
+      .gold-pulse {
+        opacity: 0 !important;
+      }
+      .bus-node {
+        fill: #c2880f !important;
+        stroke: #dba021 !important;
+        transform: scale(1.22) !important;
+      }
+      .btn-surface {
+        fill: #fdf9ef !important;
+        stroke: #c2880f !important;
+      }
+      .btn-bar {
+        fill: #b87e0a !important;
+      }
+      .btn-dot {
+        opacity: 1 !important;
+        transform: scale(1) !important;
+      }
+      .btn-glow-ring {
+        opacity: 0.25 !important;
+        transform: scale(1.03) !important;
+      }
+      .click-ring {
+        opacity: 0 !important;
+      }
+      .cursor-move {
+        transform: translate(0px, 0px) !important;
+      }
+      .cursor-press {
+        transform: scale(1) !important;
+      }
+    }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="960" height="280" rx="16" fill="#ffffff" />
+  <rect x="0" y="0" width="960" height="280" rx="16" fill="url(#bgWash-light)" />
+  <rect x="0.5" y="0.5" width="959" height="279" rx="15.5" fill="none" stroke="#e1e6ec" />
+
+  <!-- Wordmark: wsp-cu-dm (aligned with left edge of weight grid) -->
+  <g transform="translate(88, 52)">
+    <path d="M3.8 0 0.4 -11.1H2.7L4 -6.5Q4.3 -5.4 4.6 -4.2Q4.9 -3 5.2 -1.6H4.8Q5.1 -2.9 5.4 -4.2Q5.8 -5.4 6.1 -6.5L7.3 -11.1H9.5L10.7 -6.5Q11 -5.4 11.3 -4.2Q11.6 -3 11.9 -1.6H11.6Q11.9 -2.9 12.2 -4.2Q12.5 -5.4 12.8 -6.5L14 -11.1H16.4L13 0H10.7L9.3 -4.8Q9.1 -5.5 8.9 -6.3Q8.7 -7.1 8.5 -7.9Q8.3 -8.6 8.1 -9.4H8.6Q8.4 -8.6 8.2 -7.9Q8 -7.1 7.8 -6.3Q7.6 -5.5 7.4 -4.8L6 0Z M21.8 0.2Q20.6 0.2 19.6 -0.1Q18.6 -0.5 18 -1.3Q17.4 -2 17.3 -3.1L19.4 -3.3Q19.5 -2.4 20.2 -2Q20.8 -1.5 21.8 -1.5Q22.9 -1.5 23.5 -2Q24.1 -2.4 24.1 -3Q24.1 -3.6 23.7 -3.9Q23.3 -4.3 22.5 -4.4L20.7 -4.9Q19.1 -5.2 18.3 -6Q17.5 -6.8 17.5 -8Q17.5 -9 18.1 -9.7Q18.6 -10.5 19.6 -10.9Q20.5 -11.3 21.8 -11.3Q23 -11.3 24 -10.9Q24.9 -10.5 25.4 -9.8Q26 -9.1 26.1 -8.1L24.1 -7.9Q24 -8.6 23.4 -9.1Q22.8 -9.6 21.8 -9.6Q20.9 -9.6 20.3 -9.1Q19.7 -8.7 19.7 -8.1Q19.7 -7.5 20.2 -7.2Q20.6 -6.8 21.4 -6.6L23.2 -6.2Q24.8 -5.9 25.6 -5.1Q26.3 -4.4 26.3 -3.2Q26.3 -2.2 25.8 -1.4Q25.2 -0.6 24.2 -0.2Q23.1 0.2 21.8 0.2Z M28.2 4.3V-11.1H30.3V-9.4H30.4Q30.7 -9.9 31.1 -10.3Q31.6 -10.8 32.2 -11Q32.9 -11.3 33.7 -11.3Q35.1 -11.3 36.2 -10.6Q37.3 -9.9 37.9 -8.6Q38.5 -7.3 38.5 -5.5Q38.5 -3.8 37.9 -2.5Q37.3 -1.2 36.2 -0.5Q35.1 0.2 33.7 0.2Q32.9 0.2 32.2 -0.1Q31.6 -0.3 31.2 -0.8Q30.7 -1.2 30.4 -1.7H30.4V4.3ZM33.3 -1.7Q34.2 -1.7 34.9 -2.1Q35.5 -2.6 35.9 -3.5Q36.2 -4.4 36.2 -5.6Q36.2 -6.7 35.9 -7.6Q35.5 -8.5 34.9 -8.9Q34.2 -9.4 33.3 -9.4Q32.3 -9.4 31.7 -8.9Q31 -8.4 30.6 -7.6Q30.3 -6.7 30.3 -5.6Q30.3 -4.4 30.6 -3.5Q31 -2.6 31.7 -2.2Q32.3 -1.7 33.3 -1.7Z M47 -7.2V-5.3H40.2V-7.2Z M54 0.2Q52.5 0.2 51.3 -0.5Q50.1 -1.2 49.5 -2.5Q48.8 -3.8 48.8 -5.5Q48.8 -7.2 49.5 -8.5Q50.1 -9.8 51.3 -10.6Q52.5 -11.3 54 -11.3Q55 -11.3 55.8 -11Q56.6 -10.8 57.2 -10.3Q57.8 -9.8 58.2 -9.1Q58.7 -8.4 58.8 -7.6L56.7 -7.4Q56.6 -7.8 56.3 -8.2Q56.1 -8.6 55.8 -8.9Q55.5 -9.1 55 -9.3Q54.6 -9.4 54.1 -9.4Q53.1 -9.4 52.4 -8.9Q51.7 -8.4 51.4 -7.5Q51 -6.7 51 -5.5Q51 -4.4 51.4 -3.5Q51.7 -2.6 52.4 -2.1Q53.1 -1.6 54.1 -1.6Q54.6 -1.6 55 -1.8Q55.5 -1.9 55.8 -2.2Q56.1 -2.5 56.3 -2.9Q56.6 -3.3 56.7 -3.7L58.8 -3.5Q58.7 -2.7 58.3 -2Q57.9 -1.3 57.2 -0.8Q56.6 -0.3 55.8 0Q55 0.2 54 0.2Z M64.5 0.2Q63.4 0.2 62.5 -0.3Q61.6 -0.8 61.1 -1.8Q60.6 -2.7 60.6 -4.1V-11.1H62.8V-4.4Q62.8 -3.1 63.4 -2.4Q64.1 -1.8 65.2 -1.8Q65.9 -1.8 66.5 -2.1Q67.1 -2.4 67.5 -3Q67.8 -3.7 67.8 -4.6V-11.1H70V0H67.9L67.9 -2.7H68.3Q67.7 -1.2 66.8 -0.5Q65.8 0.2 64.5 0.2Z M79.1 -7.2V-5.3H72.3V-7.2Z M85.6 0.2Q84.2 0.2 83.2 -0.5Q82.1 -1.2 81.5 -2.5Q80.9 -3.8 80.9 -5.5Q80.9 -7.3 81.5 -8.6Q82.1 -9.9 83.2 -10.6Q84.2 -11.3 85.6 -11.3Q86.5 -11.3 87.1 -11Q87.8 -10.8 88.2 -10.3Q88.7 -9.9 88.9 -9.4H89V-15.3H91.2V0H89.1V-1.7H89Q88.7 -1.2 88.2 -0.8Q87.8 -0.3 87.1 -0.1Q86.5 0.2 85.6 0.2ZM86.1 -1.7Q87 -1.7 87.7 -2.2Q88.4 -2.6 88.7 -3.5Q89.1 -4.4 89.1 -5.6Q89.1 -6.7 88.7 -7.6Q88.4 -8.4 87.7 -8.9Q87 -9.4 86.1 -9.4Q85.2 -9.4 84.5 -8.9Q83.8 -8.5 83.5 -7.6Q83.1 -6.7 83.1 -5.6Q83.1 -4.4 83.5 -3.5Q83.9 -2.6 84.5 -2.1Q85.2 -1.7 86.1 -1.7Z M93.6 0V-11.1H95.7L95.7 -8.7H95.5Q95.8 -9.5 96.3 -10.1Q96.8 -10.7 97.5 -11Q98.2 -11.3 98.9 -11.3Q100.2 -11.3 101 -10.6Q101.9 -9.8 102.1 -8.6H101.8Q102 -9.4 102.5 -10Q103.1 -10.7 103.8 -11Q104.6 -11.3 105.5 -11.3Q106.5 -11.3 107.3 -10.9Q108.1 -10.4 108.6 -9.6Q109.1 -8.7 109.1 -7.4V0H106.9V-7.2Q106.9 -8.3 106.3 -8.9Q105.6 -9.4 104.7 -9.4Q104 -9.4 103.5 -9.1Q103 -8.8 102.7 -8.2Q102.4 -7.7 102.4 -7V0H100.3V-7.3Q100.3 -8.3 99.7 -8.8Q99.1 -9.4 98.1 -9.4Q97.5 -9.4 97 -9.1Q96.4 -8.8 96.1 -8.2Q95.8 -7.6 95.8 -6.8V0Z" fill="#1f2328" />
+  </g>
+
+  <!-- Subtle static guide paths from sparse weights to button -->
+  <g>
+    <path d="M 154.0 96.0 C 343.3 96.0 377.1 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="#e6eaef" stroke-width="1.25" stroke-linecap="round" />
+    <path d="M 247.0 126.0 C 384.2 126.0 408.7 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="#e6eaef" stroke-width="1.25" stroke-linecap="round" />
+    <path d="M 309.0 156.0 C 411.5 156.0 429.8 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="#e6eaef" stroke-width="1.25" stroke-linecap="round" />
+    <path d="M 216.0 186.0 C 370.6 186.0 398.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="#e6eaef" stroke-width="1.25" stroke-linecap="round" />
+    <path d="M 278.0 216.0 C 397.8 216.0 419.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="#e6eaef" stroke-width="1.25" stroke-linecap="round" />
+  </g>
+
+  <!-- Illuminated gold traces and traveling light pulses -->
+  <g>
+    <path class="gold-trace t0" d="M 154.0 96.0 C 343.3 96.0 377.1 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldLine-light)" stroke-width="1.45" stroke-linecap="round" />
+    <path class="gold-trace t1" d="M 247.0 126.0 C 384.2 126.0 408.7 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldLine-light)" stroke-width="1.45" stroke-linecap="round" />
+    <path class="gold-trace t2" d="M 309.0 156.0 C 411.5 156.0 429.8 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldLine-light)" stroke-width="1.45" stroke-linecap="round" />
+    <path class="gold-trace t3" d="M 216.0 186.0 C 370.6 186.0 398.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldLine-light)" stroke-width="1.45" stroke-linecap="round" />
+    <path class="gold-trace t4" d="M 278.0 216.0 C 397.8 216.0 419.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldLine-light)" stroke-width="1.45" stroke-linecap="round" />
+    <path class="gold-pulse p0" d="M 154.0 96.0 C 343.3 96.0 377.1 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldPulse-light)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="66 559.1" stroke-dashoffset="66.0" />
+    <path class="gold-pulse p1" d="M 247.0 126.0 C 384.2 126.0 408.7 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldPulse-light)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="66 461.5" stroke-dashoffset="66.0" />
+    <path class="gold-pulse p2" d="M 309.0 156.0 C 411.5 156.0 429.8 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldPulse-light)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="66 397.0" stroke-dashoffset="66.0" />
+    <path class="gold-pulse p3" d="M 216.0 186.0 C 370.6 186.0 398.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldPulse-light)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="66 492.2" stroke-dashoffset="66.0" />
+    <path class="gold-pulse p4" d="M 278.0 216.0 C 397.8 216.0 419.2 156.0 492.0 156.0 L 640.0 156.0" fill="none" stroke="url(#goldPulse-light)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="66 439.0" stroke-dashoffset="66.0" />
+  </g>
+
+  <!-- Convergence node on the bus -->
+  <circle class="bus-node" cx="492" cy="156" r="3.6" fill="#e6eaef" stroke="#e1e6ec" stroke-width="1.2" />
+
+  <!-- Calm monochrome weight grid -->
+  <g>
+    <circle cx="92" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="123" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="185" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="216" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="247" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="278" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="309" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="340" cy="96" r="3.5" fill="#c4ccd5" />
+    <circle cx="92" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="123" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="154" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="185" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="216" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="278" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="309" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="340" cy="126" r="3.5" fill="#c4ccd5" />
+    <circle cx="92" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="123" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="154" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="185" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="216" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="247" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="278" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="340" cy="156" r="3.5" fill="#c4ccd5" />
+    <circle cx="92" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="123" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="154" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="185" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="247" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="278" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="309" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="340" cy="186" r="3.5" fill="#c4ccd5" />
+    <circle cx="92" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="123" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="154" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="185" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="216" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="247" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="309" cy="216" r="3.5" fill="#c4ccd5" />
+    <circle cx="340" cy="216" r="3.5" fill="#c4ccd5" />
+  </g>
+
+  <!-- Sparse edited weights (turn gold) -->
+  <g>
+    <circle class="shalo h0" cx="154" cy="96" r="10.5" fill="url(#goldHalo-light)" />
+    <circle class="sdot d0" cx="154" cy="96" r="3.6" fill="#c4ccd5" />
+    <circle class="shalo h1" cx="247" cy="126" r="10.5" fill="url(#goldHalo-light)" />
+    <circle class="sdot d1" cx="247" cy="126" r="3.6" fill="#c4ccd5" />
+    <circle class="shalo h2" cx="309" cy="156" r="10.5" fill="url(#goldHalo-light)" />
+    <circle class="sdot d2" cx="309" cy="156" r="3.6" fill="#c4ccd5" />
+    <circle class="shalo h3" cx="216" cy="186" r="10.5" fill="url(#goldHalo-light)" />
+    <circle class="sdot d3" cx="216" cy="186" r="3.6" fill="#c4ccd5" />
+    <circle class="shalo h4" cx="278" cy="216" r="10.5" fill="url(#goldHalo-light)" />
+    <circle class="sdot d4" cx="278" cy="216" r="3.6" fill="#c4ccd5" />
+  </g>
+
+  <!-- Single simple UI button -->
+  <g class="btn-wrap">
+    <rect class="btn-glow-ring" x="635" y="122" width="210" height="68" rx="19" fill="none" stroke="#c2880f" stroke-width="1.5" opacity="0" />
+    <rect class="btn-surface" x="640" y="127" width="200" height="58" rx="15" fill="#ffffff" stroke="#cfd7df" stroke-width="1.5" filter="url(#btnShadow-light)" />
+    <!-- Minimal abstract button affordance (no text) -->
+    <circle class="btn-dot" cx="674" cy="156" r="4.8" fill="#c2880f" opacity="0" />
+    <rect class="btn-bar" x="692" y="152.5" width="96" height="7" rx="3.5" fill="#8c959f" />
+  </g>
+
+  <!-- Click ripple centered at exact cursor contact tip -->
+  <circle class="click-ring" cx="766.0" cy="157.0" r="12" fill="none" stroke="#c2880f" stroke-width="1.8" opacity="0" />
+
+  <!-- Precision pointer cursor (origin at tip 0,0 for exact scale-press) -->
+  <g transform="translate(766.0, 157.0)">
+    <g class="cursor-move">
+      <g class="cursor-press" filter="url(#cursorShadow-light)">
+        <path d="M 0 0 l 0 24.5 l 5.8 -5.4 l 4.1 8.9 l 3.8 -1.7 l -4.1 -8.9 l 7.9 -0.6 z" fill="#1f2328" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
+      </g>
+    </g>
+  </g>
+</svg>
