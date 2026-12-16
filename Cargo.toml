@@ -1,14 +1,14 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/wsp-core",
-    "crates/wsp-engine",
-    "crates/wsp-bench",
-    "crates/wsp-wsp",
-    "crates/wsp-publish",
-    "crates/wsp-cli",
-    "crates/wsp-testkit",
-    "crates/wsp-mcp",
+    "crates/sicu-core",
+    "crates/sicu-engine",
+    "crates/sicu-bench",
+    "crates/sicu-tune",
+    "crates/sicu-publish",
+    "crates/sicu-cli",
+    "crates/sicu-testkit",
+    "crates/sicu-mcp",
 ]
 
 [workspace.package]

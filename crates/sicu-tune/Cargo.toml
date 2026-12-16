@@ -1,0 +1,25 @@
+[package]
+name = "sicu-tune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+safetensors.workspace = true
+memmap2.workspace = true
+half.workspace = true
+rayon.workspace = true
+chrono.workspace = true
+candle-core.workspace = true
+candle-nn.workspace = true
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+sicu-bench = { path = "../sicu-bench" }
+
+[dev-dependencies]
+tempfile.workspace = true
+sicu-testkit = { path = "../sicu-testkit" }
