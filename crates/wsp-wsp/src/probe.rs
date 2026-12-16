@@ -224,8 +224,9 @@ pub fn build_scalpel_channel_scales(
 }
 
 /// Fit smooth L2-regularized, option-index-invariant diagonal channel scales `d in R^{hidden_size}`
-/// maximizing pairwise logistic margin `sum_{i, c != g_i} log sigmoid(d · ((W[g_i] - W[c]) * h_i))
-/// - 0.5 * lambda * ||d - 1||^2` strictly on Exploration traces.
+/// maximizing pairwise logistic margin
+/// `sum_{i, c != g_i} log sigmoid(d · ((W[g_i] - W[c]) * h_i)) - 0.5 * lambda * ||d - 1||^2`
+/// strictly on `train` traces.
 pub fn fit_l2_diagonal_channel_scales(
     traces: &[SampleTrace],
     readout_w: &[f32],
@@ -463,6 +464,8 @@ mod tests {
         };
         let scales = fit_l2_diagonal_channel_scales(&[trace], &normed, 4, 10.0, 20, 0.05);
         assert_eq!(scales.len(), 4);
-        assert!(scales.iter().all(|v| v.is_finite() && *v >= 0.2 && *v <= 2.5));
+        assert!(scales
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.2 && *v <= 2.5));
     }
 }

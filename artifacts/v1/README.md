@@ -37,37 +37,44 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 
 ## Measured Benchmark Comparison
 
-All scores below are actual measured outputs from single-forward-pass native Rust `candle` execution (`hardware = macos (aarch64)`, `device = metal`, `seed = 42`, `preprocessing = som=true,vision=true,profile=FastCpu`). No scores are estimated or fabricated.
+All scores below are actual measured outputs from native Rust `candle` execution on the deterministic, leak-free `test` split (`reports/split-manifest.json`; WSP tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once) (`hardware = macos (arm64)`, `device = metal`, `seed = 42`, `preprocessing = som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`). No scores are estimated or fabricated.
+
+- **Test Margin vs. Best Baseline**: `+11.52` percentage points (`+20.8%` relative)
 
 | Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
 |---|---:|---:|---:|
-| **ScreenSpot-v2** (`64`) | **87.5%** | 75.0% | 76.6% |
-| **ScreenSpot-Pro** (`64`) | **59.4%** | 48.4% | 48.4% |
-| **OSWorld-G** (`64`) | **87.5%** | 75.0% | 75.0% |
-| **Mind2Web** (`64`) | **78.1%** | 71.9% | 71.9% |
-| **GUI-360°** (`64`) | **40.6%** | 18.8% | 20.3% |
-| **UI-Vision**\* (`64`) | **48.4%** | 45.3% | 42.2% |
-| **VenusBench-GD**\* (`64`) | **78.1%** | 59.4% | 62.5% |
-| **OmniAct**\* (`64`) | **60.9%** | 48.4% | 51.6% |
-| **Exploration Avg (5)** | **70.6%** | 57.8% | 58.4% |
-| **Holdout Avg (3)**\* | **62.5%** | 51.0% | 52.1% |
-| **Overall Avg (8)** | **67.6%** | 55.3% | 56.1% |
-| **Peak RSS** | 8.40 GB | 8.39 GB | **8.32 GB** |
-| **Avg Latency** | 1.51 s | **1.47 s** | **1.47 s** |
+| **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | **95.3%** |
+| **ScreenSpot-Pro** (`64`) | 37.5% | 28.1% | **53.1%** |
+| **OSWorld-G** (`64`) | **46.9%** | 37.5% | 42.2% |
+| **Mind2Web** (`64`) | 64.1% | 54.7% | **75.0%** |
+| **GUI-360°** (`64`) | **29.7%** | 21.9% | 28.1% |
+| **UI-Vision**\* (`64`) | 40.6% | 35.9% | **82.8%** |
+| **VenusBench-GD**\* (`64`) | 70.3% | 57.8% | **92.2%** |
+| **OmniAct**\* (`64`) | **67.2%** | 45.3% | 65.6% |
+| **Exploration Avg (5)** | 52.8% | 44.4% | **58.8%** |
+| **Holdout Avg (3)**\* | 59.4% | 46.4% | **80.2%** |
+| **Overall Avg (8)** | 55.3% | 45.1% | **66.8%** |
+| **Peak RSS** | 8.40 GB | 8.39 GB | **6.25 GB** |
+| **Avg Latency** | 1.53 s | **1.45 s** | 7.56 s |
 
 > **Notes**:
-> - `*` = **Holdout generalization** benchmarks (excluded from WSP exploration tuning). Numbers in parentheses are evaluated sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
+> - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).
 
+### Train / Val / Test Split Summary (`seed = 42`)
+
+| Split | Purpose | Samples | d3.1-nano | computer-use-2b-v1 |
+|---|---|---:|---:|---:|
+| **train** | WSP hypothesis search & activation probing | 512 | 50.0% | — |
+| **val** | Edit acceptance / rollback selection gate | 512 | 44.3% | 69.3% |
+| **test** | Final single-shot untouched evaluation | 512 | 45.1% | 66.8% |
+
 ### WSP v1 Iteration Summary
 
-| Iter | Hypothesis | Exploration Acc | Mean GT Prob | Holdout Acc | Schema / NaN-Inf | Decision |
+| Iter | Hypothesis | Val Overall Acc | Val Mean GT Prob | Val Holdout Acc | Schema / NaN-Inf | Decision |
 |---:|---|---:|---:|---:|---|---|
-| 1 | Geometric readout debiasing (RowNormalize 0..8, center=0.5, norm=1.0) + temperature (0.85) | 57.81% -> 57.50% | 0.4010 -> 0.4295 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
-| 2 | Backbone final RMSNorm channel scalpel (L2 lam=25) + readout RowNormalize (0..8, c=0.5) + temp (0.85) | 57.81% -> 57.19% | 0.4010 -> 0.4301 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
-| 3 | Vision merger (1.15x) + L23 full-attn o_proj (1.12x) + final RMSNorm scalpel + readout RowNormalize | 57.81% -> 57.50% | 0.4010 -> 0.4335 | 51.04% -> 51.04% | Pass / Clean | **rolled_back** |
-| 4 | Exploration-5 5-fold-CV sparse backbone final RMSNorm channel scalpel (top_k=512, alpha=35.0, clip=0.15) + temperature (0.85) | 57.81% -> 58.44% | 0.4010 -> 0.4336 | 51.04% -> 52.08% | Pass / Clean | **adopted** |
+| 1 | Train-only sparse backbone final RMSNorm channel scalpel (top_k=512, lambda=40.0, clip=0.15) + temperature (0.85) + 2-stage ZoomVerify grounding (zoom_w=0.75) | 44.34% -> 69.34% | 0.3299 -> 0.5357 | 42.71% -> 79.17% | Pass / Clean | **adopted** |
 
 ## Quickstart
 

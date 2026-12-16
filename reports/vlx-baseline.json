@@ -5,12 +5,13 @@
   "device": "metal",
   "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
   "seed": 42,
-  "timestamp_utc": "2026-12-15T14:22:49.102951+00:00",
-  "exploration_avg_pct": 70.625,
-  "holdout_avg_pct": 62.5,
-  "overall_evaluated_avg_pct": 67.578125,
-  "peak_rss_mb": 8602.890625,
-  "avg_latency_ms": 1509.5398702714847,
+  "timestamp_utc": "2026-12-15T23:07:58.932873+00:00",
+  "dataset_split": "test",
+  "exploration_avg_pct": 52.8125,
+  "holdout_avg_pct": 59.375,
+  "overall_evaluated_avg_pct": 55.2734375,
+  "peak_rss_mb": 8604.15625,
+  "avg_latency_ms": 1529.6787523789062,
   "benchmarks": [
     {
       "benchmark": "ScreenSpotV2",
@@ -21,86 +22,96 @@
       "split": "desktop_v2",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 56,
-      "accuracy_pct": 87.5,
-      "mean_gt_prob": 0.7952862851088867,
-      "avg_latency_ms": 1385.9462447656251,
-      "peak_rss_mb": 8602.890625,
-      "note": "Deterministic 64-sample subset (seed=42) from 334 desktop items",
+      "correct_count": 55,
+      "accuracy_pct": 85.9375,
+      "mean_gt_prob": 0.7824172899127007,
+      "avg_latency_ms": 1546.2189524843754,
+      "peak_rss_mb": 8604.15625,
+      "note": "Deterministic 192-sample split (seed=42) from 334 desktop items",
       "failure_samples": [
         {
-          "sample_id": "ssv2_9_pc_07faaa86-",
-          "instruction": "Click the element to: share the current page",
-          "predicted_index": 1,
+          "sample_id": "ssv2_180_pc_0205fe68-",
+          "instruction": "Click the element to: adjust the left indent",
+          "predicted_index": 4,
           "ground_truth_index": 2,
-          "top1_prob": 0.4497727,
-          "gt_prob": 0.09387953,
-          "margin": 0.265029
+          "top1_prob": 0.31105563,
+          "gt_prob": 0.27700916,
+          "margin": 0.03404647
         },
         {
-          "sample_id": "ssv2_10_pc_75eae2f4-",
-          "instruction": "Click the element to: forward email",
-          "predicted_index": 1,
-          "ground_truth_index": 0,
-          "top1_prob": 0.6140105,
-          "gt_prob": 0.2846325,
-          "margin": 0.329378
-        },
-        {
-          "sample_id": "ssv2_12_pc_6f79b56c-",
-          "instruction": "Click the element to: check my apple id",
-          "predicted_index": 1,
-          "ground_truth_index": 3,
-          "top1_prob": 0.50442606,
-          "gt_prob": 0.47306478,
-          "margin": 0.031361282
-        },
-        {
-          "sample_id": "ssv2_18_pc_fa28755f-",
-          "instruction": "Click the element to: create a new file",
-          "predicted_index": 2,
-          "ground_truth_index": 6,
-          "top1_prob": 0.2902552,
-          "gt_prob": 0.2250437,
-          "margin": 0.06521149
+          "sample_id": "ssv2_35_pc_2c2b6cbd-",
+          "instruction": "Click the element to: add a send message action",
+          "predicted_index": 7,
+          "ground_truth_index": 1,
+          "top1_prob": 0.66455543,
+          "gt_prob": 0.04983678,
+          "margin": 0.4535142
         },
         {
           "sample_id": "ssv2_22_pc_5e09e8e9-",
           "instruction": "Click the element to: minimize this window",
-          "predicted_index": 2,
-          "ground_truth_index": 0,
-          "top1_prob": 0.45671228,
-          "gt_prob": 0.4301337,
-          "margin": 0.026578575
+          "predicted_index": 7,
+          "ground_truth_index": 1,
+          "top1_prob": 0.4236668,
+          "gt_prob": 0.31191295,
+          "margin": 0.11175385
         },
         {
-          "sample_id": "ssv2_38_pc_92e1062b-",
-          "instruction": "Click the element to: search for settings",
-          "predicted_index": 5,
-          "ground_truth_index": 0,
-          "top1_prob": 0.5561315,
-          "gt_prob": 0.31868637,
-          "margin": 0.23744512
+          "sample_id": "ssv2_161_pc_97ce9c11-",
+          "instruction": "Click the element to: search in dictionary",
+          "predicted_index": 1,
+          "ground_truth_index": 5,
+          "top1_prob": 0.65211475,
+          "gt_prob": 0.24771012,
+          "margin": 0.40440464
         },
         {
           "sample_id": "ssv2_42_pc_6a8d5384-",
           "instruction": "Click the element to: input a url",
-          "predicted_index": 5,
-          "ground_truth_index": 7,
-          "top1_prob": 0.5052924,
-          "gt_prob": 0.19351257,
-          "margin": 0.31177986
+          "predicted_index": 2,
+          "ground_truth_index": 1,
+          "top1_prob": 0.3066536,
+          "gt_prob": 0.28872755,
+          "margin": 0.017926037
         },
         {
-          "sample_id": "ssv2_47_pc_fe30b885-",
-          "instruction": "Click the element to: lock the memo",
+          "sample_id": "ssv2_156_pc_141ec1f5-",
+          "instruction": "Click the element to: check the google chrome app",
           "predicted_index": 4,
-          "ground_truth_index": 1,
-          "top1_prob": 0.32230636,
-          "gt_prob": 0.19322933,
-          "margin": 0.083270326
+          "ground_truth_index": 7,
+          "top1_prob": 0.31370753,
+          "gt_prob": 0.25433803,
+          "margin": 0.059369504
+        },
+        {
+          "sample_id": "ssv2_155_pc_668258b4-",
+          "instruction": "Click the element to: minimize the debug panel",
+          "predicted_index": 6,
+          "ground_truth_index": 0,
+          "top1_prob": 0.63142985,
+          "gt_prob": 0.05773847,
+          "margin": 0.49962044
+        },
+        {
+          "sample_id": "ssv2_31_pc_3b590e58-",
+          "instruction": "Click the element to: enter the wegameapps folder",
+          "predicted_index": 7,
+          "ground_truth_index": 6,
+          "top1_prob": 0.34592873,
+          "gt_prob": 0.2576433,
+          "margin": 0.08828542
+        },
+        {
+          "sample_id": "ssv2_26_pc_ac6779f8-",
+          "instruction": "Click the element to: pin to taskbar",
+          "predicted_index": 4,
+          "ground_truth_index": 6,
+          "top1_prob": 0.4932721,
+          "gt_prob": 0.2230247,
+          "margin": 0.2222574
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "ScreenSpotPro",
@@ -111,104 +122,105 @@
       "split": "test",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 38,
-      "accuracy_pct": 59.375,
-      "mean_gt_prob": 0.4085287055640947,
-      "avg_latency_ms": 1462.0903587656253,
-      "peak_rss_mb": 8602.890625,
-      "note": "Deterministic 64-sample subset (seed=42) from 1581 test items",
+      "correct_count": 24,
+      "accuracy_pct": 37.5,
+      "mean_gt_prob": 0.2806328067636059,
+      "avg_latency_ms": 1532.4573724843751,
+      "peak_rss_mb": 8604.15625,
+      "note": "Deterministic 192-sample split (seed=42) from 1581 test items",
       "failure_samples": [
         {
-          "sample_id": "vmware_macos_21",
-          "instruction": "Click the UI element for: switch license to personal use",
-          "predicted_index": 2,
-          "ground_truth_index": 4,
-          "top1_prob": 0.46805415,
-          "gt_prob": 0.11305473,
-          "margin": 0.27845693
-        },
-        {
-          "sample_id": "vmware_macos_19",
-          "instruction": "Click the UI element for: create a new VM",
-          "predicted_index": 6,
-          "ground_truth_index": 7,
-          "top1_prob": 0.7935941,
-          "gt_prob": 0.027179347,
-          "margin": 0.74748695
-        },
-        {
-          "sample_id": "vscode_macos_26",
-          "instruction": "Click the UI element for: Install the github copilot extension.",
+          "sample_id": "windows_common_windows_60",
+          "instruction": "Click the UI element for: search in Microsoft support center",
           "predicted_index": 0,
           "ground_truth_index": 5,
-          "top1_prob": 0.5233447,
-          "gt_prob": 0.17853807,
-          "margin": 0.3448066
+          "top1_prob": 0.5997863,
+          "gt_prob": 0.07345246,
+          "margin": 0.45620602
+        },
+        {
+          "sample_id": "vscode_macos_25",
+          "instruction": "Click the UI element for: Close the empty vscode.",
+          "predicted_index": 3,
+          "ground_truth_index": 2,
+          "top1_prob": 0.77781564,
+          "gt_prob": 0.023537654,
+          "margin": 0.6827574
+        },
+        {
+          "sample_id": "vmware_macos_17",
+          "instruction": "Click the UI element for: cancel snapshot saving",
+          "predicted_index": 5,
+          "ground_truth_index": 3,
+          "top1_prob": 0.6704635,
+          "gt_prob": 0.047655217,
+          "margin": 0.586441
+        },
+        {
+          "sample_id": "vivado_windows_75",
+          "instruction": "Click the UI element for: click view in vivado",
+          "predicted_index": 2,
+          "ground_truth_index": 4,
+          "top1_prob": 0.26108387,
+          "gt_prob": 0.21393791,
+          "margin": 0.047145963
         },
         {
           "sample_id": "vscode_macos_27",
           "instruction": "Click the UI element for: Split editor.",
-          "predicted_index": 0,
-          "ground_truth_index": 7,
-          "top1_prob": 0.3221065,
-          "gt_prob": 0.093502134,
-          "margin": 0.19315909
-        },
-        {
-          "sample_id": "vscode_macos_29",
-          "instruction": "Click the UI element for: Enter the Zen mode.",
-          "predicted_index": 6,
-          "ground_truth_index": 3,
-          "top1_prob": 0.74034554,
-          "gt_prob": 0.082999654,
-          "margin": 0.61933666
-        },
-        {
-          "sample_id": "vmware_macos_38",
-          "instruction": "Click the UI element for: send keys to the VM to open task manager",
-          "predicted_index": 0,
-          "ground_truth_index": 6,
-          "top1_prob": 0.36474058,
-          "gt_prob": 0.07086031,
-          "margin": 0.18592848
-        },
-        {
-          "sample_id": "vscode_macos_6",
-          "instruction": "Click the UI element for: Delete the jupyter block which runs the st_ollama.py code.",
           "predicted_index": 4,
-          "ground_truth_index": 1,
-          "top1_prob": 0.37192276,
-          "gt_prob": 0.11921385,
-          "margin": 0.15152168
+          "ground_truth_index": 0,
+          "top1_prob": 0.89124906,
+          "gt_prob": 0.06393341,
+          "margin": 0.8273156
         },
         {
-          "sample_id": "vivado_windows_77",
-          "instruction": "Click the UI element for: launch run in digit runs in vivado",
+          "sample_id": "vmware_macos_33",
+          "instruction": "Click the UI element for: view snapshot details",
+          "predicted_index": 1,
+          "ground_truth_index": 2,
+          "top1_prob": 0.33234602,
+          "gt_prob": 0.02766942,
+          "margin": 0.07862729
+        },
+        {
+          "sample_id": "windows_common_windows_12",
+          "instruction": "Click the UI element for: show hidden icons in taskbar",
+          "predicted_index": 2,
+          "ground_truth_index": 7,
+          "top1_prob": 0.4915052,
+          "gt_prob": 0.49085996,
+          "margin": 0.0006452501
+        },
+        {
+          "sample_id": "vscode_macos_28",
+          "instruction": "Click the UI element for: Close the jupyter notebook which contains a LoadLLM class.",
           "predicted_index": 5,
-          "ground_truth_index": 6,
-          "top1_prob": 0.49946705,
-          "gt_prob": 0.25709516,
-          "margin": 0.24237189
+          "ground_truth_index": 7,
+          "top1_prob": 0.27512902,
+          "gt_prob": 0.06023511,
+          "margin": 0.104148164
         },
         {
           "sample_id": "vmware_macos_10",
           "instruction": "Click the UI element for: send a print screen key to the VM",
           "predicted_index": 7,
           "ground_truth_index": 3,
-          "top1_prob": 0.6751261,
-          "gt_prob": 0.041700546,
-          "margin": 0.5972247
+          "top1_prob": 0.26111856,
+          "gt_prob": 0.11709141,
+          "margin": 0.06439185
         },
         {
-          "sample_id": "vscode_macos_28",
-          "instruction": "Click the UI element for: Close the jupyter notebook which contains a LoadLLM class.",
-          "predicted_index": 2,
-          "ground_truth_index": 3,
-          "top1_prob": 0.36382514,
-          "gt_prob": 0.093407094,
-          "margin": 0.17366727
+          "sample_id": "windows_common_windows_40",
+          "instruction": "Click the UI element for: show more options for the selected file",
+          "predicted_index": 5,
+          "ground_truth_index": 2,
+          "top1_prob": 0.30194712,
+          "gt_prob": 0.027809164,
+          "margin": 0.1565637
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "OSWorldG",
@@ -219,86 +231,105 @@
       "split": "test",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 56,
-      "accuracy_pct": 87.5,
-      "mean_gt_prob": 0.7743154709896771,
-      "avg_latency_ms": 1612.8708945624999,
-      "peak_rss_mb": 8602.890625,
-      "note": "Deterministic 64-sample subset (seed=42) from 510 test items (with refusal option)",
+      "correct_count": 30,
+      "accuracy_pct": 46.875,
+      "mean_gt_prob": 0.3845728217429496,
+      "avg_latency_ms": 1593.8556288749996,
+      "peak_rss_mb": 8604.15625,
+      "note": "Deterministic 192-sample split (seed=42) from 510 test items (with refusal option)",
       "failure_samples": [
         {
-          "sample_id": "ZofGAgx6b9-0",
-          "instruction": "Locate and click: Click to view the next page by clicking the next slide",
-          "predicted_index": 1,
-          "ground_truth_index": 2,
-          "top1_prob": 0.5300064,
-          "gt_prob": 0.007211308,
-          "margin": 0.2547363
-        },
-        {
-          "sample_id": "5KLFDjQGy6-0",
-          "instruction": "Locate and click: Smiley face (emoticon) icon in the toolbar",
-          "predicted_index": 2,
+          "sample_id": "HWUIMK7pKL-0",
+          "instruction": "Locate and click: Create a new folder",
+          "predicted_index": 7,
           "ground_truth_index": 5,
-          "top1_prob": 0.5197976,
-          "gt_prob": 0.46602178,
-          "margin": 0.053775847
+          "top1_prob": 0.3612888,
+          "gt_prob": 0.22995408,
+          "margin": 0.1313347
         },
         {
-          "sample_id": "lpDS7oUi74-0",
-          "instruction": "Locate and click: Browse for more network URLs",
+          "sample_id": "5TLJMXTVRF-4",
+          "instruction": "Locate and click: Select \"AutoFilter\" option",
+          "predicted_index": 0,
+          "ground_truth_index": 2,
+          "top1_prob": 0.26196402,
+          "gt_prob": 0.07849986,
+          "margin": 0.03799613
+        },
+        {
+          "sample_id": "QT5DD37CGK-1",
+          "instruction": "Locate and click: The last option in the visible range",
           "predicted_index": 1,
           "ground_truth_index": 6,
-          "top1_prob": 0.6598036,
-          "gt_prob": 0.16107897,
-          "margin": 0.49872464
+          "top1_prob": 0.5445039,
+          "gt_prob": 0.18583143,
+          "margin": 0.3586725
         },
         {
-          "sample_id": "Cf4yF5Buvk-1",
-          "instruction": "Locate and click: Slider of the puzzle",
-          "predicted_index": 4,
-          "ground_truth_index": 2,
-          "top1_prob": 0.5724687,
-          "gt_prob": 0.084150776,
-          "margin": 0.27975705
-        },
-        {
-          "sample_id": "3Fh257K4Pd-0",
-          "instruction": "Locate and click: Select the item at \"I-3\"",
-          "predicted_index": 3,
-          "ground_truth_index": 6,
-          "top1_prob": 0.22963539,
-          "gt_prob": 0.08471343,
-          "margin": 0.023311526
-        },
-        {
-          "sample_id": "byruBm7Hpm-1",
-          "instruction": "Locate and click: Don't encrypt to self when encrypting documents",
+          "sample_id": "KHXS7B1U44-2",
+          "instruction": "Locate and click: Edit this brush",
           "predicted_index": 5,
+          "ground_truth_index": 4,
+          "top1_prob": 0.25173885,
+          "gt_prob": 0.13762335,
+          "margin": 0.057033867
+        },
+        {
+          "sample_id": "KHXS7B1U44-9",
+          "instruction": "Locate and click: Select the color picker tool",
+          "predicted_index": 2,
+          "ground_truth_index": 1,
+          "top1_prob": 0.6961117,
+          "gt_prob": 0.10958876,
+          "margin": 0.58652294
+        },
+        {
+          "sample_id": "LApQBqioDJ-0",
+          "instruction": "Locate and click: activate the window of thunderbird",
+          "predicted_index": 2,
+          "ground_truth_index": 1,
+          "top1_prob": 0.45157266,
+          "gt_prob": 0.0029792541,
+          "margin": 0.20674911
+        },
+        {
+          "sample_id": "JYf6ngCswz-0",
+          "instruction": "Locate and click: Change the target file type of searching",
+          "predicted_index": 7,
+          "ground_truth_index": 4,
+          "top1_prob": 0.2709881,
+          "gt_prob": 0.16289113,
+          "margin": 0.08138096
+        },
+        {
+          "sample_id": "IIUBVIO06D-4",
+          "instruction": "Locate and click: Click at the 30% position of the zoom slider.",
+          "predicted_index": 1,
           "ground_truth_index": 0,
-          "top1_prob": 0.4787628,
-          "gt_prob": 0.40193656,
-          "margin": 0.076826245
+          "top1_prob": 0.35181776,
+          "gt_prob": 0.09111183,
+          "margin": 0.03245336
         },
         {
-          "sample_id": "X3oULz4IY6-1",
-          "instruction": "Locate and click: Click the keybinding for Accept Next Word Of Inline Suggestion",
-          "predicted_index": 4,
-          "ground_truth_index": 5,
-          "top1_prob": 0.76135236,
-          "gt_prob": 0.14767635,
-          "margin": 0.613676
-        },
-        {
-          "sample_id": "X3oULz4IY6-0",
-          "instruction": "Locate and click: Open the remote window",
+          "sample_id": "4NVKY1C69O-0",
+          "instruction": "Locate and click: Continue walkthroughs",
           "predicted_index": 7,
           "ground_truth_index": 0,
-          "top1_prob": 0.4011318,
-          "gt_prob": 0.18114924,
-          "margin": 0.2155151
+          "top1_prob": 0.31527483,
+          "gt_prob": 0.07429457,
+          "margin": 0.1256026
+        },
+        {
+          "sample_id": "5TLJMXTVRF-2",
+          "instruction": "Locate and click: Open the font color dropdown menu",
+          "predicted_index": 4,
+          "ground_truth_index": 6,
+          "top1_prob": 0.46143487,
+          "gt_prob": 0.06586381,
+          "margin": 0.2775863
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "MultimodalMind2Web",
@@ -309,104 +340,105 @@
       "split": "test_task",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 50,
-      "accuracy_pct": 78.125,
-      "mean_gt_prob": 0.6605102894245647,
-      "avg_latency_ms": 1619.5074856406252,
-      "peak_rss_mb": 8602.890625,
-      "note": "Deterministic 64-sample subset (seed=42) from 1339 test_task steps (real pos/neg DOM candidates)",
+      "correct_count": 41,
+      "accuracy_pct": 64.0625,
+      "mean_gt_prob": 0.5676638477307279,
+      "avg_latency_ms": 1844.2366790781257,
+      "peak_rss_mb": 8604.15625,
+      "note": "Deterministic 192-sample split (seed=42) from 1339 test_task steps (real pos/neg DOM candidates)",
       "failure_samples": [
         {
-          "sample_id": "81c586b3-5753-43c5-a04c-32810bf64d8e",
-          "instruction": "Task: Find an editor's choice review with a score of 10 in the boardgame category. (Target action: [path]   -> CLICK)",
+          "sample_id": "817e114d-d315-4508-a57b-4b006463c3c4",
+          "instruction": "Task: Find discussions of community and open one with most replies. (Target action: [button]  Sort by replies -> CLICK)",
           "predicted_index": 0,
-          "ground_truth_index": 6,
-          "top1_prob": 0.4093242,
-          "gt_prob": 0.066334225,
-          "margin": 0.19097124
+          "ground_truth_index": 5,
+          "top1_prob": 0.57317746,
+          "gt_prob": 0.16175294,
+          "margin": 0.3592862
+        },
+        {
+          "sample_id": "fe4c1847-b705-4d8c-a375-606c5f8c8b9c",
+          "instruction": "Task: Search for a 10 day cruise to Alaska from San Francisco in June 2023. (Target action: [button]  10+ Days  -> CLICK)",
+          "predicted_index": 5,
+          "ground_truth_index": 2,
+          "top1_prob": 0.5214311,
+          "gt_prob": 0.4347415,
+          "margin": 0.08668959
+        },
+        {
+          "sample_id": "e9f13e73-cda3-4178-9e60-55fa973bf0cf",
+          "instruction": "Task: Find the name of Depeche mode's latest album and add it to my wantlist. (Target action: [button]  Explore -> CLICK)",
+          "predicted_index": 3,
+          "ground_truth_index": 0,
+          "top1_prob": 0.8064396,
+          "gt_prob": 0.0118714515,
+          "margin": 0.7443262
+        },
+        {
+          "sample_id": "8e10d907-934e-4aa4-b1c0-2a514c8d69e9",
+          "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [button]  See flight -> CLICK)",
+          "predicted_index": 5,
+          "ground_truth_index": 1,
+          "top1_prob": 0.810314,
+          "gt_prob": 0.019761335,
+          "margin": 0.7224148
         },
         {
           "sample_id": "5a311d6b-787c-4e18-94bf-f61eda3f688b",
           "instruction": "Task: Find a walkthrough for the game \"The Legend of Zelda: Breath of the Wild\". (Target action: [button]  Search -> CLICK)",
-          "predicted_index": 3,
-          "ground_truth_index": 2,
-          "top1_prob": 0.40626734,
-          "gt_prob": 0.2195494,
-          "margin": 0.1449033
-        },
-        {
-          "sample_id": "a84eee51-611d-4186-943c-06fedeb5eeec",
-          "instruction": "Task: Apply for a job on the Six Flags White Water park (Target action: [span]  Six Flags White Water -> CLICK)",
-          "predicted_index": 4,
-          "ground_truth_index": 3,
-          "top1_prob": 0.37111884,
-          "gt_prob": 0.19888844,
-          "margin": 0.13043216
-        },
-        {
-          "sample_id": "045334c2-4147-4d2f-a7a3-f2624df21651",
-          "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
           "predicted_index": 5,
-          "ground_truth_index": 4,
-          "top1_prob": 0.29428044,
-          "gt_prob": 0.09138376,
-          "margin": 0.024561435
+          "ground_truth_index": 3,
+          "top1_prob": 0.5929134,
+          "gt_prob": 0.07754634,
+          "margin": 0.4417659
         },
         {
-          "sample_id": "b50247a8-890b-41e1-b342-764b4409daf3",
-          "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [span]  Fastest -> CLICK)",
-          "predicted_index": 0,
+          "sample_id": "2c32592f-be0a-46ca-8e0d-ff60c04c7bd4",
+          "instruction": "Task: Give a 10 rating to The Terminator II: Judgement Day. (Target action: [svg]   -> CLICK)",
+          "predicted_index": 4,
           "ground_truth_index": 7,
-          "top1_prob": 0.40357798,
-          "gt_prob": 0.08572787,
-          "margin": 0.13457236
+          "top1_prob": 0.72946244,
+          "gt_prob": 0.05788923,
+          "margin": 0.6614845
         },
         {
           "sample_id": "ff5a284a-02c8-4538-8e0a-73091a0022f1",
           "instruction": "Task: Find an editor's choice review with a score of 10 in the boardgame category. (Target action: [link]  Editor's Choice -> CLICK)",
-          "predicted_index": 6,
-          "ground_truth_index": 5,
-          "top1_prob": 0.27297133,
-          "gt_prob": 0.25706917,
-          "margin": 0.015902162
-        },
-        {
-          "sample_id": "ef82de9b-cfe6-4256-aad9-87ed73c44c59",
-          "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [span]  Flights -> CLICK)",
-          "predicted_index": 0,
-          "ground_truth_index": 2,
-          "top1_prob": 0.35082573,
-          "gt_prob": 0.32978767,
-          "margin": 0.021038055
-        },
-        {
-          "sample_id": "5fe64770-2e9c-4a72-9f8b-cc3f1fe2114d",
-          "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [button]  Done -> CLICK)",
           "predicted_index": 1,
           "ground_truth_index": 5,
-          "top1_prob": 0.5710928,
-          "gt_prob": 0.35798854,
-          "margin": 0.21310425
+          "top1_prob": 0.31421533,
+          "gt_prob": 0.25906202,
+          "margin": 0.05515331
         },
         {
-          "sample_id": "ae7d2d78-d7d0-46cb-b630-839fef0491d6",
-          "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [checkbox]  12 April 2023 -> CLICK)",
-          "predicted_index": 4,
-          "ground_truth_index": 5,
-          "top1_prob": 0.7020739,
-          "gt_prob": 0.27991802,
-          "margin": 0.42215586
-        },
-        {
-          "sample_id": "cf8efd41-d1e3-4873-8a08-8baf84174257",
-          "instruction": "Task: Get the cheapest hotel room for 1 adult with a free wifi in Seoul from 10th to 12th April for work purposes with no prepayment and a review score of 7+. (Target action: [span]   -> CLICK)",
+          "sample_id": "a84eee51-611d-4186-943c-06fedeb5eeec",
+          "instruction": "Task: Apply for a job on the Six Flags White Water park (Target action: [span]  Six Flags White Water -> CLICK)",
           "predicted_index": 2,
-          "ground_truth_index": 6,
-          "top1_prob": 0.34935892,
-          "gt_prob": 0.050678637,
-          "margin": 0.09161988
+          "ground_truth_index": 0,
+          "top1_prob": 0.24814822,
+          "gt_prob": 0.12070359,
+          "margin": 0.038476616
+        },
+        {
+          "sample_id": "d32c1068-ff96-4671-9429-a70090cb53f6",
+          "instruction": "Task: Find a large car with lowest price from Mar 28 to Apr 1 in Zurich. (Target action: [div]  View deal -> CLICK)",
+          "predicted_index": 7,
+          "ground_truth_index": 0,
+          "top1_prob": 0.26430023,
+          "gt_prob": 0.22308028,
+          "margin": 0.04121995
+        },
+        {
+          "sample_id": "4176adb4-5f9c-436a-980f-f07248fb3437",
+          "instruction": "Task: Find a bedroom nightstand made from solid wood and compare the top three highest-rated products, and show only the differences. (Target action: [path]   -> CLICK)",
+          "predicted_index": 0,
+          "ground_truth_index": 4,
+          "top1_prob": 0.23400491,
+          "gt_prob": 0.047028005,
+          "margin": 0.0035015494
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "Gui360",
@@ -417,104 +449,105 @@
       "split": "test",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 26,
-      "accuracy_pct": 40.625,
-      "mean_gt_prob": 0.24036980292294174,
-      "avg_latency_ms": 1031.7556093125,
-      "peak_rss_mb": 8602.890625,
-      "note": "Deterministic 64-sample subset (seed=42) from 3439 test JSONL traces",
+      "correct_count": 19,
+      "accuracy_pct": 29.6875,
+      "mean_gt_prob": 0.20004689021152444,
+      "avg_latency_ms": 802.0836373593751,
+      "peak_rss_mb": 8604.15625,
+      "note": "Deterministic 192-sample split (seed=42) from 3439 test JSONL traces",
       "failure_samples": [
         {
-          "sample_id": "gui360_excel_4s_17530_s1",
-          "instruction": "Create a commercial cleaning schedule template in Excel with columns for Date, Time, Location, Task, Assigned Staff, and Status. (Step 1/3, action: click)",
-          "predicted_index": 4,
-          "ground_truth_index": 2,
-          "top1_prob": 0.2723402,
-          "gt_prob": 0.1017237,
-          "margin": 0.08483863
-        },
-        {
-          "sample_id": "gui360_excel_4s_5580_s1",
-          "instruction": "Create a graph from the Excel data and include any text box values in the graph when pasting it elsewhere. (Step 1/7, action: select_table_range)",
+          "sample_id": "gui360_excel_4s_2581_s1",
+          "instruction": "Enable conditional formatting on the 'Gender' column in the Excel spreadsheet. (Step 1/11, action: click)",
           "predicted_index": 5,
-          "ground_truth_index": 0,
-          "top1_prob": 0.34375224,
-          "gt_prob": 0.26066118,
-          "margin": 0.08309105
-        },
-        {
-          "sample_id": "gui360_ppt_4s_12310_s1",
-          "instruction": "Create a PowerPoint presentation on homeostasis for 7th-grade biology by adding content to Slide 1. Include a title 'Homeostasis', a definition, its importance, and examples such as body temperature regulation and blood sugar levels. (Step 1/12, action: click)",
-          "predicted_index": 1,
-          "ground_truth_index": 0,
-          "top1_prob": 0.4193283,
-          "gt_prob": 0.16668509,
-          "margin": 0.163293
-        },
-        {
-          "sample_id": "gui360_ppt_4s_7674_s1",
-          "instruction": "Ensure the main slide view is active and visible in the PowerPoint presentation. (Step 1/3, action: click)",
-          "predicted_index": 1,
-          "ground_truth_index": 7,
-          "top1_prob": 0.35530436,
-          "gt_prob": 0.20561802,
-          "margin": 0.14968634
-        },
-        {
-          "sample_id": "gui360_word_4s_18236_s1",
-          "instruction": "Change the color of the red text 'agenty' in the Word document. (Step 1/3, action: select_text)",
-          "predicted_index": 4,
-          "ground_truth_index": 2,
-          "top1_prob": 0.574785,
-          "gt_prob": 0.032457054,
-          "margin": 0.41177297
-        },
-        {
-          "sample_id": "gui360_ppt_3_253_s1",
-          "instruction": "Add an animation effect to Slide 1 ('OVERVIEW OF AGENTS IN VARIOUS DISCIPLINES') in the PowerPoint presentation. (Step 1/4, action: click)",
-          "predicted_index": 1,
-          "ground_truth_index": 7,
-          "top1_prob": 0.31453896,
-          "gt_prob": 0.19809917,
-          "margin": 0.027186483
-        },
-        {
-          "sample_id": "gui360_word_4s_7598_s1",
-          "instruction": "Insert the current date as the revision date into the Word document. (Step 1/2, action: type)",
-          "predicted_index": 7,
           "ground_truth_index": 1,
-          "top1_prob": 0.29784098,
-          "gt_prob": 0.077079155,
-          "margin": 0.05021864
+          "top1_prob": 0.3103757,
+          "gt_prob": 0.11385596,
+          "margin": 0.03177929
         },
         {
-          "sample_id": "gui360_word_4s_10285_s1",
-          "instruction": "Turn off the 'Show/Hide ¶' option to remove paragraph symbols in the Microsoft Word document. (Step 1/1, action: API)",
-          "predicted_index": 7,
-          "ground_truth_index": 1,
-          "top1_prob": 0.23961358,
-          "gt_prob": 0.22361183,
-          "margin": 0.016001746
+          "sample_id": "gui360_word_4s_19111_s1",
+          "instruction": "Add a Chinese character with Pinyin to the Word document. (Step 1/2, action: type)",
+          "predicted_index": 1,
+          "ground_truth_index": 5,
+          "top1_prob": 0.4826837,
+          "gt_prob": 0.035337675,
+          "margin": 0.1607315
         },
         {
-          "sample_id": "gui360_ppt_4s_8411_s1",
-          "instruction": "Add notes to Slide 1 in the PowerPoint presentation. (Step 1/3, action: click)",
-          "predicted_index": 0,
-          "ground_truth_index": 7,
-          "top1_prob": 0.34195834,
-          "gt_prob": 0.24516903,
-          "margin": 0.096789315
-        },
-        {
-          "sample_id": "gui360_word_4_2049_s1",
-          "instruction": "Create a table with 3 rows and 3 columns in the Word document. (Step 1/5, action: click)",
-          "predicted_index": 0,
+          "sample_id": "gui360_ppt_4_3313_s1",
+          "instruction": "Ensure PowerPoint is ready for editing by selecting Slide 1. (Step 1/1, action: click)",
+          "predicted_index": 1,
           "ground_truth_index": 6,
-          "top1_prob": 0.22651842,
-          "gt_prob": 0.16889475,
-          "margin": 0.046650276
+          "top1_prob": 0.34733132,
+          "gt_prob": 0.2216418,
+          "margin": 0.12568952
+        },
+        {
+          "sample_id": "gui360_ppt_4s_2015_s1",
+          "instruction": "Add a text box with the word 'Summary' to the blank space on the right side of Slide 1 in the PowerPoint presentation. (Step 1/6, action: click)",
+          "predicted_index": 4,
+          "ground_truth_index": 6,
+          "top1_prob": 0.5540421,
+          "gt_prob": 0.0100204535,
+          "margin": 0.3588189
+        },
+        {
+          "sample_id": "gui360_ppt_4_9776_s1",
+          "instruction": "Apply a new design template to all slides in the PowerPoint presentation. (Step 1/6, action: click)",
+          "predicted_index": 3,
+          "ground_truth_index": 6,
+          "top1_prob": 0.35854232,
+          "gt_prob": 0.06262691,
+          "margin": 0.17105626
+        },
+        {
+          "sample_id": "gui360_excel_4s_13184_s1",
+          "instruction": "Align the currency symbols in the Excel spreadsheet. (Step 1/10, action: click)",
+          "predicted_index": 4,
+          "ground_truth_index": 5,
+          "top1_prob": 0.19657364,
+          "gt_prob": 0.17625971,
+          "margin": 0.020313933
+        },
+        {
+          "sample_id": "gui360_excel_4s_12618_s1",
+          "instruction": "Enable editing mode and add an additional line in the cell H4 in the Excel spreadsheet. (Step 1/12, action: click)",
+          "predicted_index": 7,
+          "ground_truth_index": 5,
+          "top1_prob": 0.48041055,
+          "gt_prob": 0.031844325,
+          "margin": 0.27710384
+        },
+        {
+          "sample_id": "gui360_ppt_4s_6971_s1",
+          "instruction": "Add a text box to Slide 1 in PowerPoint and apply a design font to the text within the text box. (Step 1/9, action: click)",
+          "predicted_index": 7,
+          "ground_truth_index": 4,
+          "top1_prob": 0.2582175,
+          "gt_prob": 0.22195268,
+          "margin": 0.036264837
+        },
+        {
+          "sample_id": "gui360_word_4_12694_s1",
+          "instruction": "Use the shortcut 'Alt+H, FC' to open the font color menu in Microsoft Word. (Step 1/3, action: type)",
+          "predicted_index": 5,
+          "ground_truth_index": 3,
+          "top1_prob": 0.29378358,
+          "gt_prob": 0.1645245,
+          "margin": 0.07560192
+        },
+        {
+          "sample_id": "gui360_excel_4s_4904_s1",
+          "instruction": "Generate a random name from the 'Name' column in the Excel spreadsheet using a formula. (Step 1/4, action: type)",
+          "predicted_index": 3,
+          "ground_truth_index": 1,
+          "top1_prob": 0.27485186,
+          "gt_prob": 0.12376744,
+          "margin": 0.033219516
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "UiVision",
@@ -525,104 +558,105 @@
       "split": "element_grounding_basic",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 31,
-      "accuracy_pct": 48.4375,
-      "mean_gt_prob": 0.36628521265811287,
-      "avg_latency_ms": 1709.59748571875,
-      "peak_rss_mb": 8602.890625,
-      "note": "Holdout deterministic 64-sample subset (seed=42) from 1772 items",
+      "correct_count": 26,
+      "accuracy_pct": 40.625,
+      "mean_gt_prob": 0.29848231869982556,
+      "avg_latency_ms": 1597.019669296874,
+      "peak_rss_mb": 8604.15625,
+      "note": "Holdout deterministic 192-sample split (seed=42) from 1772 items",
       "failure_samples": [
         {
-          "sample_id": "uivision_0",
-          "instruction": "Click the UI element: Duplicate",
-          "predicted_index": 4,
-          "ground_truth_index": 1,
-          "top1_prob": 0.3020324,
-          "gt_prob": 0.17976826,
-          "margin": 0.036349177
-        },
-        {
-          "sample_id": "uivision_3",
-          "instruction": "Click the UI element: zoom out",
-          "predicted_index": 4,
-          "ground_truth_index": 5,
-          "top1_prob": 0.35861835,
-          "gt_prob": 0.08570181,
-          "margin": 0.085415125
-        },
-        {
-          "sample_id": "uivision_4",
-          "instruction": "Click the UI element: customize toolbar",
-          "predicted_index": 5,
-          "ground_truth_index": 0,
-          "top1_prob": 0.5912627,
-          "gt_prob": 0.11080597,
-          "margin": 0.3815717
-        },
-        {
-          "sample_id": "uivision_7",
-          "instruction": "Click the UI element: new project",
-          "predicted_index": 6,
-          "ground_truth_index": 4,
-          "top1_prob": 0.5066259,
-          "gt_prob": 0.44951284,
-          "margin": 0.05711305
-        },
-        {
-          "sample_id": "uivision_15",
-          "instruction": "Click the UI element: sort to descending order",
-          "predicted_index": 0,
-          "ground_truth_index": 1,
-          "top1_prob": 0.31571114,
-          "gt_prob": 0.13374622,
-          "margin": 0.090388
-        },
-        {
-          "sample_id": "uivision_16",
-          "instruction": "Click the UI element: FREEZE ROWS AND COLUMNS",
-          "predicted_index": 4,
-          "ground_truth_index": 0,
-          "top1_prob": 0.52990013,
-          "gt_prob": 0.28925318,
-          "margin": 0.24064696
-        },
-        {
-          "sample_id": "uivision_18",
-          "instruction": "Click the UI element: select the current layer",
-          "predicted_index": 0,
-          "ground_truth_index": 4,
-          "top1_prob": 0.28129873,
-          "gt_prob": 0.07119887,
-          "margin": 0.03442958
-        },
-        {
-          "sample_id": "uivision_19",
-          "instruction": "Click the UI element: render",
-          "predicted_index": 0,
-          "ground_truth_index": 3,
-          "top1_prob": 0.7709948,
-          "gt_prob": 0.03123953,
-          "margin": 0.6450214
-        },
-        {
-          "sample_id": "uivision_20",
-          "instruction": "Click the UI element: html content",
+          "sample_id": "uivision_182",
+          "instruction": "Click the UI element: Landscape",
           "predicted_index": 1,
           "ground_truth_index": 3,
-          "top1_prob": 0.26906648,
-          "gt_prob": 0.12831752,
-          "margin": 0.034639105
+          "top1_prob": 0.3134993,
+          "gt_prob": 0.017605685,
+          "margin": 0.10016787
         },
         {
-          "sample_id": "uivision_22",
-          "instruction": "Click the UI element: compile the current file",
+          "sample_id": "uivision_76",
+          "instruction": "Click the UI element: superscript",
+          "predicted_index": 5,
+          "ground_truth_index": 7,
+          "top1_prob": 0.4466929,
+          "gt_prob": 0.06794583,
+          "margin": 0.29470676
+        },
+        {
+          "sample_id": "uivision_73",
+          "instruction": "Click the UI element: keyframe",
+          "predicted_index": 5,
+          "ground_truth_index": 0,
+          "top1_prob": 0.20489076,
+          "gt_prob": 0.14389184,
+          "margin": 0.034244254
+        },
+        {
+          "sample_id": "uivision_158",
+          "instruction": "Click the UI element: inverter",
+          "predicted_index": 0,
+          "ground_truth_index": 7,
+          "top1_prob": 0.3557705,
+          "gt_prob": 0.041201536,
+          "margin": 0.017375886
+        },
+        {
+          "sample_id": "uivision_175",
+          "instruction": "Click the UI element: apparition",
+          "predicted_index": 5,
+          "ground_truth_index": 2,
+          "top1_prob": 0.43168685,
+          "gt_prob": 0.09222414,
+          "margin": 0.24786973
+        },
+        {
+          "sample_id": "uivision_169",
+          "instruction": "Click the UI element: create a new sequence",
+          "predicted_index": 1,
+          "ground_truth_index": 3,
+          "top1_prob": 0.32927775,
+          "gt_prob": 0.10630498,
+          "margin": 0.03626448
+        },
+        {
+          "sample_id": "uivision_85",
+          "instruction": "Click the UI element: fill a selection",
+          "predicted_index": 0,
+          "ground_truth_index": 1,
+          "top1_prob": 0.5814086,
+          "gt_prob": 0.20053847,
+          "margin": 0.38087016
+        },
+        {
+          "sample_id": "uivision_94",
+          "instruction": "Click the UI element: filter by experience",
+          "predicted_index": 7,
+          "ground_truth_index": 5,
+          "top1_prob": 0.2524726,
+          "gt_prob": 0.03834221,
+          "margin": 0.023225397
+        },
+        {
+          "sample_id": "uivision_122",
+          "instruction": "Click the UI element: AUTOFILTER",
+          "predicted_index": 1,
+          "ground_truth_index": 0,
+          "top1_prob": 0.59823793,
+          "gt_prob": 0.3672576,
+          "margin": 0.23098034
+        },
+        {
+          "sample_id": "uivision_104",
+          "instruction": "Click the UI element: copy features",
           "predicted_index": 5,
           "ground_truth_index": 6,
-          "top1_prob": 0.5002581,
-          "gt_prob": 0.055837143,
-          "margin": 0.1486167
+          "top1_prob": 0.41169834,
+          "gt_prob": 0.25590646,
+          "margin": 0.15579188
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "VenusBenchGd",
@@ -633,104 +667,105 @@
       "split": "element_grounding_desktop",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 50,
-      "accuracy_pct": 78.125,
-      "mean_gt_prob": 0.6681921291165054,
-      "avg_latency_ms": 1687.6379837187503,
-      "peak_rss_mb": 8602.890625,
-      "note": "Holdout deterministic 64-sample subset (seed=42) from 747 desktop items",
+      "correct_count": 45,
+      "accuracy_pct": 70.3125,
+      "mean_gt_prob": 0.59753106062999,
+      "avg_latency_ms": 1570.6459720156251,
+      "peak_rss_mb": 8604.15625,
+      "note": "Holdout deterministic 192-sample split (seed=42) from 747 desktop items",
       "failure_samples": [
         {
-          "sample_id": "venus_1",
-          "instruction": "Find the 'Ai' icon in the application interface.",
+          "sample_id": "venus_42",
+          "instruction": "Find the \"Smart Guides\" option in the menu.",
           "predicted_index": 6,
-          "ground_truth_index": 7,
-          "top1_prob": 0.6583698,
-          "gt_prob": 0.05276227,
-          "margin": 0.42848578
+          "ground_truth_index": 3,
+          "top1_prob": 0.391487,
+          "gt_prob": 0.10185649,
+          "margin": 0.07742104
         },
         {
-          "sample_id": "venus_11",
-          "instruction": "Find the \"Explore\" menu item in the sidebar.",
-          "predicted_index": 3,
-          "ground_truth_index": 6,
-          "top1_prob": 0.38755834,
-          "gt_prob": 0.15976924,
-          "margin": 0.020268798
-        },
-        {
-          "sample_id": "venus_13",
-          "instruction": "Find the text input box in the taskbar.",
-          "predicted_index": 5,
-          "ground_truth_index": 6,
-          "top1_prob": 0.38584086,
-          "gt_prob": 0.36461407,
-          "margin": 0.021226794
-        },
-        {
-          "sample_id": "venus_18",
-          "instruction": "Find the text 'Unity': 89 in the code editor.",
-          "predicted_index": 3,
+          "sample_id": "venus_122",
+          "instruction": "Find the \"Notifications\" option under \"Appearance & Behavior\" in the menu.",
+          "predicted_index": 1,
           "ground_truth_index": 5,
-          "top1_prob": 0.5093112,
-          "gt_prob": 0.2600188,
-          "margin": 0.2492924
+          "top1_prob": 0.31437224,
+          "gt_prob": 0.27480605,
+          "margin": 0.03956619
         },
         {
-          "sample_id": "venus_19",
-          "instruction": "Find the text \"Log out from all devices.\"",
-          "predicted_index": 0,
-          "ground_truth_index": 4,
-          "top1_prob": 0.43139976,
-          "gt_prob": 0.42825368,
-          "margin": 0.0031460822
+          "sample_id": "venus_130",
+          "instruction": "Find the \"Notebook\" menu item in the settings interface.",
+          "predicted_index": 1,
+          "ground_truth_index": 3,
+          "top1_prob": 0.64445305,
+          "gt_prob": 0.3155084,
+          "margin": 0.32894465
         },
         {
-          "sample_id": "venus_20",
-          "instruction": "Find the text \"Featured Photos\".",
-          "predicted_index": 5,
-          "ground_truth_index": 4,
-          "top1_prob": 0.3620812,
-          "gt_prob": 0.22149585,
-          "margin": 0.14058535
+          "sample_id": "venus_107",
+          "instruction": "Find the text '2025.1.2'.",
+          "predicted_index": 2,
+          "ground_truth_index": 3,
+          "top1_prob": 0.4336094,
+          "gt_prob": 0.12708654,
+          "margin": 0.2443823
+        },
+        {
+          "sample_id": "venus_114",
+          "instruction": "Find the text input box in the timeline panel.",
+          "predicted_index": 7,
+          "ground_truth_index": 6,
+          "top1_prob": 0.6199983,
+          "gt_prob": 0.19974272,
+          "margin": 0.42025554
+        },
+        {
+          "sample_id": "venus_65",
+          "instruction": "Find the text 'UTANet'",
+          "predicted_index": 6,
+          "ground_truth_index": 3,
+          "top1_prob": 0.39976206,
+          "gt_prob": 0.24292745,
+          "margin": 0.15683462
+        },
+        {
+          "sample_id": "venus_82",
+          "instruction": "Find the 'Database' dropdown menu in the settings panel.",
+          "predicted_index": 3,
+          "ground_truth_index": 1,
+          "top1_prob": 0.69485784,
+          "gt_prob": 0.07919881,
+          "margin": 0.564042
         },
         {
           "sample_id": "venus_30",
           "instruction": "Find the checkbox labeled \"Apply the above rules to pictures from network locations\" in the settings window.",
-          "predicted_index": 3,
-          "ground_truth_index": 2,
-          "top1_prob": 0.4098464,
-          "gt_prob": 0.06796094,
-          "margin": 0.20069984
+          "predicted_index": 6,
+          "ground_truth_index": 1,
+          "top1_prob": 0.60514146,
+          "gt_prob": 0.35286278,
+          "margin": 0.2522787
         },
         {
-          "sample_id": "venus_37",
-          "instruction": "Locate the 'Search' tab in the Eclipse IDE interface.",
+          "sample_id": "venus_47",
+          "instruction": "Select the 'Enum' menu item from the Java menu.",
           "predicted_index": 3,
-          "ground_truth_index": 5,
-          "top1_prob": 0.40157324,
-          "gt_prob": 0.19039442,
-          "margin": 0.15095341
+          "ground_truth_index": 1,
+          "top1_prob": 0.89808196,
+          "gt_prob": 0.036697272,
+          "margin": 0.8535873
         },
         {
-          "sample_id": "venus_40",
-          "instruction": "Find the text 'Fit Pixels:' in the settings window.",
+          "sample_id": "venus_105",
+          "instruction": "Find the text \"Habit 1: Be Proactive.\"",
           "predicted_index": 4,
-          "ground_truth_index": 6,
-          "top1_prob": 0.4008984,
-          "gt_prob": 0.10649569,
-          "margin": 0.1436829
-        },
-        {
-          "sample_id": "venus_42",
-          "instruction": "Find the \"Smart Guides\" option in the menu.",
-          "predicted_index": 7,
           "ground_truth_index": 3,
-          "top1_prob": 0.64097065,
-          "gt_prob": 0.046242878,
-          "margin": 0.44394106
+          "top1_prob": 0.6607689,
+          "gt_prob": 0.3006771,
+          "margin": 0.36009184
         }
-      ]
+      ],
+      "dataset_split": "test"
     },
     {
       "benchmark": "OmniAct",
@@ -741,22 +776,13 @@
       "split": "test",
       "seed": 42,
       "sample_count": 64,
-      "correct_count": 39,
-      "accuracy_pct": 60.9375,
-      "mean_gt_prob": 0.4901952718500979,
-      "avg_latency_ms": 1566.9128996875004,
-      "peak_rss_mb": 8602.890625,
-      "note": "Holdout deterministic 64-sample subset (seed=42) from 2021 test items",
+      "correct_count": 43,
+      "accuracy_pct": 67.1875,
+      "mean_gt_prob": 0.5200532328162808,
+      "avg_latency_ms": 1750.9121074375005,
+      "peak_rss_mb": 8604.15625,
+      "note": "Holdout deterministic 192-sample split (seed=42) from 2021 test items",
       "failure_samples": [
-        {
-          "sample_id": "omniact_1749",
-          "instruction": "Access the feels like temperature indicator for New Delhi",
-          "predicted_index": 3,
-          "ground_truth_index": 1,
-          "top1_prob": 0.19360036,
-          "gt_prob": 0.17705064,
-          "margin": 0.016549721
-        },
         {
           "sample_id": "omniact_1446",
           "instruction": "Secure the conversation with Jack at top",
@@ -765,15 +791,6 @@
           "top1_prob": 0.23619165,
           "gt_prob": 0.21349311,
           "margin": 0.022698537
-        },
-        {
-          "sample_id": "omniact_1987",
-          "instruction": "Set alarm to reoccur on Saturdays and Sundays",
-          "predicted_index": 1,
-          "ground_truth_index": 7,
-          "top1_prob": 0.41741794,
-          "gt_prob": 0.26780432,
-          "margin": 0.11571929
         },
         {
           "sample_id": "omniact_1258",
@@ -785,31 +802,22 @@
           "margin": 0.20853916
         },
         {
-          "sample_id": "omniact_1263",
-          "instruction": "Sort the playlist by title",
-          "predicted_index": 7,
-          "ground_truth_index": 0,
-          "top1_prob": 0.39755386,
-          "gt_prob": 0.3523988,
-          "margin": 0.04515505
+          "sample_id": "omniact_1235",
+          "instruction": "Open friends list",
+          "predicted_index": 0,
+          "ground_truth_index": 3,
+          "top1_prob": 0.5088194,
+          "gt_prob": 0.29417443,
+          "margin": 0.21464497
         },
         {
-          "sample_id": "omniact_623",
-          "instruction": "Access settings in Microsoft Photos",
-          "predicted_index": 5,
-          "ground_truth_index": 0,
-          "top1_prob": 0.5175588,
-          "gt_prob": 0.22627522,
-          "margin": 0.2912836
-        },
-        {
-          "sample_id": "omniact_1644",
-          "instruction": "Scroll up to see previous page.",
+          "sample_id": "omniact_1440",
+          "instruction": "Select the emoji which is two positions downward and three positions to the right in the emoji selection panel.",
           "predicted_index": 2,
-          "ground_truth_index": 4,
-          "top1_prob": 0.28179458,
-          "gt_prob": 0.16479553,
-          "margin": 0.066202104
+          "ground_truth_index": 6,
+          "top1_prob": 0.70506114,
+          "gt_prob": 0.065040156,
+          "margin": 0.52730364
         },
         {
           "sample_id": "omniact_1684",
@@ -821,24 +829,52 @@
           "margin": 0.00822255
         },
         {
-          "sample_id": "omniact_1811",
-          "instruction": "\"Preserve the file\"",
-          "predicted_index": 0,
-          "ground_truth_index": 1,
-          "top1_prob": 0.42888042,
-          "gt_prob": 0.3817522,
-          "margin": 0.04712823
+          "sample_id": "omniact_1391",
+          "instruction": "View the stock change for the year-to-date.",
+          "predicted_index": 1,
+          "ground_truth_index": 7,
+          "top1_prob": 0.36697257,
+          "gt_prob": 0.18471579,
+          "margin": 0.17740656
         },
         {
-          "sample_id": "omniact_665",
-          "instruction": "Bring up the entire catalog of Audiobooks",
+          "sample_id": "omniact_623",
+          "instruction": "Access settings in Microsoft Photos",
+          "predicted_index": 5,
+          "ground_truth_index": 0,
+          "top1_prob": 0.5175588,
+          "gt_prob": 0.22627522,
+          "margin": 0.2912836
+        },
+        {
+          "sample_id": "omniact_535",
+          "instruction": "Generate route to a \"market\" using the map application.",
           "predicted_index": 4,
-          "ground_truth_index": 6,
-          "top1_prob": 0.38398638,
-          "gt_prob": 0.21306124,
-          "margin": 0.17092514
+          "ground_truth_index": 7,
+          "top1_prob": 0.16735211,
+          "gt_prob": 0.10940955,
+          "margin": 0.011904612
+        },
+        {
+          "sample_id": "omniact_1432",
+          "instruction": "Disable the sound using the mute button",
+          "predicted_index": 4,
+          "ground_truth_index": 0,
+          "top1_prob": 0.5324223,
+          "gt_prob": 0.436,
+          "margin": 0.096422315
+        },
+        {
+          "sample_id": "omniact_1752",
+          "instruction": "Navigate towards New Delhi on the screen for map view.",
+          "predicted_index": 2,
+          "ground_truth_index": 3,
+          "top1_prob": 0.46200973,
+          "gt_prob": 0.41901684,
+          "margin": 0.04299289
         }
-      ]
+      ],
+      "dataset_split": "test"
     }
   ]
 }
