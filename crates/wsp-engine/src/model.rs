@@ -60,6 +60,18 @@ impl RmsNormGated {
     }
 }
 
+/// Last-token activation probe from the final decoder layer (layer 23), captured only when
+/// `capture_hidden` is true so normal inference has zero overhead.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Layer23Probe {
+    /// Input to `layers.23.self_attn.o_proj` at the last token `[hidden_size]`.
+    pub attn_o_in: Vec<f32>,
+    /// Input to `layers.23.mlp.down_proj` at the last token `[intermediate_size]`.
+    pub mlp_down_in: Vec<f32>,
+    /// Pre-final-norm residual hidden state `h_23` at the last token `[hidden_size]`.
+    pub pre_norm_hidden: Vec<f32>,
+}
+
 struct SwiGluMlp {
     gate_proj: Linear,
     up_proj: Linear,
@@ -79,6 +91,21 @@ impl SwiGluMlp {
         let g = candle_nn::ops::silu(&self.gate_proj.forward(x)?)?;
         let u = self.up_proj.forward(x)?;
         Ok(self.down_proj.forward(&(g * u)?)?)
+    }
+
+    fn forward_with_last_act(&self, x: &Tensor) -> Result<(Tensor, Vec<f32>)> {
+        let g = candle_nn::ops::silu(&self.gate_proj.forward(x)?)?;
+        let u = self.up_proj.forward(x)?;
+        let act = (g * u)?;
+        let seq_len = act.dim(1)?;
+        let last_act = act
+            .narrow(1, seq_len - 1, 1)?
+            .squeeze(0)?
+            .squeeze(0)?
+            .to_dtype(DType::F32)?
+            .to_device(&Device::Cpu)?
+            .to_vec1::<f32>()?;
+        Ok((self.down_proj.forward(&act)?, last_act))
     }
 }
 
@@ -525,6 +552,68 @@ impl FullAttention {
         let gated = (attn * gate_sig)?.reshape((b, seq_len, self.num_heads * self.head_dim))?;
         Ok(self.o_proj.forward(&gated)?)
     }
+
+    fn forward_with_last_in(
+        &self,
+        x: &Tensor,
+        cos: &Tensor,
+        sin: &Tensor,
+        attn_mask: Option<&Tensor>,
+        past: &mut Option<(Tensor, Tensor)>,
+    ) -> Result<(Tensor, Vec<f32>)> {
+        let (b, seq_len, _) = x.dims3()?;
+        let qg = self.q_proj.forward(x)?;
+        let qg = qg.reshape((b, seq_len, self.num_heads, self.head_dim * 2))?;
+        let q = qg.narrow(3, 0, self.head_dim)?.contiguous()?;
+        let gate = qg.narrow(3, self.head_dim, self.head_dim)?.contiguous()?;
+
+        let k = self
+            .k_proj
+            .forward(x)?
+            .reshape((b, seq_len, self.num_kv_heads, self.head_dim))?;
+        let v = self
+            .v_proj
+            .forward(x)?
+            .reshape((b, seq_len, self.num_kv_heads, self.head_dim))?
+            .transpose(1, 2)?
+            .contiguous()?;
+
+        let q = self.q_norm.forward(&q)?.transpose(1, 2)?.contiguous()?;
+        let k = self.k_norm.forward(&k)?.transpose(1, 2)?.contiguous()?;
+
+        let q = self.apply_partial_rope(&q, cos, sin)?;
+        let k = self.apply_partial_rope(&k, cos, sin)?;
+        let (k, v) = match past.as_ref() {
+            Some((pk, pv)) => (Tensor::cat(&[pk, &k], 2)?, Tensor::cat(&[pv, &v], 2)?),
+            None => (k, v),
+        };
+        *past = Some((k.clone(), v.clone()));
+
+        let repeat = self.num_heads / self.num_kv_heads;
+        let k = repeat_kv(&k, repeat)?;
+        let v = repeat_kv(&v, repeat)?;
+
+        let scores =
+            (q.matmul(&k.transpose(2, 3)?.contiguous()?)? * self.scaling)?.to_dtype(DType::F32)?;
+        let scores = match attn_mask {
+            Some(m) => scores.broadcast_add(m)?,
+            None => scores,
+        };
+        let probs = candle_nn::ops::softmax_last_dim(&scores)?.to_dtype(v.dtype())?;
+        let attn = probs.matmul(&v)?.transpose(1, 2)?.contiguous()?;
+
+        let gate_sig =
+            candle_nn::ops::sigmoid(&gate.to_dtype(DType::F32)?)?.to_dtype(attn.dtype())?;
+        let gated = (attn * gate_sig)?.reshape((b, seq_len, self.num_heads * self.head_dim))?;
+        let last_in = gated
+            .narrow(1, seq_len - 1, 1)?
+            .squeeze(0)?
+            .squeeze(0)?
+            .to_dtype(DType::F32)?
+            .to_device(&Device::Cpu)?
+            .to_vec1::<f32>()?;
+        Ok((self.o_proj.forward(&gated)?, last_in))
+    }
 }
 
 fn repeat_kv(x: &Tensor, n_rep: usize) -> Result<Tensor> {
@@ -662,6 +751,51 @@ impl DecoderLayer {
         let post = self.post_attention_layernorm.forward(&h)?;
         let mlp_out = self.mlp.forward(&post)?;
         Ok((h + mlp_out)?)
+    }
+
+    fn forward_with_probe(
+        &self,
+        hidden: &Tensor,
+        cos: &Tensor,
+        sin: &Tensor,
+        full_mask: Option<&Tensor>,
+        state: &mut LayerState,
+    ) -> Result<(Tensor, Layer23Probe)> {
+        let normed = self.input_layernorm.forward(hidden)?;
+        let (attn_out, attn_o_in) = match (&self.attn, state) {
+            (LayerAttn::Full(fa), LayerState::Full(past)) => {
+                fa.forward_with_last_in(&normed, cos, sin, full_mask, past)?
+            }
+            (LayerAttn::Linear(gdn), LayerState::Linear(s)) => {
+                (gdn.forward(&normed, s)?, Vec::new())
+            }
+            #[cfg(all(feature = "metal", target_os = "macos"))]
+            (LayerAttn::Linear(gdn), LayerState::LinearGpu(s)) => match &gdn.gpu {
+                Some(gpu) => (gdn.forward_gpu(gpu, &normed, s)?, Vec::new()),
+                None => anyhow::bail!("layer state does not belong to this model"),
+            },
+            _ => anyhow::bail!("layer state does not belong to this model"),
+        };
+        let h = (hidden + attn_out)?;
+        let post = self.post_attention_layernorm.forward(&h)?;
+        let (mlp_out, mlp_down_in) = self.mlp.forward_with_last_act(&post)?;
+        let out = (h + mlp_out)?;
+        let seq_len = out.dim(1)?;
+        let pre_norm_hidden = out
+            .narrow(1, seq_len - 1, 1)?
+            .squeeze(0)?
+            .squeeze(0)?
+            .to_dtype(DType::F32)?
+            .to_device(&Device::Cpu)?
+            .to_vec1::<f32>()?;
+        Ok((
+            out,
+            Layer23Probe {
+                attn_o_in,
+                mlp_down_in,
+                pre_norm_hidden,
+            },
+        ))
     }
 }
 
@@ -991,23 +1125,117 @@ impl Qwen35DecisionModel {
     }
 
     /// Continue from `prefix` with the question tokens, which attend to everything, and return
-    /// their final-norm hidden states.
-    pub fn forward_suffix(
+    /// their final-norm hidden states (and optional last-layer activation probe).
+    pub fn forward_suffix_probed(
         &self,
         prefix: &PrefixState,
         input_ids: &[u32],
         positions_3d: &[[u32; 3]],
-    ) -> Result<Tensor> {
+        capture_probe: bool,
+    ) -> Result<(Tensor, Option<Layer23Probe>)> {
         anyhow::ensure!(
             prefix.layers.len() == self.layers.len(),
             "prefix state does not belong to this model"
         );
         let mut hidden = self.embed(input_ids, None)?;
         let (cos, sin) = self.build_mrope(positions_3d)?;
-        for (layer, state) in self.layers.iter().zip(&prefix.layers) {
+        let n_layers = self.layers.len();
+        let mut probe = None;
+        for (idx, (layer, state)) in self.layers.iter().zip(&prefix.layers).enumerate() {
             let mut state = state.clone();
-            hidden = layer.forward(&hidden, &cos, &sin, None, &mut state, false)?;
+            if capture_probe && idx + 1 == n_layers {
+                let (h_out, p) = layer.forward_with_probe(&hidden, &cos, &sin, None, &mut state)?;
+                hidden = h_out;
+                probe = Some(p);
+            } else {
+                hidden = layer.forward(&hidden, &cos, &sin, None, &mut state, false)?;
+            }
         }
-        self.norm.forward(&hidden)
+        Ok((self.norm.forward(&hidden)?, probe))
+    }
+
+    pub fn forward_suffix(
+        &self,
+        prefix: &PrefixState,
+        input_ids: &[u32],
+        positions_3d: &[[u32; 3]],
+    ) -> Result<Tensor> {
+        Ok(self
+            .forward_suffix_probed(prefix, input_ids, positions_3d, false)?
+            .0)
+    }
+
+    /// Run a whole prompt in `prefix_bidir` mode and keep the hidden states that enter the layers in
+    /// `at`, as little-endian BF16 rows `[L, D]`. Used to fit weight edits outside the engine.
+    pub fn capture_layer_inputs(
+        &self,
+        input_ids: &[u32],
+        vision_embeds: Option<&Tensor>,
+        positions_3d: &[[u32; 3]],
+        state_len: usize,
+        at: &[usize],
+    ) -> Result<(Tensor, Vec<Vec<u8>>)> {
+        let mut hidden = self.embed(input_ids, vision_embeds)?;
+        let (cos, sin) = self.build_mrope(positions_3d)?;
+        let mask = self.build_full_attn_mask(
+            input_ids.len(),
+            AttentionMode::PrefixBidir,
+            Some(state_len),
+        )?;
+        let mut captured = Vec::with_capacity(at.len());
+        for (idx, layer) in self.layers.iter().enumerate() {
+            if at.contains(&idx) {
+                let rows = hidden
+                    .flatten_all()?
+                    .to_dtype(DType::F32)?
+                    .to_device(&Device::Cpu)?
+                    .to_vec1::<f32>()?;
+                captured.push(
+                    rows.iter()
+                        .flat_map(|&v| half::bf16::from_f32(v).to_le_bytes())
+                        .collect(),
+                );
+            }
+            let mut state = layer.empty_state()?;
+            hidden = layer.forward(&hidden, &cos, &sin, mask.as_ref(), &mut state, false)?;
+        }
+        Ok((self.norm.forward(&hidden)?, captured))
+    }
+
+    /// Run the backbone over a whole prompt and optionally capture the last layer's activations.
+    pub fn forward_hidden_probed(
+        &self,
+        input_ids: &[u32],
+        vision_embeds: Option<&Tensor>,
+        positions_3d: &[[u32; 3]],
+        attention_mode: AttentionMode,
+        state_len: Option<usize>,
+        original_scan: bool,
+        capture_probe: bool,
+    ) -> Result<(Tensor, Option<Layer23Probe>)> {
+        let mut hidden = self.embed(input_ids, vision_embeds)?;
+        let (cos, sin) = self.build_mrope(positions_3d)?;
+        let mask = self.build_full_attn_mask(input_ids.len(), attention_mode, state_len)?;
+        let n_layers = self.layers.len();
+        let mut probe = None;
+        for (idx, layer) in self.layers.iter().enumerate() {
+            let mut state = layer.empty_state()?;
+            if capture_probe && !original_scan && idx + 1 == n_layers {
+                let (h_out, p) =
+                    layer.forward_with_probe(&hidden, &cos, &sin, mask.as_ref(), &mut state)?;
+                hidden = h_out;
+                probe = Some(p);
+            } else {
+                hidden = layer.forward(
+                    &hidden,
+                    &cos,
+                    &sin,
+                    mask.as_ref(),
+                    &mut state,
+                    original_scan,
+                )?;
+            }
+        }
+        Ok((self.norm.forward(&hidden)?, probe))
     }
 }

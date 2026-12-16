@@ -104,6 +104,7 @@ pub enum DatasetSplit {
     Train,
     Val,
     Test,
+    Confirm,
 }
 
 impl DatasetSplit {
@@ -114,6 +115,7 @@ impl DatasetSplit {
             DatasetSplit::Train => "train",
             DatasetSplit::Val => "val",
             DatasetSplit::Test => "test",
+            DatasetSplit::Confirm => "confirm",
         }
     }
 
@@ -122,6 +124,7 @@ impl DatasetSplit {
             "train" => Some(Self::Train),
             "val" | "valid" | "validation" => Some(Self::Val),
             "test" => Some(Self::Test),
+            "confirm" | "confirmatory" => Some(Self::Confirm),
             _ => None,
         }
     }
@@ -250,6 +253,28 @@ impl ModelEvalSummary {
             outcomes(self),
             outcomes(candidate),
         )
+    }
+
+    /// Strict paired comparison that refuses to compare summaries with different
+    /// `preprocessing_mode` values (preventing inference-procedure gains from being attributed
+    /// to weight edits).
+    pub fn compare_with_strict(
+        &self,
+        candidate: &ModelEvalSummary,
+    ) -> anyhow::Result<PairedComparison> {
+        anyhow::ensure!(
+            self.preprocessing_mode == candidate.preprocessing_mode,
+            "refusing to compare summaries with different preprocessing_mode: baseline='{}' vs candidate='{}'",
+            self.preprocessing_mode,
+            candidate.preprocessing_mode
+        );
+        self.compare_with(candidate).ok_or_else(|| {
+            anyhow::anyhow!(
+                "no overlapping per-sample outcomes between '{}' and '{}'",
+                self.model_name,
+                candidate.model_name
+            )
+        })
     }
 }
 

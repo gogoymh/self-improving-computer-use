@@ -200,4 +200,14 @@ fn only_a_significant_gain_is_called_an_improvement() {
     assert!(large.significant_improvement && large.only_candidate_correct == 10);
     let worse = summary(10).compare_with(&summary(0)).unwrap();
     assert!(!worse.significant_improvement && worse.verdict.contains("regression"));
+
+    // Strict comparison refuses differing preprocessing_mode
+    let mut base_s = summary(0);
+    base_s.preprocessing_mode = "som=true,vision=true,profile=FastCpu".into();
+    let mut zoom_s = summary(10);
+    zoom_s.preprocessing_mode =
+        "som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75".into();
+    assert!(base_s.compare_with_strict(&zoom_s).is_err());
+    zoom_s.preprocessing_mode = base_s.preprocessing_mode.clone();
+    assert!(base_s.compare_with_strict(&zoom_s).is_ok());
 }

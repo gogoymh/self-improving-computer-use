@@ -55,10 +55,19 @@ fn write_file(path: &Path, text: &str) -> Result<()> {
 }
 
 /// Detect whether a checkpoint descends from `vllm-sr/d3.1-nano` (Apache 2.0) or `omlab/VLX-Decide-1.0-2B` (omai-1.0).
+///
+/// A checkpoint written by `wsp_apply` names its base in its marker, which decides. A
+/// `pointer.safetensors` alone says nothing: a WSP recipe can add one to a d3.1-nano derivative.
 pub fn detect_lineage(checkpoint_dir: &Path) -> Result<String> {
-    if checkpoint_dir.join("pointer.safetensors").is_file()
-        || checkpoint_dir.join("modeling_vlx_decide.py").is_file()
-    {
+    if let Some(marker) = wsp_wsp::safety::read_marker(checkpoint_dir) {
+        if marker.base_model.contains("VLX-Decide") {
+            return Ok("omlab/VLX-Decide-1.0-2B (omai-1.0)".to_string());
+        }
+        if marker.base_model == "vllm-sr/d3.1-nano" {
+            return Ok("vllm-sr/d3.1-nano (apache-2.0)".to_string());
+        }
+    }
+    if checkpoint_dir.join("modeling_vlx_decide.py").is_file() {
         return Ok("omlab/VLX-Decide-1.0-2B (omai-1.0)".to_string());
     }
     if let Ok(cfg_str) = fs::read_to_string(checkpoint_dir.join("config.json")) {
@@ -125,7 +134,7 @@ fn format_three_model_cells(
     })
 }
 
-/// Summarize modified files & tensors from `wsp-v1-recipe.json` if present in `checkpoint_dir`.
+/// Summarize modified files & tensors from `wsp-v2-recipe.json` or `wsp-v1-recipe.json` if present in `checkpoint_dir`.
 fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     let default_md = "- **`model.safetensors`**: Weight-Space Programmed backbone adjustments (where applied in `wsp-v1-recipe.json`).\n\
 - **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): Geometric row-norm debiasing and discriminative channel/low-rank WSP alignment (`wsp-v1-recipe.json`).\n\
@@ -136,7 +145,11 @@ fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     let Some(dir) = checkpoint_dir else {
         return (default_md.to_string(), default_short.to_string());
     };
-    let recipe_path = dir.join("wsp-v1-recipe.json");
+    let (recipe_name, recipe_path) = if dir.join("wsp-v2-recipe.json").is_file() {
+        ("wsp-v2-recipe.json", dir.join("wsp-v2-recipe.json"))
+    } else {
+        ("wsp-v1-recipe.json", dir.join("wsp-v1-recipe.json"))
+    };
     let Ok(text) = fs::read_to_string(&recipe_path) else {
         return (default_md.to_string(), default_short.to_string());
     };
@@ -146,13 +159,16 @@ fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     let mut model_tensors: Vec<String> = Vec::new();
     let mut readout_ops: Vec<String> = Vec::new();
     let mut temp_val: Option<f64> = None;
+    let mut pointer_dim: Option<u64> = None;
 
     if let Some(ops) = val.get("ops").and_then(|v| v.as_array()) {
         for op in ops {
             let op_name = op.get("op").and_then(|v| v.as_str()).unwrap_or("");
             let target = op.get("target_file").and_then(|v| v.as_str()).unwrap_or("");
             let tensor = op.get("tensor").and_then(|v| v.as_str()).unwrap_or("");
-            if op_name == "temperature_set" {
+            if op_name == "add_pointer" {
+                pointer_dim = op.get("dim").and_then(|v| v.as_u64());
+            } else if op_name == "temperature_set" {
                 temp_val = op.get("temperature").and_then(|v| v.as_f64());
             } else if target == "model" && !tensor.is_empty() {
                 model_tensors.push(format!("`{tensor}` (`{op_name}`)"));
@@ -173,10 +189,16 @@ fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     }
     if !readout_ops.is_empty() {
         md.push_str(&format!(
-            "- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): WSP edits {} (`wsp-v1-recipe.json`).\n",
+            "- **`readout.safetensors`** (`weight`, shape `[255, 2048]`, `F32`): WSP edits {} (`{recipe_name}`).\n",
             readout_ops.join(", ")
         ));
         parts.push("readout.safetensors".to_string());
+    }
+    if let Some(dim) = pointer_dim {
+        md.push_str(&format!(
+            "- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[{dim}, 2048]` `F32`, `gate`): a rank-{dim} bilinear option pointer added to the readout logits (`{recipe_name}`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. The native Rust runtime (`wsp-cu-dm`) applies the pointer; the bundled Python runtime (`d3_runtime.py`) does not read it yet and gives base-model answers.\n"
+        ));
+        parts.push(format!("pointer.safetensors (new, rank {dim})"));
     }
     if let Some(t) = temp_val {
         md.push_str(&format!(
@@ -217,6 +239,19 @@ pub fn generate_model_card_for_dir(
     let (mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
     let short_name = repo_id.split('/').last().unwrap_or(repo_id);
 
+    let mismatched_procedure = report.is_some_and(|rep| {
+        match (&rep.d3_baseline, &rep.d3_wsp_v1) {
+            (Some(b), Some(c)) => b.preprocessing_mode != c.preprocessing_mode,
+            _ => false,
+        }
+    });
+    let wip_notice = if mismatched_procedure {
+        "> [!WARNING]\n\
+> **Not a like-for-like comparison.** In this report the candidate and baselines were run with different inference procedures (zoom verification vs. single pass). See the v2 report for like-for-like results.\n\n"
+    } else {
+        ""
+    };
+
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
@@ -225,11 +260,11 @@ pub fn generate_model_card_for_dir(
 **Weight-Space Programming for Computer-Use Decision Models**\n\n\
 **`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 </div>\n\n\
-- **License**: [Apache 2.0](LICENSE)\n\
+{wip_notice}- **License**: [Apache 2.0](LICENSE)\n\
 - **GitHub**: [gogoymh/free-computer-use](https://github.com/gogoymh/free-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
 - **Tuning Method**: Original Rust-native Weight-Space Programming (`Free Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback\n\
-- **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
+- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, applied by the native Rust runtime (`wsp-cu-dm`). The bundled Python runtime ignores that file and answers like the base model.\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Computer Use`, CLI `wsp-cu-dm`):\n\
 {mod_md}\n"
@@ -264,9 +299,15 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
             rep.test_margin_vs_best_baseline_pp,
             rep.test_relative_margin_pct,
         ) {
-            md.push_str(&format!(
-                "- **Test Margin vs. Best Baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative)\n\n"
-            ));
+            if mismatched_procedure {
+                md.push_str(&format!(
+                    "- **Mixed-procedure margin vs. best single-pass baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative). This gap mixes zoom verification (up to 9 passes) with the weight edit. It is not the effect of the weights alone. Like-for-like numbers are in the v2 report.\n\n"
+                ));
+            } else {
+                md.push_str(&format!(
+                    "- **Test Margin vs. Best Baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative)\n\n"
+                ));
+            }
         }
         for c in &rep.test_paired_comparisons {
             md.push_str(&format!(
@@ -550,6 +591,85 @@ cargo build --release --features metal
     md
 }
 
+/// Generate a Hugging Face Model Card `README.md` from a v2 confirmatory report (`wsp-experiment-report/2`).
+pub fn generate_model_card_v2(
+    repo_id: &str,
+    license: &str,
+    v2_report: &serde_json::Value,
+    checkpoint_dir: Option<&Path>,
+) -> String {
+    let (mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
+    let mut md = format!(
+        "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
+<div align=\"center\">\n\n\
+<img src=\"assets/banner-dark.svg\" alt=\"Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click\" width=\"100%\" />\n\n\
+<h1>Free Computer Use</h1>\n\n\
+**Weight-Space Programming for Computer-Use Decision Models**\n\n\
+**`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
+</div>\n\n\
+- **License**: [Apache 2.0](LICENSE)\n\
+- **GitHub**: [gogoymh/free-computer-use](https://github.com/gogoymh/free-computer-use)\n\
+- **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
+- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, applied by the native Rust runtime (`wsp-cu-dm`). The bundled Python runtime ignores that file and answers like the base model.\n\n\
+## Modification Notice\n\n\
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Computer Use`, CLI `wsp-cu-dm`):\n\
+{mod_md}\n\
+## What the weight edit adds\n\n\
+All scores below are measured on the fresh, image-disjoint confirmatory split (`reports/split-manifest-v2.json`, 1,050 samples across 7 vision benchmarks, interleaved on the same machine). Every task is multiple-choice candidate selection, not each benchmark's official metric.\n\n\
+| Arm | Macro Avg | Micro Avg (95% Wilson CI) | Holdout (3) | Avg Passes | Avg Latency |\n\
+|---|---:|---:|---:|---:|---:|\n"
+    );
+
+    if let Some(arms) = v2_report.get("arms").and_then(|v| v.as_object()) {
+        for arm_name in [
+            "base_single",
+            "v1_single",
+            "wsp_single",
+            "vlx_single",
+            "base_short",
+            "wsp_short",
+            "vlx_short",
+            "v1_full",
+            "wsp_full",
+        ] {
+            if let Some(a) = arms.get(arm_name) {
+                let mac = a.get("macro_overall_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let mic = a.get("micro_accuracy_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let lo = a.get("wilson_low_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let hi = a.get("wilson_high_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let hold = a.get("macro_holdout_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let passes = a.get("avg_forward_passes").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let lat = a.get("avg_latency_ms").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                md.push_str(&format!(
+                    "| `{arm_name}` | {mac:.2}% | {mic:.2}% [{lo:.1}%, {hi:.1}%] | {hold:.2}% | {passes:.2} | {lat:.0} ms |\n"
+                ));
+            }
+        }
+        md.push('\n');
+    }
+
+    if let Some(comps) = v2_report.get("paired_comparisons").and_then(|v| v.as_array()) {
+        for c in comps {
+            let base = c.get("baseline").and_then(|v| v.as_str()).unwrap_or("?");
+            let cand = c.get("candidate").and_then(|v| v.as_str()).unwrap_or("?");
+            let delta = c.get("macro_delta_pp").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let p = c.get("p_value").and_then(|v| v.as_f64()).unwrap_or(1.0);
+            let verdict = c.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
+            md.push_str(&format!(
+                "- **`{cand}` vs `{base}`**: `{delta:+.2}` pp macro ({verdict}, exact McNemar `p = {p:.4}`)\n"
+            ));
+        }
+        md.push('\n');
+    }
+
+    md.push_str(&format!(
+        "Full per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.\n\n\
+## Quickstart (Rust)\n\nThe pointer is applied by the native Rust runtime:\n\n```bash\ngit clone https://github.com/gogoymh/free-computer-use && cd free-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/wsp-cu-dm mcp_serve --model-dir <downloaded {repo_id}>\n```\n\n\
+## License\n\n- **License**: [Apache 2.0](LICENSE)\n"
+    ));
+    md
+}
+
 fn ensure_notice_modification_addendum(checkpoint_dir: &Path, repo_id: &str) -> Result<()> {
     let notice_path = checkpoint_dir.join("NOTICE");
     if !notice_path.is_file() {
@@ -649,13 +769,23 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
     }
 
     // Write/refresh model card README.md, NOTICE addendum, and MODIFICATIONS.md in checkpoint dir
+    let mut v2_report_val: Option<serde_json::Value> = None;
     let report = match &opts.report_path {
         Some(path) => {
             let text = fs::read_to_string(path)
                 .with_context(|| format!("failed to read report {}", path.display()))?;
-            let report: WspExperimentReport = serde_json::from_str(&text)
-                .with_context(|| format!("failed to parse report {}", path.display()))?;
-            Some(report)
+            let raw_val: serde_json::Value = serde_json::from_str(&text)
+                .with_context(|| format!("failed to parse report JSON {}", path.display()))?;
+            if raw_val.get("schema_version").and_then(|v| v.as_str())
+                == Some("wsp-experiment-report/2")
+            {
+                v2_report_val = Some(raw_val);
+                None
+            } else {
+                let report: WspExperimentReport = serde_json::from_value(raw_val)
+                    .with_context(|| format!("failed to parse report {}", path.display()))?;
+                Some(report)
+            }
         }
         None => None,
     };
@@ -665,12 +795,21 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
     }
 
     if compliance_errors.is_empty() {
-        let card = generate_model_card_for_dir(
-            &opts.repo_id,
-            &opts.license,
-            report.as_ref(),
-            Some(&opts.checkpoint_dir),
-        );
+        let card = if let Some(v2) = &v2_report_val {
+            generate_model_card_v2(
+                &opts.repo_id,
+                &opts.license,
+                v2,
+                Some(&opts.checkpoint_dir),
+            )
+        } else {
+            generate_model_card_for_dir(
+                &opts.repo_id,
+                &opts.license,
+                report.as_ref(),
+                Some(&opts.checkpoint_dir),
+            )
+        };
         write_file(&opts.checkpoint_dir.join("README.md"), &card)?;
         ensure_notice_modification_addendum(&opts.checkpoint_dir, &opts.repo_id)?;
         let (_mod_md, mod_short) = summarize_modifications(Some(&opts.checkpoint_dir));
@@ -812,6 +951,23 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
+    fn added_pointer_does_not_change_d3_lineage() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("pointer.safetensors"), b"x").unwrap();
+        fs::write(
+            dir.path().join(wsp_wsp::MARKER_FILE),
+            r#"{"schema_version":"wsp-checkpoint/1","kind":"checkpoint","base_model":"vllm-sr/d3.1-nano","recipe_id":"wsp-v2","created_at_utc":"2026-12-16T00:00:00Z"}"#,
+        )
+        .unwrap();
+        assert!(detect_lineage(dir.path()).unwrap().contains("apache-2.0"));
+
+        // The real VLX package is still detected from its own files.
+        fs::remove_file(dir.path().join(wsp_wsp::MARKER_FILE)).unwrap();
+        fs::write(dir.path().join("modeling_vlx_decide.py"), b"").unwrap();
+        assert!(detect_lineage(dir.path()).unwrap().contains("omai-1.0"));
+    }
+
+    #[test]
     fn test_blocks_vlx_apache_relabeling() {
         let dir = tempdir().unwrap();
         fs::write(
@@ -907,6 +1063,31 @@ mod tests {
                 assert!(card.to_lowercase().contains("val"));
                 assert!(card.to_lowercase().contains("test"));
             }
+            // Re-publishing v1 must preserve the non-like-for-like warning notice
+            // and must not present the mixed +11.52pp gap as a weights-only margin.
+            assert!(card.contains("Not a like-for-like comparison"));
+            assert!(card.contains("not the effect of the weights alone"));
+            assert!(!card.contains("**Test Margin vs. Best Baseline**"));
         }
+    }
+
+    #[test]
+    fn test_v2_model_card_contains_weight_edit_section() {
+        let v2 = serde_json::json!({
+            "schema_version": "wsp-experiment-report/2",
+            "arms": {
+                "base_single": {"macro_overall_pct": 54.0, "micro_accuracy_pct": 54.0, "wilson_low_pct": 51.0, "wilson_high_pct": 57.0, "macro_holdout_pct": 50.0, "avg_forward_passes": 1.0, "avg_latency_ms": 470.0},
+                "wsp_single": {"macro_overall_pct": 61.0, "micro_accuracy_pct": 61.0, "wilson_low_pct": 58.0, "wilson_high_pct": 64.0, "macro_holdout_pct": 55.0, "avg_forward_passes": 1.0, "avg_latency_ms": 470.0}
+            },
+            "paired_comparisons": [
+                {"baseline": "base_single", "candidate": "wsp_single", "macro_delta_pp": 7.0, "p_value": 0.0001, "verdict": "statistically significant improvement"}
+            ]
+        });
+        let card = generate_model_card_v2("preconquer/computer-use-2b-v2", "apache-2.0", &v2, None);
+        assert!(card.contains("## What the weight edit adds"));
+        assert!(card.contains("`base_single`"));
+        assert!(card.contains("`wsp_single`"));
+        assert!(card.contains("multiple-choice candidate selection"));
+        assert!(!card.contains("Not a like-for-like comparison"));
     }
 }

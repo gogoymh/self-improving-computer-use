@@ -14,6 +14,7 @@ memmap2.workspace = true
 half.workspace = true
 rayon.workspace = true
 chrono.workspace = true
+base64 = "0.22"
 wsp-core = { path = "../wsp-core" }
 wsp-engine = { path = "../wsp-engine" }
 wsp-bench = { path = "../wsp-bench" }

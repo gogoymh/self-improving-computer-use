@@ -2,7 +2,7 @@ use crate::cache::{image_key, prefix_key, CacheStats, ScreenCache, VisionFeature
 use crate::config::{AttentionMode, DecisionConfig, ModelConfig};
 use crate::fingerprint::checkpoint_fingerprint;
 use crate::image_prep::{preprocess_image, ImageProfile};
-use crate::model::Qwen35DecisionModel;
+use crate::model::{Layer23Probe, Qwen35DecisionModel};
 use crate::safe_text::SafeTokenizer;
 use anyhow::Result;
 use candle_core::{DType, Device, Tensor};
@@ -97,6 +97,30 @@ pub struct DecisionOutput {
     pub input_tokens: usize,
     /// Optional last-token hidden state `[hidden_size]` (F32) for WSP probing.
     pub last_hidden: Option<Vec<f32>>,
+    /// Hidden state at the last token of each option span, same layout as `last_hidden`.
+    /// Empty when `capture_hidden` is false.
+    pub option_hiddens: Vec<Vec<f32>>,
+    /// Optional layer-23 activation probe (`attn_o_in`, `mlp_down_in`, `pre_norm_hidden`).
+    pub layer23_probe: Option<Layer23Probe>,
+}
+
+/// Hidden states captured by [`DecisionEngine::capture_layer_inputs`].
+pub struct LayerCapture {
+    pub state_len: usize,
+    pub positions: Vec<[u32; 3]>,
+    /// Logits before the temperature.
+    pub logits: Vec<f32>,
+    /// One BF16 little-endian `[L, D]` buffer per captured layer.
+    pub layers: Vec<Vec<u8>>,
+}
+
+struct Prepared {
+    vision: Option<VisionFeatures>,
+    option_last_token: Vec<Option<usize>>,
+    ids: Vec<u32>,
+    positions: Vec<[u32; 3]>,
+    state_len: usize,
+    added: usize,
 }
 
 /// How a decision runs through the backbone. All paths give the same result up to rounding.
@@ -247,24 +271,16 @@ impl DecisionEngine {
         Ok(Some(value))
     }
 
-    fn run(
+    /// Vision features, token ids and positions of one prompt.
+    fn prepare(
         &self,
         question: &DecisionQuestion,
         image: Option<&DynamicImage>,
-        capture_hidden: bool,
-        path: ForwardPath,
-    ) -> Result<DecisionOutput> {
-        let start = Instant::now();
-        let num_options = question.options.len();
-        anyhow::ensure!(
-            num_options >= 1 && num_options <= self.decision_cfg.codes.len(),
-            "invalid option count: {num_options}"
-        );
-
-        let original_path = path == ForwardPath::Whole { original: true };
-        let use_cache = path == ForwardPath::Cached;
+        use_cache: bool,
+        original: bool,
+    ) -> Result<Prepared> {
         let vision = match image {
-            Some(img) => self.vision_features(img, use_cache, original_path)?,
+            Some(img) => self.vision_features(img, use_cache, original)?,
             None => None,
         };
         let prompt = render_chat_prompt(
@@ -302,13 +318,74 @@ impl DecisionEngine {
                 }
             }
         }
-        let seq_len = ids.len();
         let state_len = encoded.state_len + added;
+        Ok(Prepared {
+            vision,
+            option_last_token: encoded.option_last_token,
+            ids,
+            positions,
+            state_len,
+            added,
+        })
+    }
+
+    /// Capture what enters the layers in `at` for one question, with the logits of the same pass.
+    pub fn capture_layer_inputs(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+        at: &[usize],
+    ) -> Result<LayerCapture> {
+        let p = self.prepare(question, image, true, false)?;
+        let features = p.vision.as_ref().map(|v| &v.features);
+        let (hidden, layers) =
+            self.model
+                .capture_layer_inputs(&p.ids, features, &p.positions, p.state_len, at)?;
+        let last = hidden.narrow(1, p.ids.len() - 1, 1)?.flatten_all()?;
+        let rows = self.model.readout.narrow(0, 0, question.options.len())?;
+        let logits = rows
+            .matmul(&last.to_dtype(DType::F32)?.unsqueeze(1)?)?
+            .flatten_all()?
+            .to_device(&Device::Cpu)?
+            .to_vec1::<f32>()?;
+        Ok(LayerCapture {
+            state_len: p.state_len,
+            positions: p.positions,
+            logits,
+            layers,
+        })
+    }
+
+    fn run(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+        capture_hidden: bool,
+        path: ForwardPath,
+    ) -> Result<DecisionOutput> {
+        let start = Instant::now();
+        let num_options = question.options.len();
+        anyhow::ensure!(
+            num_options >= 1 && num_options <= self.decision_cfg.codes.len(),
+            "invalid option count: {num_options}"
+        );
+
+        let original_path = path == ForwardPath::Whole { original: true };
+        let use_cache = path == ForwardPath::Cached;
+        let Prepared {
+            vision,
+            option_last_token,
+            ids,
+            positions,
+            state_len,
+            added,
+        } = self.prepare(question, image, use_cache, original_path)?;
+        let seq_len = ids.len();
         let features = vision.as_ref().map(|v| &v.features);
         let mode = self.decision_cfg.attention_mode;
 
         // `hidden` covers the tokens from `offset` to the end of the prompt.
-        let (hidden, offset) = if use_cache && mode == AttentionMode::PrefixBidir {
+        let (hidden, offset, layer23_probe) = if use_cache && mode == AttentionMode::PrefixBidir {
             let key = prefix_key(vision.as_ref().map(|v| &v.key), &ids[..state_len]);
             let prefix = match self.cache.prefix(&key) {
                 Some(hit) => hit,
@@ -322,20 +399,24 @@ impl DecisionEngine {
                     computed
                 }
             };
-            let hidden =
-                self.model
-                    .forward_suffix(&prefix, &ids[state_len..], &positions[state_len..])?;
-            (hidden, state_len)
+            let (hidden, probe) = self.model.forward_suffix_probed(
+                &prefix,
+                &ids[state_len..],
+                &positions[state_len..],
+                capture_hidden,
+            )?;
+            (hidden, state_len, probe)
         } else {
-            let hidden = self.model.forward_hidden(
+            let (hidden, probe) = self.model.forward_hidden_probed(
                 &ids,
                 features,
                 &positions,
                 mode,
                 Some(state_len),
                 original_path,
+                capture_hidden,
             )?;
-            (hidden, 0)
+            (hidden, 0, probe)
         };
 
         // Last token hidden state [D] in F32
@@ -354,7 +435,7 @@ impl DecisionEngine {
             let h2d = hidden.squeeze(0)?.to_dtype(DType::F32)?; // [L, D]
             let d = h2d.dim(1)?;
             let mut opt_rows: Vec<Tensor> = Vec::with_capacity(num_options);
-            for opt_tok in &encoded.option_last_token {
+            for opt_tok in &option_last_token {
                 if let Some(tok) = opt_tok {
                     opt_rows.push(h2d.narrow(0, tok + added - offset, 1)?);
                 } else {
@@ -391,10 +472,22 @@ impl DecisionEngine {
             }
         }
 
-        let last_hidden = if capture_hidden {
-            Some(last_h.to_device(&Device::Cpu)?.to_vec1::<f32>()?)
+        let (last_hidden, option_hiddens) = if capture_hidden {
+            let rows = hidden_rows(&hidden)?;
+            let last = rows.last().cloned().unwrap_or_default();
+            let opts = option_last_token
+                .iter()
+                .map(|tok| match tok {
+                    Some(t) => {
+                        let idx = t.saturating_add(added).saturating_sub(offset);
+                        rows.get(idx).cloned().unwrap_or_default()
+                    }
+                    None => Vec::new(),
+                })
+                .collect();
+            (Some(last), opts)
         } else {
-            None
+            (None, Vec::new())
         };
 
         self.memory.sample();
@@ -408,6 +501,21 @@ impl DecisionEngine {
             latency_ms,
             input_tokens: seq_len,
             last_hidden,
+            option_hiddens,
+            layer23_probe,
         })
     }
+}
+
+/// `[seq, hidden]` rows of a `[1, seq, hidden]` activation.
+fn hidden_rows(hidden: &Tensor) -> Result<Vec<Vec<f32>>> {
+    let t = hidden
+        .squeeze(0)?
+        .to_dtype(DType::F32)?
+        .to_device(&Device::Cpu)?;
+    let (seq, dim) = t.dims2()?;
+    let flat = t.flatten_all()?.to_vec1::<f32>()?;
+    Ok((0..seq)
+        .map(|i| flat[i * dim..(i + 1) * dim].to_vec())
+        .collect())
 }

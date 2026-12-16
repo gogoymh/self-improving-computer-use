@@ -3,12 +3,13 @@ use crate::probe::{
     apply_row_normalize_preview, fit_l2_diagonal_channel_scales, load_readout_f32, truncated_svd,
 };
 use crate::safety::{check_paths, StagingRoot};
-use crate::writer::{apply_recipe_cow, SchemaCheckResult};
+use crate::writer::{apply_recipe_cow, SchemaCheckResult, TensorDeltaStat};
 use anyhow::Result;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use wsp_bench::{evaluate_all_benchmarks, EvalConfig, GroundingMode, SampleTrace};
+use wsp_core::stats::wilson_95_pct;
 use wsp_core::types::{BenchmarkId, DatasetSplit, ModelEvalSummary};
 use wsp_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 
@@ -47,6 +48,8 @@ pub struct WspConfig {
     pub holdout_tolerance_pct: f64,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    pub zoom_shortlist_k: usize,
+    pub zoom_early_exit: f32,
     /// Leave samples without a screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
 }
@@ -65,6 +68,8 @@ impl Default for WspConfig {
             holdout_tolerance_pct: 0.0,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.60,
+            zoom_shortlist_k: 3,
+            zoom_early_exit: 0.90,
             allow_missing_images: false,
         }
     }
@@ -88,6 +93,18 @@ pub struct WspIterationLog {
     pub nan_inf_free: bool,
     pub decision: String, // "adopted" | "rolled_back"
     pub reason: String,
+    #[serde(default)]
+    pub tensor_deltas: Vec<TensorDeltaStat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_baseline_correct: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_candidate_correct: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcnemar_p_value: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub val_wilson_low_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub val_wilson_high_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -129,6 +146,9 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Train),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            zoom_shortlist_k: cfg.zoom_shortlist_k,
+            zoom_early_exit: cfg.zoom_early_exit,
+            zoom_verify_cap: f32::INFINITY,
             allow_missing_images: cfg.allow_missing_images,
         };
         let val_eval_cfg = EvalConfig {
@@ -140,6 +160,9 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Val),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            zoom_shortlist_k: cfg.zoom_shortlist_k,
+            zoom_early_exit: cfg.zoom_early_exit,
+            zoom_verify_cap: f32::INFINITY,
             allow_missing_images: cfg.allow_missing_images,
         };
         let test_eval_cfg = EvalConfig {
@@ -151,6 +174,9 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Test),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            zoom_shortlist_k: cfg.zoom_shortlist_k,
+            zoom_early_exit: cfg.zoom_early_exit,
+            zoom_verify_cap: f32::INFINITY,
             allow_missing_images: cfg.allow_missing_images,
         };
         let eng_opts = EngineOptions {
@@ -252,12 +278,47 @@ impl WspRunner {
                         nan_inf_free: finite,
                         decision: "rolled_back".to_string(),
                         reason: format!("edit failed, candidate not evaluated: {why}"),
+                        tensor_deltas: Vec::new(),
+                        only_baseline_correct: None,
+                        only_candidate_correct: None,
+                        mcnemar_p_value: None,
+                        val_wilson_low_pct: None,
+                        val_wilson_high_pct: None,
                     });
                     continue;
                 }
             };
 
-            // Evaluate candidate strictly on VAL split for acceptance/rollback
+            // Reject weight edits that are a no-op after dtype conversion / BF16 rounding.
+            if schema_res.is_weight_noop() {
+                iterations.push(WspIterationLog {
+                    iteration: iter_no,
+                    timestamp_utc: Utc::now().to_rfc3339(),
+                    hypothesis,
+                    recipe_id,
+                    exploration_before_pct: best_val_overall,
+                    exploration_after_pct: None,
+                    holdout_before_pct: best_val_holdout,
+                    holdout_after_pct: None,
+                    mean_gt_prob_before: best_val_gt_prob,
+                    mean_gt_prob_after: None,
+                    schema_integrity_passed: schema_res.passed,
+                    nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
+                    decision: "rolled_back".to_string(),
+                    reason: "rejected: weight edit is a no-op after dtype rounding (0 elements changed)"
+                        .to_string(),
+                    tensor_deltas: schema_res.tensor_deltas,
+                    only_baseline_correct: None,
+                    only_candidate_correct: None,
+                    mcnemar_p_value: None,
+                    val_wilson_low_pct: None,
+                    val_wilson_high_pct: None,
+                });
+                staging_root.remove(&stage_dir)?;
+                continue;
+            }
+
+            // Evaluate candidate strictly on VAL split under the IDENTICAL inference procedure
             let cand_engine = DecisionEngine::load(&stage_dir, eng_opts.clone())?;
             let (val_summary, _) = evaluate_all_benchmarks(
                 &cand_engine,
@@ -268,11 +329,22 @@ impl WspRunner {
             )?;
             drop(cand_engine);
 
+            // Strict attribution guard: refuse to compare summaries whose preprocessing_mode differs.
+            let paired = baseline_val_summary.compare_with_strict(&val_summary)?;
+            let val_correct: usize = val_summary.benchmarks.iter().map(|b| b.correct_count).sum();
+            let val_total: usize = val_summary.benchmarks.iter().map(|b| b.sample_count).sum();
+            let (wilson_lo, wilson_hi) = wilson_95_pct(val_correct, val_total)
+                .map(|(l, h)| (Some(l), Some(h)))
+                .unwrap_or((None, None));
+
             let cand_val_overall = val_summary.overall_evaluated_avg_pct.unwrap_or(0.0);
             let cand_val_holdout = val_summary.holdout_avg_pct;
             let cand_val_gt_prob = mean_overall_gt_prob(&val_summary);
 
-            let strictly_beats_baseline = cand_val_overall > baseline_val_overall + 1e-6;
+            let flipped_any = paired.only_baseline_correct + paired.only_candidate_correct > 0;
+            let paired_net_gain = paired.only_candidate_correct > paired.only_baseline_correct;
+            let strictly_beats_baseline =
+                flipped_any && paired_net_gain && cand_val_overall > baseline_val_overall + 1e-6;
             let val_improved = strictly_beats_baseline
                 && (cand_val_overall > best_val_overall + 1e-6
                     || (adopted_any
@@ -285,12 +357,13 @@ impl WspRunner {
                 (Some(_), None) => false,
                 (None, _) => true,
             };
-            // With few samples a higher score is often chance. The gate still compares scores, but
-            // the log says whether the difference is significant.
-            let significance = match baseline_val_summary.compare_with(&val_summary) {
-                Some(c) => format!("vs baseline: {}, McNemar p={:.3}", c.verdict, c.p_value),
-                None => "vs baseline: significance not tested".to_string(),
-            };
+            let significance = format!(
+                "vs baseline: +{} / -{} pairs, {}, McNemar p={:.4}",
+                paired.only_candidate_correct,
+                paired.only_baseline_correct,
+                paired.verdict,
+                paired.p_value
+            );
 
             if val_improved && holdout_ok {
                 iterations.push(WspIterationLog {
@@ -311,6 +384,12 @@ impl WspRunner {
                         "Val Overall {:.2}% -> {:.2}%, Val Holdout {:?} -> {:?} (adopted on val; {significance})",
                         best_val_overall, cand_val_overall, best_val_holdout, cand_val_holdout
                     ),
+                    tensor_deltas: schema_res.tensor_deltas,
+                    only_baseline_correct: Some(paired.only_baseline_correct),
+                    only_candidate_correct: Some(paired.only_candidate_correct),
+                    mcnemar_p_value: Some(paired.p_value),
+                    val_wilson_low_pct: wilson_lo,
+                    val_wilson_high_pct: wilson_hi,
                 });
                 adopted_any = true;
                 best_val_overall = cand_val_overall;
@@ -319,7 +398,11 @@ impl WspRunner {
                 best_val_summary = val_summary;
                 best_ops = ops;
             } else {
-                let reason = if !val_improved {
+                let reason = if !flipped_any {
+                    format!(
+                        "rejected: edit flipped 0 val predictions ({cand_val_overall:.2}%; {significance})"
+                    )
+                } else if !val_improved {
                     format!(
                         "Val Overall did not improve ({cand_val_overall:.2}% vs {best_val_overall:.2}%; {significance})"
                     )
@@ -344,6 +427,12 @@ impl WspRunner {
                     nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
                     decision: "rolled_back".to_string(),
                     reason,
+                    tensor_deltas: schema_res.tensor_deltas,
+                    only_baseline_correct: Some(paired.only_baseline_correct),
+                    only_candidate_correct: Some(paired.only_candidate_correct),
+                    mcnemar_p_value: Some(paired.p_value),
+                    val_wilson_low_pct: wilson_lo,
+                    val_wilson_high_pct: wilson_hi,
                 });
             }
             staging_root.remove(&stage_dir)?;
@@ -365,18 +454,14 @@ impl WspRunner {
             check
         );
 
-        // Final single-shot evaluation on TEST split (never used for tuning or selection)
-        tracing::info!("WSP Final Step: Single-shot evaluation on TEST split");
-        let base_test_eval_cfg = EvalConfig {
-            grounding_mode: GroundingMode::Standard,
-            ..test_eval_cfg.clone()
-        };
+        // Final single-shot evaluation on TEST split under the IDENTICAL inference procedure
+        tracing::info!("WSP Final Step: Single-shot evaluation on TEST split (identical procedure)");
         let base_engine_test = DecisionEngine::load(base_model_dir, eng_opts.clone())?;
         let (baseline_test_summary, _) = evaluate_all_benchmarks(
             &base_engine_test,
             data_root,
             &BenchmarkId::ALL,
-            &base_test_eval_cfg,
+            &test_eval_cfg,
             "vllm-sr/d3.1-nano (baseline, test)",
         )?;
         drop(base_engine_test);
