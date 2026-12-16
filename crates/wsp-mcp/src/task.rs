@@ -214,8 +214,9 @@ impl Loop<'_> {
             mark: true,
             rotations: self.task.rotations,
         };
-        let decision = decide(self.backend, &request, self.cancel).map_err(engine_error)?;
-        self.remaining()?; // also reports a cancelled or late decision
+        let decision = decide(self.backend, &request, self.cancel);
+        self.remaining()?; // a cancelled or late decision is not an engine error
+        let decision = decision.map_err(engine_error)?;
         self.forward_passes += decision.forward_passes;
         self.input_tokens += decision.input_tokens;
 

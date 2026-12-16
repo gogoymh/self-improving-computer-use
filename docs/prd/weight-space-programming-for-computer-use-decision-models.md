@@ -161,5 +161,5 @@
 
 ### Phase 2 (후속 확장 기준)
 - [ ] 단일 Rust 바이너리 MCP 서버(`stdio` 및 로컬 `HTTP/SSE`)가 macOS와 Windows에서 기동되고, 고수준 위임 툴(`cu_run_task`)과 관리 툴(`cu_decide`, `cu_record_trace`, `bench_eval`, `wsp_run`, `wsp_status`, `wsp_rollback`, `model_publish`)이 정상 호출된다.
-- [ ] `cu_run_task`가 로컬 우선으로 연속 스텝을 0토큰 실행하다가 저신뢰, 실행 실패, 또는 런타임 오류 시에만 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 추정 절감 토큰 집계가 동작한다.
+- [x] `cu_run_task`가 로컬 우선으로 연속 스텝을 0토큰 실행하다가 저신뢰, 실행 실패, 또는 런타임 오류 시에만 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 추정 절감 토큰 집계가 동작한다.
 - [ ] 누적 트레이스 기반 주기적 WSP 자가개선 루프가 검증 통과 시 `safetensors` 원자적 핫스왑, 미달 시 자동 롤백으로 동작한다.

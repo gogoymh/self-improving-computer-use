@@ -12,7 +12,7 @@
 [![Platform: macOS | Windows | CPU-only](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20CPU--only-lightgrey.svg)](#30-second-quickstart)
 [![Built for: Preconquer by Goyo Drive](https://img.shields.io/badge/Built%20for-Preconquer%20by%20Goyo%20Drive-black.svg)](https://goyodrive.com/product/preconquer/)
 
-[Why This Exists](#why-this-exists) · [Architecture](#architecture) · [Benchmark Results](#benchmark-results) · [30-Second Quickstart](#30-second-quickstart) · [Roadmap](#roadmap-phase-2) · [Credits & License](#credits--license)
+[Why This Exists](#why-this-exists) · [Architecture](#architecture) · [Benchmark Results](#benchmark-results) · [30-Second Quickstart](#30-second-quickstart) · [MCP Server](#mcp-server) · [Performance](#performance) · [Limits](#limits) · [Roadmap](#roadmap-phase-2) · [Credits & License](#credits--license)
 
 </div>
 
@@ -20,7 +20,8 @@
 
 ## Why This Exists
 
-- **Single-forward-pass 2B local decision model**: Scores UI action candidates in one forward pass with zero autoregressive decoding, zero KV cache bloat, and zero-copy `safetensors` memory mapping (`mmap`) on Apple Silicon Metal, NVIDIA CUDA, or CPU-only machines.
+- **Single-forward-pass 2B local decision model**: Scores UI action candidates in one forward pass with zero autoregressive decoding, and zero KV cache bloat on Apple Silicon Metal, NVIDIA CUDA, or CPU-only machines.
+- **Acts when sure, hands back when not**: As an [MCP server](#mcp-server) it takes the many small choices off a coding agent. On 512 training samples, the decisions above its confidence gate (16% of all) were right 79 of 82 times; the rest go back to the caller with a reason.
 - **Native Weight-Space Programming without GPU clusters or gradients**: Built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/), our Rust Weight-Space Programming engine lets coding agents (Claude, Codex, Antigravity, or Grok) directly edit model weights via a declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback across 8 public Computer-Use benchmarks.
 - **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`).
 
@@ -31,7 +32,7 @@
 ```mermaid
 flowchart LR
     A["Screen & UI Candidates"] --> B["Rust Set-of-Marks & DPI Normalizer"]
-    B --> C["Rust candle Runtime (safetensors mmap)"]
+    B --> C["Rust candle Runtime (screen caches)"]
     C --> D["8-Benchmark Harness (5 Exploration + 3 Holdout)"]
     D <-->|"Failure traces & Weight-Edit IR"| E["WSP Agent (Claude / Codex / Antigravity / Grok)"]
     E --> F["Copy-on-Write safetensors Writer"]
@@ -43,11 +44,12 @@ flowchart LR
 | Crate | Purpose |
 |---|---|
 | `crates/wsp-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker |
-| `crates/wsp-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, zero-copy `safetensors` mmap loading |
+| `crates/wsp-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, tensor-by-tensor loading, screen caches, injection-safe tokenization |
 | `crates/wsp-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
 | `crates/wsp-wsp` | Declarative Weight-Edit IR (`wsp-edit-ir/1`), mmap tensor inspector, copy-on-write streaming `safetensors` writer, `NaN`/`Inf` & schema integrity guard, and WSP tuning loop with automatic rollback |
-| `crates/wsp-publish` | Hugging Face Hub packaging verifier, license lineage guard, model card generator, and `--dry-run` / upload CLI |
-| `crates/wsp-cli` | Single binary `wsp-cu-dm` exposing `bench_eval`, `wsp_run`, `wsp_apply`, `wsp_inspect`, `model_publish`, and `parity_check` |
+| `crates/wsp-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces |
+| `crates/wsp-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
+| `crates/wsp-cli` | Single binary `wsp-cu-dm` exposing `mcp_serve`, `perf_bench`, `bench_eval`, `wsp_run`, `wsp_apply`, `wsp_inspect`, `model_publish`, and `parity_check` |
 
 ---
 
@@ -57,7 +59,7 @@ All numbers below are **real measured outputs** from native Rust `candle` execut
 
 - **Hardware & Toolchain**: Apple M5 Max (36 GB RAM), `macos (aarch64)`, `rustc 1.100.0`, Metal (`BF16`)
 - **Evaluation Settings**: `seed = 42`, disjoint `train` (512) / `val` (512) / `test` (512) splits (`64` per benchmark per split across 8 public benchmarks); baselines use `som=true,vision=true,profile=FastCpu`; `computer-use-2b-v1` uses `som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`
-- **CPU vs Metal Parity (`d3.1-nano`, `parity_check`)**: CPU (`F32`, `2,329 ms`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
+- **CPU vs Metal Parity (`d3.1-nano`, `parity_check`, text only)**: CPU (`F32`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
 - **Test Margin vs. Best Baseline (`VLX-Decide-2B`)**: **`+11.52` percentage points** (`+20.8%` relative)
 
 ### 8-Benchmark Test Comparison (`seed = 42`, `test` split)
@@ -117,7 +119,7 @@ cargo build --release
 # Windows (NVIDIA CUDA)
 cargo build --release --features cuda
 
-# Run all 23 workspace unit tests (including deterministic disjoint split checks)
+# Run all tests (no model download needed)
 cargo test --workspace
 ```
 
@@ -136,6 +138,7 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --image-profile fast-cpu \
   --seed 42 \
   --eval-split all \
+  --allow-missing-images \
   --output reports/d3-baseline-splits.json
 
 # 2) Run the Weight-Space Programming tuning loop (train-only search, val-only selection, single-shot test eval)
@@ -152,7 +155,8 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --max-iterations 6 \
   --grounding-mode zoom-verify \
   --zoom-weight 0.75 \
-  --use-vision
+  --use-vision \
+  --allow-missing-images
 
 # 3) Verify license lineage & publish to Hugging Face Hub (model_publish)
 ./target/release/wsp-cu-dm model_publish \
@@ -179,10 +183,66 @@ model = AutoModel.from_pretrained(
 
 ---
 
+## MCP Server
+
+```bash
+claude mcp add wsp-cu-dm -- /path/to/wsp-cu-dm mcp_serve --model-dir /path/to/d3.1-nano
+```
+
+Any other stdio MCP client takes the same command. `--demo` instead of `--model-dir` tries the tools without a download.
+
+| Tools | What they do |
+|---|---|
+| `cu_decide` `cu_decide_batch` `cu_rank` `cu_verify` | Choose, rank, or check on one screen; up to 20,000 candidates |
+| `cu_choose_action` | Next action and its target, without executing it |
+| `cu_run_task` | Observe, decide, act, verify, until done or handed back |
+| `cu_record_trace` `cu_trace_purge` `cu_status` | Local traces, local-handling rate, estimated saved tokens |
+| `wsp_inspect` `wsp_status` `wsp_apply` `wsp_rollback` `bench_eval` | Edit, serve, score, and roll back checkpoints |
+
+- **Hands back instead of guessing**: below probability 0.70 or margin 0.15, on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
+- **Local only**: stdio, no network. Writes stay in `~/.wsp-cu-dm` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
+- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`wsp-sim-driver`](crates/wsp-mcp/src/driver.rs) is a working example on a simulated screen. No macOS or Windows driver is included.
+
+---
+
+## Performance
+
+`perf_bench` on an Apple M5 Max (36 GB) that was busy with other work, one synthetic screenshot, 561 tokens, median of 5 ([Metal](reports/perf-metal.json), [CPU](reports/perf-cpu.json)). "Before" is the original layer code in the same process.
+
+| | Before | Now | |
+|---|---:|---:|---:|
+| Linear-attention scan (Metal) | 1,795 ms | 154 ms | **11.7x** |
+| First decision on a screen (Metal) | 2,610 ms | 442 ms | **5.9x** |
+| Next decision on the same screen (Metal) | 2,610 ms | 157 ms | **16.7x** |
+| Peak memory (Metal) | 8,585 MB | 3,444 MB | **-60%** |
+| First decision on a screen (CPU only) | 15.8 s | 15.9 s | 1.0x |
+| Next decision on the same screen (CPU only) | 15.8 s | 2.4 s | **6.5x** |
+| Peak memory (CPU only) | 12,539 MB | 6,775 MB | **-46%** |
+
+Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one choice between 2,550 candidates 38 s (27 passes).
+
+```bash
+./target/release/wsp-cu-dm perf_bench --model-dir /path/to/d3.1-nano --device metal --check
+```
+
+---
+
+## Limits
+
+- **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.
+- **64 samples per benchmark** give a 95% interval of about ±12 points for one score. New reports carry Wilson intervals and an exact McNemar test; the v1 report has neither.
+- **v1 gains include the two-stage zoom**, which the baselines ran without. They are not from the edited weights alone, and cost 5x the latency.
+- **GUI-360° has no screenshots** in this dataset. Its scores above come from text alone; new runs leave it out of vision scores.
+- **CPU and Metal differ with a screenshot**: probabilities by up to about 0.04 (`F32` vs `BF16`).
+- **The word lists behind "irreversible" cannot be complete.** They cover common English, Korean, Japanese, Chinese, and a few words of other languages. Mark dangerous elements `sensitive` in your driver.
+- **Trace masking finds what has a form** (mail, phone, card, key, password), not names or street addresses.
+- **The copy of v1 on the Hub still carries the manifest of its base model**, which the strict Python loader rejects. The corrected manifest is in [`artifacts/v1`](artifacts/v1/MODEL_MANIFEST.json) and needs an upload.
+
+---
+
 ## Roadmap (Phase 2)
 
-- **Single-binary Rust MCP server**: Expose a high-level `cu_run_task` tool for 0-token local UI execution from any MCP-compatible coding agent.
-- **Commercial fallback**: Route ambiguous UI states to a frontier vision model only when local decision confidence falls below a configurable margin threshold.
+- **Screen drivers** for macOS and Windows behind `cu_run_task`.
 - **Continuous local WSP**: Collect failed local UI traces and run offline Weight-Space Programming iterations with automatic holdout regression protection.
 
 ---
