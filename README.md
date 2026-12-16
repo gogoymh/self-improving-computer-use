@@ -3,12 +3,14 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
-  <img src="assets/banner-light.svg" alt="wsp-cu-dm: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
+  <img src="assets/banner-light.svg" alt="Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
 </picture>
 
-<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>
+<h1>Free Computer Use</h1>
 
-*`wsp-cu-dm` — Rust-native Weight-Space Programming (WSP) engine & CLI for local 2B Computer-Use Decision Models. Runs on macOS & Windows (even CPU-only), zero Python required, Apache 2.0.*
+**Weight-Space Programming for Computer-Use Decision Models**
+
+*Rust-native engine & CLI for local 2B UI action-selection models. Runs on macOS & Windows (even CPU-only), zero Python required, free and open under Apache 2.0.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust: candle](https://img.shields.io/badge/Rust-candle-orange.svg)](https://github.com/huggingface/candle)
