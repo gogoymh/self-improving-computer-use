@@ -1,15 +1,18 @@
 <div align="center">
 
-<img src="assets/banner.gif" alt="8-bit cyber-lab animation for wsp-cu-dm: on the left, a Set-of-Marks scanline sweeps a retro desktop OS window and probes an ambiguous widget; across the center PCB data bus and live oscilloscope, failure traces stream to a 2B safetensors weight-matrix slab on the right, where a magenta-gold WSP laser scalpel edits sparse failing channels with welding sparks; upgraded emerald-gold 1-pass decision pulses return to lock a 2-stage ZoomVerify reticle and pixel cursor click onto the target button" width="100%" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
+  <img src="assets/banner-light.svg" alt="wsp-cu-dm: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
+</picture>
 
-# Weight-Space Programming for Computer-Use Decision Models
+<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>
 
 *`wsp-cu-dm` — Rust-native Weight-Space Programming (WSP) engine & CLI for local 2B Computer-Use Decision Models. Runs on macOS & Windows (even CPU-only), zero Python required, Apache 2.0.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust: candle](https://img.shields.io/badge/Rust-candle-orange.svg)](https://github.com/huggingface/candle)
 [![Hugging Face: preconquer/computer-use-2b-v1](https://img.shields.io/badge/Hugging%20Face-preconquer%2Fcomputer--use--2b--v1-yellow.svg)](https://huggingface.co/preconquer/computer-use-2b-v1)
-[![Platform: macOS | Windows | CPU-only](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20CPU--only-lightgrey.svg)](#30-second-quickstart)
 [![Built for: Preconquer by Goyo Drive](https://img.shields.io/badge/Built%20for-Preconquer%20by%20Goyo%20Drive-black.svg)](https://goyodrive.com/product/preconquer/)
 
 [Why This Exists](#why-this-exists) · [Architecture](#architecture) · [Benchmark Results](#benchmark-results) · [30-Second Quickstart](#30-second-quickstart) · [Roadmap](#roadmap-phase-2) · [Credits & License](#credits--license)
