@@ -22,7 +22,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "sicu",
-    about = "Free Self-Improving Computer Use: hybrid fine-tuning + Weight-Space Programming engine & 8-benchmark harness for computer-use decision models"
+    about = "Self-Improving Computer Use: hybrid fine-tuning + Weight-Space Programming engine & 8-benchmark harness for computer-use decision models"
 )]
 struct Cli {
     /// Upper limit for CPU threads (default: all cores)

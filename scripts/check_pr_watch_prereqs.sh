@@ -3,6 +3,8 @@ set -eu
 
 REPO_DIR="${1:-.}"
 EXPECTED_REPO="gogoymh/free-self-improving-computer-use"
+# The planned name of the repository once the user renames it on GitHub.
+PLANNED_REPO="gogoymh/self-improving-computer-use"
 EXPECTED_ORIGIN="git@github.com:$EXPECTED_REPO.git"
 
 if [ ! -d "$REPO_DIR" ]; then
@@ -20,8 +22,8 @@ fi
 if [ "$REMOTE_URL" != "$EXPECTED_ORIGIN" ]; then
     REMOTE_REPO="$(printf '%s\n' "$REMOTE_URL" | sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)##; s#\.git$##; s#/$##')"
     RESOLVED_REPO="$(gh repo view "$REMOTE_REPO" --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
-    if [ "$RESOLVED_REPO" != "$EXPECTED_REPO" ]; then
-        echo "check_pr_watch_prereqs: origin '$REMOTE_URL' in $REPO_DIR is not $EXPECTED_REPO or an earlier name that redirects to it (GitHub answered '${RESOLVED_REPO:-nothing}')" >&2
+    if [ "$RESOLVED_REPO" != "$EXPECTED_REPO" ] && [ "$RESOLVED_REPO" != "$PLANNED_REPO" ]; then
+        echo "check_pr_watch_prereqs: origin '$REMOTE_URL' in $REPO_DIR is not $EXPECTED_REPO, $PLANNED_REPO or an earlier name that redirects to them (GitHub answered '${RESOLVED_REPO:-nothing}')" >&2
         exit 1
     fi
 fi

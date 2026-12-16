@@ -1,6 +1,6 @@
 # Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models
 
-> 프로젝트 이름: **Free Self-Improving Computer Use**. 이 문서의 경로(`docs/prd/weight-space-programming-for-computer-use-decision-models.md`)는 기존 링크를 지키기 위해 그대로 둔다.
+> 프로젝트 이름: **Self-Improving Computer Use**. 이 문서의 경로(`docs/prd/weight-space-programming-for-computer-use-decision-models.md`)는 기존 링크를 지키기 위해 그대로 둔다.
 
 ## 배경과 목표
 

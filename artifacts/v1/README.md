@@ -14,9 +14,9 @@ tags:
 
 <div align="center">
 
-<img src="assets/banner.svg" alt="Free Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try" width="100%" />
+<img src="assets/banner.svg" alt="Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try" width="100%" />
 
-<h1>Free Self-Improving Computer Use</h1>
+<h1>Self-Improving Computer Use</h1>
 
 **Weight-Space Programming for Computer-Use Decision Models**
 
@@ -35,12 +35,12 @@ tags:
 - **License**: [Apache 2.0](LICENSE)
 - **GitHub**: [gogoymh/free-self-improving-computer-use](https://github.com/gogoymh/free-self-improving-computer-use)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
-- **Tuning Method**: Original Rust-native Weight-Space Programming (`Free Self-Improving Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback
+- **Tuning Method**: Original Rust-native Weight-Space Programming (`Self-Improving Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`
 
 ## Modification Notice
 
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Self-Improving Computer Use`, CLI `wsp-cu-dm`):
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Self-Improving Computer Use`, CLI `wsp-cu-dm`):
 - **`model.safetensors`**: WSP edits applied via copy-on-write streaming to `language_model.norm.weight` (`vector_affine`) (617 tensors, 100% schema & dtype parity).
 - **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).
 - **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.
