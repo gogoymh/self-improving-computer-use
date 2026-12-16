@@ -220,17 +220,18 @@ pub fn generate_model_card_for_dir(
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
-<img src=\"assets/banner-dark.svg\" alt=\"wsp-cu-dm: sparse weight edits illuminate a path to a UI button and guide a cursor click\" width=\"100%\" />\n\n\
-<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>\n\n\
-**`{repo_id}`** — Weight-Space Programmed (WSP) System-1 Computer-Use Decision Model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
+<img src=\"assets/banner-dark.svg\" alt=\"Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click\" width=\"100%\" />\n\n\
+<h1>Free Computer Use</h1>\n\n\
+**Weight-Space Programming for Computer-Use Decision Models**\n\n\
+**`{repo_id}`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).\n\n\
 </div>\n\n\
 - **License**: [Apache 2.0](LICENSE)\n\
-- **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)\n\
+- **GitHub**: [gogoymh/free-computer-use](https://github.com/gogoymh/free-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
-- **Tuning Method**: Original Rust-native Weight-Space Programming (`wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback\n\
+- **Tuning Method**: Original Rust-native Weight-Space Programming (`Free Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback\n\
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`\n\n\
 ## Modification Notice\n\n\
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`wsp-cu-dm`):\n\
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Computer Use`, CLI `wsp-cu-dm`):\n\
 {mod_md}\n"
     );
 
@@ -411,7 +412,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 > - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
 > - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.\n\
-> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).\n\n"
+> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/free-computer-use/blob/main/reports/wsp-v1-report.json).\n\n"
             ));
 
             if rep.d3_baseline_train.is_some()
@@ -857,7 +858,9 @@ mod tests {
         assert!(!card.contains("OSWorld-Verified"));
         assert!(!card.contains("VisualWebArena"));
         assert!(!card.contains("env-required"));
-        assert!(card.contains("<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>"));
+        assert!(card.contains("<h1>Free Computer Use</h1>"));
+        assert!(card.contains("Weight-Space Programming for Computer-Use Decision Models"));
+        assert!(card.contains("gogoymh/free-computer-use"));
         assert!(card.contains("assets/banner-dark.svg"));
     }
 

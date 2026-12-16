@@ -14,11 +14,13 @@ tags:
 
 <div align="center">
 
-<img src="assets/banner-dark.svg" alt="wsp-cu-dm: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
+<img src="assets/banner-dark.svg" alt="Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
 
-<h1>Weight-Space Programming<br>for Computer-Use Decision Models</h1>
+<h1>Free Computer Use</h1>
 
-**`preconquer/computer-use-2b-v1`** — Weight-Space Programmed (WSP) System-1 Computer-Use Decision Model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
+**Weight-Space Programming for Computer-Use Decision Models**
+
+**`preconquer/computer-use-2b-v1`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
 
 </div>
 
@@ -31,14 +33,14 @@ tags:
 > A revised model and a like-for-like evaluation are in progress. Please do not cite these numbers as final.
 
 - **License**: [Apache 2.0](LICENSE)
-- **GitHub**: [gogoymh/wsp-cu-dm](https://github.com/gogoymh/wsp-cu-dm)
+- **GitHub**: [gogoymh/free-computer-use](https://github.com/gogoymh/free-computer-use)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
-- **Tuning Method**: Original Rust-native Weight-Space Programming (`wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback
+- **Tuning Method**: Original Rust-native Weight-Space Programming (`Free Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback
 - **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`
 
 ## Modification Notice
 
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`wsp-cu-dm`):
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Computer Use`, CLI `wsp-cu-dm`):
 - **`model.safetensors`**: WSP edits applied via copy-on-write streaming to `language_model.norm.weight` (`vector_affine`) (617 tensors, 100% schema & dtype parity).
 - **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).
 - **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.
@@ -74,7 +76,7 @@ All scores below are actual measured outputs from native Rust `candle` execution
 > - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
 > - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.
-> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/wsp-cu-dm/blob/main/reports/wsp-v1-report.json).
+> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/free-computer-use/blob/main/reports/wsp-v1-report.json).
 
 ### Train / Val / Test Split Summary (`seed = 42`)
 
