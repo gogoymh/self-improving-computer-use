@@ -14,11 +14,32 @@ use std::path::Path;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TensorDeltaStat {
+    pub file: String,
+    pub tensor: String,
+    pub dtype: String,
+    pub total_elements: usize,
+    pub changed_elements: usize,
+    pub max_abs_diff: f32,
+    pub mean_abs_diff: f32,
+    pub l2_norm_diff: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SchemaCheckResult {
     pub passed: bool,
     pub total_tensors: usize,
     pub mismatched_keys: Vec<String>,
     pub nan_inf_tensors: Vec<String>,
+    #[serde(default)]
+    pub tensor_deltas: Vec<TensorDeltaStat>,
+}
+
+impl SchemaCheckResult {
+    /// Returns true if no weight tensor actually changed after dtype conversion/rounding.
+    pub fn is_weight_noop(&self) -> bool {
+        self.tensor_deltas.iter().all(|d| d.changed_elements == 0)
+    }
 }
 
 /// New values for whole tensors, by weight file and tensor name, in row-major F32.
@@ -108,8 +129,62 @@ fn target_of(op: &WeightEditOp) -> Option<TargetFile> {
         | WeightEditOp::VectorAffine { target_file, .. }
         | WeightEditOp::LowRankDelta { target_file, .. }
         | WeightEditOp::PruneMagnitude { target_file, .. } => Some(*target_file),
-        WeightEditOp::TemperatureSet { .. } => None,
+        WeightEditOp::TemperatureSet { .. } | WeightEditOp::AddPointer { .. } => None,
     }
+}
+
+/// Decode the `query` and `key` matrices of an `AddPointer` op to F32 and check their shape.
+pub fn decode_pointer(op: &WeightEditOp) -> Result<Option<(Vec<f32>, Vec<f32>)>> {
+    use base64::Engine as _;
+    let WeightEditOp::AddPointer {
+        dim,
+        hidden,
+        gate,
+        query_bf16_b64,
+        key_bf16_b64,
+    } = op
+    else {
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        *dim > 0 && *hidden > 0,
+        "pointer dim and hidden must be positive"
+    );
+    anyhow::ensure!(
+        gate.is_finite() && *gate != 0.0,
+        "pointer gate must be a finite non-zero number, got {gate}"
+    );
+    let decode = |name: &str, b64: &str| -> Result<Vec<f32>> {
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .with_context(|| format!("pointer {name} is not valid base64"))?;
+        anyhow::ensure!(
+            raw.len() == dim * hidden * 2,
+            "pointer {name} has {} BF16 values, expected {dim} x {hidden}",
+            raw.len() / 2
+        );
+        let values = decode_to_f32(&Dtype::BF16, &raw)?;
+        anyhow::ensure!(
+            values.iter().all(|v| v.is_finite()),
+            "pointer {name} contains NaN or Inf"
+        );
+        Ok(values)
+    };
+    Ok(Some((
+        decode("query", query_bf16_b64)?,
+        decode("key", key_bf16_b64)?,
+    )))
+}
+
+fn hidden_size(base_dir: &Path) -> Result<usize> {
+    let config: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(base_dir.join("config.json"))?)?;
+    config
+        .pointer("/text_config/hidden_size")
+        .or_else(|| config.get("hidden_size"))
+        .and_then(|v| v.as_u64())
+        .map(|v| v as usize)
+        .context("config.json has no hidden_size")
 }
 
 /// Reject a recipe that does not fit `base_dir` before anything is written.
@@ -182,6 +257,18 @@ pub fn validate_edit(base_dir: &Path, edit: &CheckpointEdit) -> Result<()> {
                 "the recipe sets a temperature but the base has no decision_config.json"
             );
         }
+        if let WeightEditOp::AddPointer { hidden, .. } = op {
+            anyhow::ensure!(
+                !base_dir.join("pointer.safetensors").exists(),
+                "the recipe adds a pointer but the base already has pointer.safetensors"
+            );
+            let base_hidden = hidden_size(base_dir)?;
+            anyhow::ensure!(
+                *hidden == base_hidden,
+                "the pointer is for hidden size {hidden} but the base has {base_hidden}"
+            );
+            decode_pointer(op)?;
+        }
         let (Some(target), Some(tensor)) = (target_of(op), op_tensor_name(op)) else {
             continue;
         };
@@ -243,6 +330,7 @@ fn write_checkpoint(
     let mut total_tensors = 0usize;
     let mut mismatched_keys = Vec::new();
     let mut nan_inf_tensors = Vec::new();
+    let mut tensor_deltas = Vec::new();
     for name in &weight_files {
         let (src, dst) = (base_dir.join(name), out_dir.join(name));
         let ops: Vec<&WeightEditOp> = edit
@@ -258,7 +346,11 @@ fn write_checkpoint(
             #[cfg(not(unix))]
             fs::hard_link(&src, &dst).or_else(|_| fs::copy(&src, &dst).map(|_| ()))?;
         } else {
-            stream_edit_tensors(&src, &dst, &ops, updates)?;
+            let mut deltas = stream_edit_tensors(&src, &dst, &ops, updates)?;
+            for d in &mut deltas {
+                d.file = name.clone();
+            }
+            tensor_deltas.extend(deltas);
         }
         let check = verify_schema_integrity(&src, &dst)?;
         total_tensors += check.total_tensors;
@@ -266,32 +358,70 @@ fn write_checkpoint(
         nan_inf_tensors.extend(check.nan_inf_tensors.iter().map(|t| format!("{name}: {t}")));
     }
 
+    for op in &edit.ops {
+        let Some((query, key)) = decode_pointer(op)? else {
+            continue;
+        };
+        let WeightEditOp::AddPointer {
+            dim, hidden, gate, ..
+        } = op
+        else {
+            continue;
+        };
+        let name = TargetFile::Pointer.filename();
+        let tensors: Vec<(&str, Vec<usize>, &[f32])> = vec![
+            ("gate", vec![1], std::slice::from_ref(gate)),
+            ("key.weight", vec![*dim, *hidden], &key),
+            ("query.weight", vec![*dim, *hidden], &query),
+        ];
+        write_f32_safetensors(&out_dir.join(name), &tensors)?;
+        total_tensors += tensors.len();
+        for (tensor, _, values) in &tensors {
+            let l2: f64 = values.iter().map(|v| (*v as f64) * (*v as f64)).sum();
+            let abs_sum: f64 = values.iter().map(|v| v.abs() as f64).sum();
+            tensor_deltas.push(TensorDeltaStat {
+                file: name.to_string(),
+                tensor: tensor.to_string(),
+                dtype: "F32".to_string(),
+                total_elements: values.len(),
+                changed_elements: values.iter().filter(|v| **v != 0.0).count(),
+                max_abs_diff: values.iter().fold(0.0f32, |m, v| m.max(v.abs())),
+                mean_abs_diff: (abs_sum / values.len().max(1) as f64) as f32,
+                l2_norm_diff: l2.sqrt(),
+            });
+        }
+        tracing::info!(dim, hidden, gate, "wsp: wrote new {name}");
+    }
+
     Ok(SchemaCheckResult {
         passed: mismatched_keys.is_empty() && nan_inf_tensors.is_empty(),
         total_tensors,
         mismatched_keys,
         nan_inf_tensors,
+        tensor_deltas,
     })
 }
 
 /// Stream-write a new `.safetensors` file tensor-by-tensor from mmap, editing only targeted tensors
 /// in-memory (peak extra RAM = size of 1 tensor!) and preserving exact keys, shapes, dtypes, and `__metadata__`.
+/// Returns post-dtype-conversion delta statistics for every edited tensor.
 pub fn stream_edit_safetensors(
     src_path: &Path,
     dst_path: &Path,
     ops: &[&WeightEditOp],
-) -> Result<()> {
+) -> Result<Vec<TensorDeltaStat>> {
     stream_edit_tensors(src_path, dst_path, ops, &BTreeMap::new())
 }
 
 /// [`stream_edit_safetensors`] that first replaces the tensors named in `updates` (F32 values,
-/// converted to each tensor's own dtype), then applies `ops`.
+/// converted to each tensor's own dtype), then applies `ops`. Returns post-dtype-conversion delta
+/// statistics for every tensor it rewrote.
 pub fn stream_edit_tensors(
     src_path: &Path,
     dst_path: &Path,
     ops: &[&WeightEditOp],
     updates: &BTreeMap<String, Vec<f32>>,
-) -> Result<()> {
+) -> Result<Vec<TensorDeltaStat>> {
     let file = File::open(src_path)?;
     let mmap = unsafe { Mmap::map(&file)? };
     let st = SafeTensors::deserialize(&mmap)?;
@@ -346,6 +476,7 @@ pub fn stream_edit_tensors(
         header_bytes.push(b' ');
     }
 
+    let mut deltas = Vec::new();
     let tmp_path = dst_path.with_extension("safetensors.tmp");
     {
         let out_file = File::create(&tmp_path)?;
@@ -365,6 +496,8 @@ pub fn stream_edit_tensors(
             if matching_ops.is_empty() && update.is_none() {
                 writer.write_all(view.data())?;
             } else {
+                let orig_raw = view.data();
+                let orig_f32 = decode_to_f32(dtype, orig_raw)?;
                 let mut f32_buf = match update {
                     Some(values) => {
                         let expected: usize = shape.iter().product();
@@ -375,7 +508,7 @@ pub fn stream_edit_tensors(
                         );
                         values.clone()
                     }
-                    None => decode_to_f32(dtype, view.data())?,
+                    None => orig_f32.clone(),
                 };
                 for op in matching_ops {
                     apply_op_f32(&mut f32_buf, shape, op)?;
@@ -393,6 +526,49 @@ pub fn stream_edit_tensors(
                     "encoded byte length mismatch for {name}: {} != {nbytes}",
                     encoded.len()
                 );
+                // Compute real post-rounding delta stats by decoding the stored bytes.
+                let stored_f32 = decode_to_f32(dtype, &encoded)?;
+                let elem_bytes = match dtype {
+                    Dtype::F32 => 4usize,
+                    Dtype::BF16 | Dtype::F16 => 2usize,
+                    _ => 4usize,
+                };
+                let mut changed_elements = 0usize;
+                let mut max_abs_diff = 0.0f32;
+                let mut sum_abs_diff = 0.0f64;
+                let mut sum_sq_diff = 0.0f64;
+                for (i, (&a, &b)) in orig_f32.iter().zip(stored_f32.iter()).enumerate() {
+                    let s = i * elem_bytes;
+                    if orig_raw[s..s + elem_bytes] != encoded[s..s + elem_bytes] {
+                        changed_elements += 1;
+                    }
+                    let d = (b - a).abs();
+                    if d > max_abs_diff {
+                        max_abs_diff = d;
+                    }
+                    sum_abs_diff += d as f64;
+                    sum_sq_diff += (d as f64) * (d as f64);
+                }
+                let total_elements = orig_f32.len();
+                let mean_abs_diff = if total_elements > 0 {
+                    (sum_abs_diff / total_elements as f64) as f32
+                } else {
+                    0.0
+                };
+                deltas.push(TensorDeltaStat {
+                    file: src_path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    tensor: name.clone(),
+                    dtype: dtype_to_str(*dtype)?.to_string(),
+                    total_elements,
+                    changed_elements,
+                    max_abs_diff,
+                    mean_abs_diff,
+                    l2_norm_diff: sum_sq_diff.sqrt(),
+                });
                 writer.write_all(&encoded)?;
             }
         }
@@ -401,7 +577,7 @@ pub fn stream_edit_tensors(
     }
 
     fs::rename(&tmp_path, dst_path)?;
-    Ok(())
+    Ok(deltas)
 }
 
 fn op_tensor_name(op: &WeightEditOp) -> Option<&str> {
@@ -413,7 +589,7 @@ fn op_tensor_name(op: &WeightEditOp) -> Option<&str> {
         | WeightEditOp::VectorAffine { tensor, .. }
         | WeightEditOp::LowRankDelta { tensor, .. }
         | WeightEditOp::PruneMagnitude { tensor, .. } => Some(tensor.as_str()),
-        WeightEditOp::TemperatureSet { .. } => None,
+        WeightEditOp::TemperatureSet { .. } | WeightEditOp::AddPointer { .. } => None,
     }
 }
 
@@ -563,8 +739,37 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
                 }
             }
         }
-        WeightEditOp::TemperatureSet { .. } => {}
+        WeightEditOp::TemperatureSet { .. } | WeightEditOp::AddPointer { .. } => {}
     }
+    Ok(())
+}
+
+/// Write a new F32 safetensors file with tensors in the given (sorted) order.
+fn write_f32_safetensors(path: &Path, tensors: &[(&str, Vec<usize>, &[f32])]) -> Result<()> {
+    let mut header = serde_json::Map::new();
+    let mut offset = 0usize;
+    for (name, shape, values) in tensors {
+        let n: usize = shape.iter().product();
+        anyhow::ensure!(n == values.len(), "tensor {name} has the wrong length");
+        header.insert(
+            name.to_string(),
+            serde_json::json!({"dtype": "F32", "shape": shape, "data_offsets": [offset, offset + 4 * n]}),
+        );
+        offset += 4 * n;
+    }
+    let mut header_bytes = serde_json::to_vec(&serde_json::Value::Object(header))?;
+    while header_bytes.len() % 8 != 0 {
+        header_bytes.push(b' ');
+    }
+    let mut w = BufWriter::new(File::create(path)?);
+    w.write_all(&(header_bytes.len() as u64).to_le_bytes())?;
+    w.write_all(&header_bytes)?;
+    for (_, _, values) in tensors {
+        for v in values.iter() {
+            w.write_all(&v.to_le_bytes())?;
+        }
+    }
+    w.flush()?;
     Ok(())
 }
 
@@ -726,6 +931,7 @@ pub fn verify_schema_integrity(base_path: &Path, edited_path: &Path) -> Result<S
         total_tensors: keys2.len(),
         mismatched_keys: mismatched,
         nan_inf_tensors: nan_inf,
+        tensor_deltas: Vec::new(),
     })
 }
 
@@ -873,9 +1079,22 @@ mod tests {
             tensor: "visual.merger.linear_fc2.weight".into(),
             factor: 1.15,
         };
-        stream_edit_safetensors(&src_m, &dst_m, &[&op_aff, &op_sc]).unwrap();
+        let deltas = stream_edit_safetensors(&src_m, &dst_m, &[&op_aff, &op_sc]).unwrap();
+        assert_eq!(deltas.len(), 2);
+        assert!(deltas.iter().all(|d| d.changed_elements > 0));
         let check_m = verify_schema_integrity(&src_m, &dst_m).unwrap();
         assert!(check_m.passed);
         assert_eq!(check_m.total_tensors, 2);
+
+        // 3. Test BF16 rounding no-op detection: a tiny scale (1.0001) rounds back to identical BF16 bits
+        let dst_noop = dir.path().join("model_noop.safetensors");
+        let tiny_op = WeightEditOp::Scale {
+            target_file: TargetFile::Model,
+            tensor: "visual.merger.linear_fc2.weight".into(),
+            factor: 1.0001,
+        };
+        let noop_deltas = stream_edit_safetensors(&src_m, &dst_noop, &[&tiny_op]).unwrap();
+        assert_eq!(noop_deltas.len(), 1);
+        assert_eq!(noop_deltas[0].changed_elements, 0);
     }
 }

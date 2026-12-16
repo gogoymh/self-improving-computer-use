@@ -23,7 +23,7 @@
 > - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
 > - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
 >
-> A revised model and a like-for-like evaluation are in progress. Please do not cite these numbers as final.
+> Like-for-like results are now in [What the weight edit adds](#what-the-weight-edit-adds). With the same procedure for every model, v1's weights add nothing and the v2 edit adds +3.1 points on one-pass selection.
 
 ---
 
@@ -102,23 +102,47 @@ All numbers below are **real measured outputs** from native Rust `candle` execut
 - **Hardware & Toolchain**: Apple M5 Max (36 GB RAM), `macos (aarch64)`, `rustc 1.100.0`, Metal (`BF16`)
 - **Evaluation Settings**: `seed = 42`, disjoint `train` (512) / `val` (512) / `test` (512) splits (`64` per benchmark per split across 8 public benchmarks); baselines use `som=true,vision=true,profile=FastCpu`; `computer-use-2b-v1` uses `som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`
 - **CPU vs Metal Parity (`d3.1-nano`, `parity_check`, text only)**: CPU (`F32`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
-- **Test Margin vs. Best Baseline (`VLX-Decide-2B`)**: **`+11.52` percentage points** (`+20.8%` relative)
+- **Mixed-procedure margin vs. best single-pass baseline (`VLX-Decide-2B`)**: **`+11.52` percentage points** (`+20.8%` relative). This is the measured overall average 66.8% minus 55.3%. It mixes zoom verification (up to 9 passes) with the weight edit and is not the effect of the weights alone. Like-for-like numbers are in [What the weight edit adds](#what-the-weight-edit-adds).
+
+### What the weight edit adds
+
+Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)). The split was fixed before any score was seen. It shares no sample id with the v1 splits and no screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every arm ran once, interleaved on one machine (Apple M5 Max, Metal). Scores are **multiple-choice candidate selection**, not each benchmark's official metric. Per-sample outcomes are in [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl). Summaries, per-benchmark tables and the iteration log are in [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
+
+| Arm | Procedure | Macro avg (7) | 95% Wilson CI | Holdout (3) | Passes | Latency |
+|---|---|---:|---:|---:|---:|---:|
+| `base_single` | d3.1-nano, one pass | 55.7% | 52.7–58.7% | 48.9% | 1.00 | 0.51 s |
+| `v1_single` | v1 weights, one pass | 55.6% | 52.6–58.6% | 49.1% | 1.00 | 0.52 s |
+| `wsp_single` | v2 weights, one pass | 58.9% | 55.9–61.8% | 51.6% | 1.00 | 0.52 s |
+| `vlx_single` | VLX-Decide-2B, one pass | 68.9% | 66.0–71.6% | 63.3% | 1.00 | 0.51 s |
+| `base_short` | d3.1-nano, shortlist verification | 84.7% | 82.4–86.7% | 81.3% | 4.14 | 1.17 s |
+| `wsp_short` | v2 weights, shortlist verification | 83.4% | 81.1–85.6% | 78.2% | 3.67 | 1.07 s |
+| `vlx_short` | VLX-Decide-2B, shortlist verification | 84.5% | 82.2–86.5% | 79.6% | 2.74 | 0.85 s |
+| `v1_full` | v1 weights, every candidate verified | 86.5% | 84.3–88.4% | 82.7% | 8.85 | 2.11 s |
+| `wsp_full` | v2 weights, every candidate verified | 87.0% | 84.9–88.9% | 82.2% | 8.85 | 2.13 s |
+
+- **Weights alone (one pass)**: v2 against the base +3.14 pp (35 lost / 68 won, exact McNemar p = 0.0015); against v1 +3.24 pp (37 lost / 71 won, exact McNemar p = 0.0014). The three benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct) rise by +2.67 pp on average. This is below the +5 pp target.
+- **v1 weights add nothing**: on `val`, single pass 56.92% → 56.70%, zoom verification 87.28% → 87.05%; on confirm -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000). The old `+11.52` point margin came from zoom verification, not from the weights. 120 of the 512 edited norm channels did not survive BF16 saving.
+- **Verification**: zoom verification adds about 30 pp to d3.1-nano and its derivatives. With every candidate verified, v2 against v1 is +0.57 pp (14 lost / 20 won, exact McNemar p = 0.3915), not a significant difference. With verification, v2 is not better than v1: `wsp_short` against `v1_full` is -3.05 pp (55 lost / 23 won, exact McNemar p = 0.0004).
+- **Shortlist verification**: it verifies candidates in first-pass order and stops once no unverified candidate can win. It uses 3.67 passes instead of 8.85, and 0.504× the latency of verifying every candidate. Against verifying every candidate it loses 3.62 pp (46 lost / 8 won, exact McNemar p < 0.0001). On `val` the same settings cost 0.9 pp, so the confirm split shows a larger loss than tuning predicted.
+- **Shortcut checks**: with instructions swapped between samples, v2 scores 21.1% against 21.4% for the base, so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
+- **What would close the gap**: the edit was fit on 1,942 train samples from 4 benchmarks. More public traces, or a gradient fine-tune of late layers, which is outside this project's scope, would be needed for +5 pp. A cheaper verifier, such as batched crops, would be needed to keep full-verification accuracy at half the latency.
+- **Reproduce**: the v2 edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun all arms with `sicu confirm_eval`.
 
 ### 8-Benchmark Test Comparison (`seed = 42`, `test` split)
 
 | Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
 |---|---:|---:|---:|
-| **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | **95.3%** |
-| **ScreenSpot-Pro** (`64`) | 37.5% | 28.1% | **53.1%** |
-| **OSWorld-G** (`64`) | **46.9%** | 37.5% | 42.2% |
-| **Mind2Web** (`64`) | 64.1% | 54.7% | **75.0%** |
-| **GUI-360°** (`64`) | **29.7%** | 21.9% | 28.1% |
-| **UI-Vision**\* (`64`) | 40.6% | 35.9% | **82.8%** |
-| **VenusBench-GD**\* (`64`) | 70.3% | 57.8% | **92.2%** |
-| **OmniAct**\* (`64`) | **67.2%** | 45.3% | 65.6% |
-| **Exploration Avg (5)** | 52.8% | 44.4% | **58.8%** |
-| **Holdout Avg (3)**\* | 59.4% | 46.4% | **80.2%** |
-| **Overall Avg (8)** | 55.3% | 45.1% | **66.8%** |
+| **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | 95.3% |
+| **ScreenSpot-Pro** (`64`) | 37.5% | 28.1% | 53.1% |
+| **OSWorld-G** (`64`) | 46.9% | 37.5% | 42.2% |
+| **Mind2Web** (`64`) | 64.1% | 54.7% | 75.0% |
+| **GUI-360°** (`64`) | 29.7% | 21.9% | 28.1% |
+| **UI-Vision**\* (`64`) | 40.6% | 35.9% | 82.8% |
+| **VenusBench-GD**\* (`64`) | 70.3% | 57.8% | 92.2% |
+| **OmniAct**\* (`64`) | 67.2% | 45.3% | 65.6% |
+| **Exploration Avg (5)** | 52.8% | 44.4% | 58.8% |
+| **Holdout Avg (3)**\* | 59.4% | 46.4% | 80.2% |
+| **Overall Avg (8)** | 55.3% | 45.1% | 66.8% |
 | **Peak RSS** | 8.40 GB | 8.39 GB | **6.25 GB** |
 | **Avg Latency** | 1.53 s | **1.45 s** | 7.56 s |
 
@@ -188,7 +212,7 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --strategy auto \
   --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
   --data-root data/benchmarks \
-  --out-dir artifacts/v2 \
+  --out-dir artifacts/tune \
   --report-out reports/tune-v2-report.json \
   --recipe-out recipes/tune-v2-recipe.json \
   --vlx-report reports/vlx-baseline.json \
@@ -203,7 +227,7 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
 
 # 3) Verify license lineage & publish to Hugging Face Hub (model_publish)
 ./target/release/sicu model_publish \
-  --checkpoint-dir artifacts/v2 \
+  --checkpoint-dir artifacts/tune \
   --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
   --repo-id <your-name>/computer-use-2b-v2 \
   --license apache-2.0 \

@@ -84,6 +84,18 @@ pub enum WeightEditOp {
     },
     /// Update `temperature` in `decision_config.json`.
     TemperatureSet { temperature: f32 },
+    /// Create `pointer.safetensors` for a base that has none. Each option gets the extra logit
+    /// `gate / sqrt(dim) * (query h) . (key o_i)`, where `h` is the last hidden state and `o_i` the
+    /// hidden state at option i's last token. `query` and `key` are `[dim, hidden]` row-major,
+    /// stored as little-endian BF16 bytes in standard base64. `model.safetensors` and
+    /// `readout.safetensors` stay byte-identical.
+    AddPointer {
+        dim: usize,
+        hidden: usize,
+        gate: f32,
+        query_bf16_b64: String,
+        key_bf16_b64: String,
+    },
 }
 
 /// Reproducible declarative Weight-Edit IR recipe.

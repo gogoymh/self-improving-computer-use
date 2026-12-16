@@ -305,6 +305,12 @@ pub fn load_benchmark_split(
                 DatasetSplit::Train => train,
                 DatasetSplit::Val => val,
                 DatasetSplit::Test => test,
+                DatasetSplit::Confirm => {
+                    anyhow::bail!(
+                        "{}: confirm split requires explicit dataset_split=\"confirm\" tags in samples.jsonl",
+                        id.slug()
+                    )
+                }
             }
         }
     } else {

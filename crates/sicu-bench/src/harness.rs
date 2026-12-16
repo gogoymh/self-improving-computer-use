@@ -24,6 +24,8 @@ pub enum GroundingMode {
     ZoomFusion,
     /// PRD 2-stage coarse-to-fine grounding: enhanced full-screen SoM + independent native-res per-candidate binary visual verification.
     ZoomVerify,
+    /// Fast 2-stage coarse-to-fine grounding: full-screen SoM + binary visual verification on only the top-k Stage-1 candidates.
+    ZoomShortlist,
 }
 
 impl GroundingMode {
@@ -32,6 +34,7 @@ impl GroundingMode {
             GroundingMode::Standard => "standard",
             GroundingMode::ZoomFusion => "zoom_fusion",
             GroundingMode::ZoomVerify => "zoom_verify",
+            GroundingMode::ZoomShortlist => "zoom_shortlist",
         }
     }
 
@@ -41,8 +44,9 @@ impl GroundingMode {
             "standard" => Self::Standard,
             "zoom" | "zoom-fusion" | "zoom_fusion" => Self::ZoomFusion,
             "zoom-verify" | "zoom_verify" | "verify" => Self::ZoomVerify,
+            "zoom-shortlist" | "zoom_shortlist" | "shortlist" | "short" => Self::ZoomShortlist,
             _ => anyhow::bail!(
-                "unknown grounding mode '{s}' (expected standard, zoom-fusion or zoom-verify)"
+                "unknown grounding mode '{s}' (expected standard, zoom-fusion, zoom-verify or zoom-shortlist)"
             ),
         })
     }
@@ -58,6 +62,14 @@ pub struct EvalConfig {
     pub eval_split: Option<DatasetSplit>,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    /// Number of top Stage-1 candidates to verify in `ZoomShortlist` mode.
+    pub zoom_shortlist_k: usize,
+    /// Stage-1 top-1 probability threshold above which Stage-2 zoom crops are skipped.
+    pub zoom_early_exit: f32,
+    /// `ZoomShortlist` only: assumed upper bound of a verify margin (yes minus no logit). Candidates are
+    /// verified in Stage-1 order, and verification stops as soon as no unverified candidate could still
+    /// win with that margin. `f32::INFINITY` verifies exactly `zoom_shortlist_k` candidates.
+    pub zoom_verify_cap: f32,
     /// Leave samples with a missing screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
 }
@@ -73,9 +85,40 @@ impl Default for EvalConfig {
             eval_split: None,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.75,
+            zoom_shortlist_k: 3,
+            zoom_early_exit: 0.90,
+            zoom_verify_cap: f32::INFINITY,
             allow_missing_images: false,
         }
     }
+}
+
+/// One per-(sample, arm) prediction line written by the Rust harness during confirmatory evaluation.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PredictionRecord {
+    pub benchmark: BenchmarkId,
+    pub sample_id: String,
+    pub arm: String,
+    pub correct: bool,
+    pub forward_passes: usize,
+    pub latency_ms: f64,
+}
+
+/// Per-sample evaluation result returned by `evaluate_single_sample`.
+#[derive(Debug, Clone)]
+pub struct SampleEvalOutcome {
+    pub output: sicu_engine::DecisionOutput,
+    pub is_correct: bool,
+    pub forward_passes: usize,
+    /// 0-based rank of ground truth in Stage-1 logits (0 = top-1, 1 = top-2, etc.).
+    pub stage1_gt_rank: usize,
+}
+
+/// Bounding-box area heuristic mode for anti-shortcut verification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxHeuristic {
+    Smallest,
+    Largest,
 }
 
 /// Optional per-sample trace (with last hidden state & logits) used by WSP to analyze failures.
@@ -89,6 +132,8 @@ pub struct SampleTrace {
     pub probabilities: Vec<f32>,
     pub logits: Vec<f32>,
     pub last_hidden: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer23_probe: Option<sicu_engine::Layer23Probe>,
     /// Input of the last layer's MLP block for the last token, for fine-tuning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail_input: Option<Vec<f32>>,
@@ -314,6 +359,402 @@ fn softmax_and_argmax(logits: &[f32]) -> (Vec<f32>, usize) {
     (probs, best_index)
 }
 
+/// Whether a candidate is a box on the screen, not a "none of these" answer.
+pub fn is_visual(cand: &sicu_core::types::CandidateBox) -> bool {
+    !(cand.bbox.width() < 1e-4 && cand.bbox.height() < 1e-4)
+}
+
+/// Every option the harness counts as correct for `sample`.
+pub fn acceptable_options(sample: &EvalSample) -> Vec<usize> {
+    (0..sample.candidates.len())
+        .filter(|&i| check_sample_correct(sample, i))
+        .collect()
+}
+
+/// The same question with the options rotated left by `shift`.
+pub fn rotate_candidates(sample: &EvalSample, shift: usize) -> EvalSample {
+    let mut out = sample.clone();
+    let k = out.candidates.len();
+    if k > 0 {
+        out.candidates.rotate_left(shift % k);
+        out.ground_truth_index = (sample.ground_truth_index + k - shift % k) % k;
+    }
+    out
+}
+
+/// The first question of the zoom modes, its image and the screenshot without marks.
+pub fn prepare_global_input(
+    sample: &EvalSample,
+    base_dir: &Path,
+    codes: &[String],
+) -> Result<(
+    DecisionQuestion,
+    Option<image::DynamicImage>,
+    Option<image::DynamicImage>,
+)> {
+    let (q, img, _, raw) = prepare_zoom_fusion_inputs(sample, base_dir, codes, true, false)?;
+    Ok((q, img, raw))
+}
+
+fn check_sample_correct(sample: &EvalSample, best_index: usize) -> bool {
+    let gt = sample.ground_truth_index;
+    if best_index == gt {
+        true
+    } else if let Some(tb) = sample.target_bbox {
+        sample
+            .candidates
+            .get(best_index)
+            .map(|c| tb.contains_point(c.bbox.center()))
+            .unwrap_or(false)
+    } else {
+        false
+    }
+}
+
+fn gt_rank_in_logits(logits: &[f32], gt: usize) -> usize {
+    let gt_val = logits.get(gt).copied().unwrap_or(f32::NEG_INFINITY);
+    logits.iter().filter(|&&v| v > gt_val).count()
+}
+
+/// Evaluate a box-size heuristic (`heur_smallest` or `heur_largest`) on one sample (0 forward passes).
+pub fn evaluate_heuristic_sample(sample: &EvalSample, mode: BoxHeuristic) -> bool {
+    let mut best_idx = 0usize;
+    let mut best_area = match mode {
+        BoxHeuristic::Smallest => f32::INFINITY,
+        BoxHeuristic::Largest => f32::NEG_INFINITY,
+    };
+    let mut found_visual = false;
+    for (idx, cand) in sample.candidates.iter().enumerate() {
+        let w = cand.bbox.width();
+        let h = cand.bbox.height();
+        if w < 1e-4 && h < 1e-4 {
+            continue;
+        }
+        let area = w * h;
+        let better = match mode {
+            BoxHeuristic::Smallest => area < best_area,
+            BoxHeuristic::Largest => area > best_area,
+        };
+        if !found_visual || better {
+            found_visual = true;
+            best_area = area;
+            best_idx = idx;
+        }
+    }
+    check_sample_correct(sample, best_idx)
+}
+
+/// Deterministically rotate instructions across samples in a benchmark so every sample
+/// receives a different sample's instruction (for swapped-instruction anti-shortcut testing).
+pub fn swap_benchmark_instructions(samples: &[EvalSample]) -> Vec<EvalSample> {
+    let n = samples.len();
+    if n <= 1 {
+        return samples.to_vec();
+    }
+    samples
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let mut out = s.clone();
+            let mut donor = (i + 1) % n;
+            // If adjacent sample happens to have the identical instruction, advance until different
+            for offset in 1..n {
+                let cand = (i + offset) % n;
+                if samples[cand].instruction != s.instruction {
+                    donor = cand;
+                    break;
+                }
+            }
+            out.instruction = samples[donor].instruction.clone();
+            out
+        })
+        .collect()
+}
+
+/// Build the binary yes/no verification question for a single candidate crop.
+pub fn build_zoom_verify_question(sample: &EvalSample, cand_idx: usize) -> DecisionQuestion {
+    let cand = &sample.candidates[cand_idx];
+    let base_state = if sample.state_context.is_empty() {
+        format!("Desktop GUI ({}).", sample.benchmark.display_name())
+    } else {
+        sample.state_context.clone()
+    };
+    let region = spatial_region_hint(cand.bbox);
+    let coord_str = cand.bbox.to_1000_str();
+    let label_hint = if cand.label.is_empty() || cand.label.starts_with("UI element ") {
+        String::new()
+    } else {
+        format!(" Element label: {}.", cand.label)
+    };
+    DecisionQuestion {
+        state: format!(
+            "{base_state} Close-up crop showing one candidate UI element outlined in a red box at {region} ({coord_str}).{label_hint}"
+        ),
+        instructions: format!(
+            "Target instruction: \"{}\"\nDoes the UI element highlighted inside the red box match this target instruction?",
+            sample.instruction
+        ),
+        options: vec![
+            (
+                "yes".to_string(),
+                "Yes, the highlighted UI element inside the red box matches the target.".to_string(),
+            ),
+            (
+                "no".to_string(),
+                "No, the highlighted UI element does not match the target.".to_string(),
+            ),
+        ],
+    }
+}
+
+/// With `WSP_VERIFY_DUMP=<file>` set, append each verified sample's Stage-1 logits and verify margins
+/// as one JSON line, so shortlist settings can be chosen offline on val without rerunning the model.
+fn dump_verify_scores(
+    sample: &EvalSample,
+    stage1_logits: &[f32],
+    verify_scores: &[f32],
+    verified: &[bool],
+) -> Result<()> {
+    use std::io::Write;
+    let Some(path) = std::env::var_os("WSP_VERIFY_DUMP") else {
+        return Ok(());
+    };
+    let line = serde_json::json!({
+        "benchmark": sample.benchmark,
+        "sample_id": sample.sample_id,
+        "stage1_logits": stage1_logits,
+        "verify": verify_scores
+            .iter()
+            .zip(verified)
+            .map(|(&v, &done)| done.then_some(v))
+            .collect::<Vec<_>>(),
+        "visual": sample
+            .candidates
+            .iter()
+            .map(|c| !(c.bbox.width() < 1e-4 && c.bbox.height() < 1e-4))
+            .collect::<Vec<_>>(),
+        "correct": (0..sample.candidates.len())
+            .map(|i| check_sample_correct(sample, i))
+            .collect::<Vec<_>>(),
+    });
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?;
+    writeln!(f, "{line}")?;
+    Ok(())
+}
+
+/// Evaluate a single sample under `cfg`, returning output, correctness, and exact forward pass count.
+pub fn evaluate_single_sample(
+    engine: &DecisionEngine,
+    sample: &EvalSample,
+    base_dir: &Path,
+    cfg: &EvalConfig,
+) -> Result<SampleEvalOutcome> {
+    let (out, forward_passes, stage1_gt_rank) = match cfg.grounding_mode {
+        GroundingMode::Standard => {
+            let (question, img) = prepare_sample_input(
+                sample,
+                base_dir,
+                &engine.decision_cfg.codes,
+                cfg.use_som_overlay,
+                cfg.use_vision,
+            )?;
+            let o = engine.decide(&question, img.as_ref(), cfg.capture_traces)?;
+            let rank = gt_rank_in_logits(&o.logits, sample.ground_truth_index);
+            (o, 1usize, rank)
+        }
+        GroundingMode::ZoomFusion => {
+            let (global_q, global_img, zoom_pair, _) = prepare_zoom_fusion_inputs(
+                sample,
+                base_dir,
+                &engine.decision_cfg.codes,
+                cfg.use_vision,
+                true,
+            )?;
+            let g_out = engine.decide(&global_q, global_img.as_ref(), cfg.capture_traces)?;
+            let rank = gt_rank_in_logits(&g_out.logits, sample.ground_truth_index);
+            if let Some((zoom_q, zoom_img)) = zoom_pair {
+                let z_out = engine.decide(&zoom_q, Some(&zoom_img), cfg.capture_traces)?;
+                let wz = cfg.zoom_weight.clamp(0.0, 1.0);
+                let wg = 1.0 - wz;
+                let fused_logits: Vec<f32> = g_out
+                    .logits
+                    .iter()
+                    .zip(z_out.logits.iter())
+                    .map(|(&gl, &zl)| wg * gl + wz * zl)
+                    .collect();
+                let (probs, best_index) = softmax_and_argmax(&fused_logits);
+                let fused_hidden = match (&g_out.last_hidden, &z_out.last_hidden) {
+                    (Some(gh), Some(zh)) if gh.len() == zh.len() => Some(
+                        gh.iter()
+                            .zip(zh.iter())
+                            .map(|(&a, &b)| wg * a + wz * b)
+                            .collect(),
+                    ),
+                    (Some(gh), _) => Some(gh.clone()),
+                    (_, Some(zh)) => Some(zh.clone()),
+                    _ => None,
+                };
+                let o = sicu_engine::DecisionOutput {
+                    best_index,
+                    best_key: sample
+                        .candidates
+                        .get(best_index)
+                        .map(|c| c.id.clone())
+                        .unwrap_or_default(),
+                    probabilities: probs,
+                    logits: fused_logits,
+                    latency_ms: g_out.latency_ms + z_out.latency_ms,
+                    input_tokens: g_out.input_tokens + z_out.input_tokens,
+                    last_hidden: fused_hidden,
+                    option_hiddens: g_out.option_hiddens,
+                    layer23_probe: g_out.layer23_probe,
+                    tail_input: g_out.tail_input,
+                };
+                (o, 2usize, rank)
+            } else {
+                (g_out, 1usize, rank)
+            }
+        }
+        GroundingMode::ZoomVerify | GroundingMode::ZoomShortlist => {
+            let (global_q, global_img, _, raw_img) = prepare_zoom_fusion_inputs(
+                sample,
+                base_dir,
+                &engine.decision_cfg.codes,
+                cfg.use_vision,
+                false,
+            )?;
+            let g_out = engine.decide(&global_q, global_img.as_ref(), cfg.capture_traces)?;
+            let rank = gt_rank_in_logits(&g_out.logits, sample.ground_truth_index);
+
+            let g_top1 = g_out
+                .probabilities
+                .get(g_out.best_index)
+                .copied()
+                .unwrap_or(0.0);
+            if g_top1 >= cfg.zoom_early_exit {
+                (g_out, 1usize, rank)
+            } else if let Some(raw) = raw_img {
+                let k = sample.candidates.len();
+                // Determine which visual candidates to verify
+                let mut visual_indices: Vec<usize> = sample
+                    .candidates
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| !(c.bbox.width() < 1e-4 && c.bbox.height() < 1e-4))
+                    .map(|(i, _)| i)
+                    .collect();
+
+                let to_verify: Vec<usize> = if cfg.grounding_mode == GroundingMode::ZoomShortlist {
+                    visual_indices.sort_by(|&a, &b| {
+                        let la = g_out.logits.get(a).copied().unwrap_or(f32::NEG_INFINITY);
+                        let lb = g_out.logits.get(b).copied().unwrap_or(f32::NEG_INFINITY);
+                        lb.partial_cmp(&la).unwrap_or(std::cmp::Ordering::Equal)
+                    });
+                    visual_indices.truncate(cfg.zoom_shortlist_k.max(1));
+                    visual_indices
+                } else {
+                    visual_indices
+                };
+
+                let mut verify_scores = vec![0.0f32; k];
+                let mut verified = vec![false; k];
+                let mut total_lat = g_out.latency_ms;
+                let mut total_toks = g_out.input_tokens;
+                let mut passes = 1usize;
+                let wz = cfg.zoom_weight.clamp(0.0, 1.0);
+                let wg = 1.0 - wz;
+                let bounded = cfg.grounding_mode == GroundingMode::ZoomShortlist
+                    && cfg.zoom_verify_cap.is_finite();
+                let mut best_fused = f32::NEG_INFINITY;
+
+                for &idx in &to_verify {
+                    // `to_verify` is in Stage-1 order in shortlist mode, so `idx` has the highest
+                    // Stage-1 logit left: once even a capped margin cannot lift it, nothing can.
+                    if bounded && best_fused >= wg * g_out.logits[idx] + wz * cfg.zoom_verify_cap {
+                        break;
+                    }
+                    verified[idx] = true;
+                    let crop = render_single_candidate_crop(&raw, sample.candidates[idx].bbox);
+                    let v_q = build_zoom_verify_question(sample, idx);
+                    let v_out = engine.decide(&v_q, Some(&crop), false)?;
+                    total_lat += v_out.latency_ms;
+                    total_toks += v_out.input_tokens;
+                    passes += 1;
+                    verify_scores[idx] = v_out.logits[0] - v_out.logits[1];
+                    best_fused = best_fused.max(wg * g_out.logits[idx] + wz * verify_scores[idx]);
+                }
+                if cfg.grounding_mode == GroundingMode::ZoomVerify {
+                    dump_verify_scores(sample, &g_out.logits, &verify_scores, &verified)?;
+                }
+
+                let vis_vals: Vec<f32> = verify_scores
+                    .iter()
+                    .zip(verified.iter())
+                    .filter(|(_, &vis)| vis)
+                    .map(|(&s, _)| s)
+                    .collect();
+                let v_mean = if vis_vals.is_empty() {
+                    0.0
+                } else {
+                    vis_vals.iter().sum::<f32>() / (vis_vals.len() as f32)
+                };
+                let max_vis = vis_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                let g_mean = g_out.logits.iter().sum::<f32>() / (k.max(1) as f32);
+
+                let fused_logits: Vec<f32> = (0..k)
+                    .map(|i| {
+                        let gc = g_out.logits[i] - g_mean;
+                        let is_visual_cand = !(sample.candidates[i].bbox.width() < 1e-4
+                            && sample.candidates[i].bbox.height() < 1e-4);
+                        if verified[i] {
+                            let vc = verify_scores[i] - v_mean;
+                            wg * gc + wz * vc
+                        } else if !is_visual_cand {
+                            // Non-visual refusal candidate
+                            wg * gc + wz * (-max_vis - v_mean)
+                        } else {
+                            // Unverified visual candidate in shortlist mode: keep below verified set
+                            let min_vis = vis_vals.iter().copied().fold(f32::INFINITY, f32::min);
+                            wg * gc + wz * (min_vis - v_mean - 2.0)
+                        }
+                    })
+                    .collect();
+                let (probs, best_index) = softmax_and_argmax(&fused_logits);
+                let o = sicu_engine::DecisionOutput {
+                    best_index,
+                    best_key: sample
+                        .candidates
+                        .get(best_index)
+                        .map(|c| c.id.clone())
+                        .unwrap_or_default(),
+                    probabilities: probs,
+                    logits: fused_logits,
+                    latency_ms: total_lat,
+                    input_tokens: total_toks,
+                    last_hidden: g_out.last_hidden,
+                    option_hiddens: g_out.option_hiddens,
+                    layer23_probe: g_out.layer23_probe,
+                    tail_input: g_out.tail_input,
+                };
+                (o, passes, rank)
+            } else {
+                (g_out, 1usize, rank)
+            }
+        }
+    };
+
+    let is_correct = check_sample_correct(sample, out.best_index);
+    Ok(SampleEvalOutcome {
+        output: out,
+        is_correct,
+        forward_passes,
+        stage1_gt_rank,
+    })
+}
+
 /// Evaluate a single loaded benchmark dataset using `DecisionEngine`.
 pub fn evaluate_benchmark(
     engine: &DecisionEngine,
@@ -339,201 +780,14 @@ pub fn evaluate_benchmark(
             stats.missing_image_count += 1;
             continue;
         }
-        let out = match cfg.grounding_mode {
-            GroundingMode::Standard => {
-                let (question, img) = prepare_sample_input(
-                    sample,
-                    &dataset.base_dir,
-                    &engine.decision_cfg.codes,
-                    cfg.use_som_overlay,
-                    cfg.use_vision,
-                )?;
-                engine.decide(&question, img.as_ref(), cfg.capture_traces)?
-            }
-            GroundingMode::ZoomFusion => {
-                let (global_q, global_img, zoom_pair, _) = prepare_zoom_fusion_inputs(
-                    sample,
-                    &dataset.base_dir,
-                    &engine.decision_cfg.codes,
-                    cfg.use_vision,
-                    true,
-                )?;
-                let g_out = engine.decide(&global_q, global_img.as_ref(), cfg.capture_traces)?;
-                if let Some((zoom_q, zoom_img)) = zoom_pair {
-                    let z_out = engine.decide(&zoom_q, Some(&zoom_img), cfg.capture_traces)?;
-                    let wz = cfg.zoom_weight.clamp(0.0, 1.0);
-                    let wg = 1.0 - wz;
-                    let fused_logits: Vec<f32> = g_out
-                        .logits
-                        .iter()
-                        .zip(z_out.logits.iter())
-                        .map(|(&gl, &zl)| wg * gl + wz * zl)
-                        .collect();
-                    let (probs, best_index) = softmax_and_argmax(&fused_logits);
-                    let fused_hidden = match (&g_out.last_hidden, &z_out.last_hidden) {
-                        (Some(gh), Some(zh)) if gh.len() == zh.len() => Some(
-                            gh.iter()
-                                .zip(zh.iter())
-                                .map(|(&a, &b)| wg * a + wz * b)
-                                .collect(),
-                        ),
-                        (Some(gh), _) => Some(gh.clone()),
-                        (_, Some(zh)) => Some(zh.clone()),
-                        _ => None,
-                    };
-                    sicu_engine::DecisionOutput {
-                        best_index,
-                        best_key: sample
-                            .candidates
-                            .get(best_index)
-                            .map(|c| c.id.clone())
-                            .unwrap_or_default(),
-                        probabilities: probs,
-                        logits: fused_logits,
-                        latency_ms: g_out.latency_ms + z_out.latency_ms,
-                        input_tokens: g_out.input_tokens + z_out.input_tokens,
-                        last_hidden: fused_hidden,
-                        // The tail is trained on the full-screen pass, which every mode runs.
-                        tail_input: g_out.tail_input,
-                    }
-                } else {
-                    g_out
-                }
-            }
-            GroundingMode::ZoomVerify => {
-                let (global_q, global_img, _, raw_img) = prepare_zoom_fusion_inputs(
-                    sample,
-                    &dataset.base_dir,
-                    &engine.decision_cfg.codes,
-                    cfg.use_vision,
-                    false,
-                )?;
-                let g_out = engine.decide(&global_q, global_img.as_ref(), cfg.capture_traces)?;
-
-                // Confidence early-exit: if full-screen SoM is already >=90% confident, skip Stage 2 crops
-                let g_top1 = g_out
-                    .probabilities
-                    .get(g_out.best_index)
-                    .copied()
-                    .unwrap_or(0.0);
-                if g_top1 >= 0.90 {
-                    g_out
-                } else if let Some(raw) = raw_img {
-                    let k = sample.candidates.len();
-                    let base_state = if sample.state_context.is_empty() {
-                        format!("Desktop GUI ({}).", sample.benchmark.display_name())
-                    } else {
-                        sample.state_context.clone()
-                    };
-                    let mut verify_scores = vec![0.0f32; k];
-                    let mut is_visual = vec![false; k];
-                    let mut total_lat = g_out.latency_ms;
-                    let mut total_toks = g_out.input_tokens;
-
-                    for (idx, cand) in sample.candidates.iter().enumerate() {
-                        if cand.bbox.width() < 1e-4 && cand.bbox.height() < 1e-4 {
-                            continue;
-                        }
-                        is_visual[idx] = true;
-                        let crop = render_single_candidate_crop(&raw, cand.bbox);
-                        let region = spatial_region_hint(cand.bbox);
-                        let coord_str = cand.bbox.to_1000_str();
-                        let label_hint =
-                            if cand.label.is_empty() || cand.label.starts_with("UI element ") {
-                                String::new()
-                            } else {
-                                format!(" Element label: {}.", cand.label)
-                            };
-                        let v_q = DecisionQuestion {
-                            state: format!(
-                                "{base_state} Close-up crop showing one candidate UI element outlined in a red box at {region} ({coord_str}).{label_hint}"
-                            ),
-                            instructions: format!(
-                                "Target instruction: \"{}\"\nDoes the UI element highlighted inside the red box match this target instruction?",
-                                sample.instruction
-                            ),
-                            options: vec![
-                                (
-                                    "yes".to_string(),
-                                    "Yes, the highlighted UI element inside the red box matches the target.".to_string(),
-                                ),
-                                (
-                                    "no".to_string(),
-                                    "No, the highlighted UI element does not match the target.".to_string(),
-                                ),
-                            ],
-                        };
-                        let v_out = engine.decide(&v_q, Some(&crop), false)?;
-                        total_lat += v_out.latency_ms;
-                        total_toks += v_out.input_tokens;
-                        verify_scores[idx] = v_out.logits[0] - v_out.logits[1];
-                    }
-
-                    let g_mean = g_out.logits.iter().sum::<f32>() / (k.max(1) as f32);
-                    let vis_vals: Vec<f32> = verify_scores
-                        .iter()
-                        .zip(is_visual.iter())
-                        .filter(|(_, &vis)| vis)
-                        .map(|(&s, _)| s)
-                        .collect();
-                    let v_mean = if vis_vals.is_empty() {
-                        0.0
-                    } else {
-                        vis_vals.iter().sum::<f32>() / (vis_vals.len() as f32)
-                    };
-                    let wz = cfg.zoom_weight.clamp(0.0, 1.0);
-                    let wg = 1.0 - wz;
-                    let fused_logits: Vec<f32> = (0..k)
-                        .map(|i| {
-                            let gc = g_out.logits[i] - g_mean;
-                            if is_visual[i] {
-                                let vc = verify_scores[i] - v_mean;
-                                wg * gc + wz * vc
-                            } else {
-                                let max_vis =
-                                    vis_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                                wg * gc + wz * (-max_vis - v_mean)
-                            }
-                        })
-                        .collect();
-                    let (probs, best_index) = softmax_and_argmax(&fused_logits);
-                    sicu_engine::DecisionOutput {
-                        best_index,
-                        best_key: sample
-                            .candidates
-                            .get(best_index)
-                            .map(|c| c.id.clone())
-                            .unwrap_or_default(),
-                        probabilities: probs,
-                        logits: fused_logits,
-                        latency_ms: total_lat,
-                        input_tokens: total_toks,
-                        last_hidden: g_out.last_hidden,
-                        tail_input: g_out.tail_input,
-                    }
-                } else {
-                    g_out
-                }
-            }
-        };
+        let outcome = evaluate_single_sample(engine, sample, &dataset.base_dir, cfg)?;
+        let out = outcome.output;
+        let is_correct = outcome.is_correct;
         total_latency_ms += out.latency_ms;
 
         let gt = sample.ground_truth_index;
         let gt_prob = out.probabilities.get(gt).copied().unwrap_or(0.0);
         total_gt_prob += gt_prob as f64;
-
-        // Grounding check: exact candidate index match OR predicted candidate center inside target_bbox
-        let is_correct = if out.best_index == gt {
-            true
-        } else if let Some(tb) = sample.target_bbox {
-            sample
-                .candidates
-                .get(out.best_index)
-                .map(|c| tb.contains_point(c.bbox.center()))
-                .unwrap_or(false)
-        } else {
-            false
-        };
 
         stats.outcomes.push(SampleOutcome {
             sample_id: sample.sample_id.clone(),
@@ -567,6 +821,7 @@ pub fn evaluate_benchmark(
                 probabilities: out.probabilities,
                 logits: out.logits,
                 last_hidden: out.last_hidden,
+                layer23_probe: out.layer23_probe,
                 tail_input: out.tail_input,
             });
         }
@@ -681,20 +936,31 @@ pub fn evaluate_all_benchmarks(
         0.0
     };
 
-    let preproc_mode = if cfg.grounding_mode != GroundingMode::Standard {
-        format!(
-            "som={},vision={},profile={:?},grounding={},zoom_w={:.2}",
+    let preproc_mode = match cfg.grounding_mode {
+        GroundingMode::Standard => format!(
+            "som={},vision={},profile={:?}",
+            cfg.use_som_overlay, cfg.use_vision, engine.image_profile
+        ),
+        GroundingMode::ZoomShortlist => format!(
+            "som={},vision={},profile={:?},grounding={},zoom_w={:.2},zoom_k={},early_exit={:.2},verify_cap={}",
             cfg.use_som_overlay,
             cfg.use_vision,
             engine.image_profile,
             cfg.grounding_mode.as_str(),
-            cfg.zoom_weight
-        )
-    } else {
-        format!(
-            "som={},vision={},profile={:?}",
-            cfg.use_som_overlay, cfg.use_vision, engine.image_profile
-        )
+            cfg.zoom_weight,
+            cfg.zoom_shortlist_k,
+            cfg.zoom_early_exit,
+            cfg.zoom_verify_cap
+        ),
+        GroundingMode::ZoomVerify | GroundingMode::ZoomFusion => format!(
+            "som={},vision={},profile={:?},grounding={},zoom_w={:.2},early_exit={:.2}",
+            cfg.use_som_overlay,
+            cfg.use_vision,
+            engine.image_profile,
+            cfg.grounding_mode.as_str(),
+            cfg.zoom_weight,
+            cfg.zoom_early_exit
+        ),
     };
 
     Ok((
@@ -770,8 +1036,13 @@ mod tests {
             GroundingMode::from_str_name("zoom-verify").unwrap(),
             GroundingMode::ZoomVerify
         );
+        assert_eq!(
+            GroundingMode::from_str_name("zoom-shortlist").unwrap(),
+            GroundingMode::ZoomShortlist
+        );
         assert!(GroundingMode::from_str_name("zoom-verfy").is_err());
         assert_eq!(GroundingMode::ZoomVerify.as_str(), "zoom_verify");
+        assert_eq!(GroundingMode::ZoomShortlist.as_str(), "zoom_shortlist");
 
         assert_eq!(
             spatial_region_hint(NormalizedBBox::new(0.05, 0.05, 0.15, 0.15)),
@@ -789,5 +1060,46 @@ mod tests {
             spatial_region_hint(NormalizedBBox::new(0.0, 0.0, 0.0, 0.0)),
             "none"
         );
+    }
+
+    #[test]
+    fn test_box_heuristics_and_instruction_swap() {
+        use sicu_core::types::CandidateBox;
+        let s1 = EvalSample {
+            sample_id: "s1".into(),
+            benchmark: BenchmarkId::ScreenSpotV2,
+            instruction: "Click A".into(),
+            state_context: String::new(),
+            image_path: None,
+            target_bbox: None,
+            candidates: vec![
+                CandidateBox {
+                    id: "c0".into(),
+                    label: "small".into(),
+                    bbox: NormalizedBBox::new(0.1, 0.1, 0.15, 0.15),
+                },
+                CandidateBox {
+                    id: "c1".into(),
+                    label: "large".into(),
+                    bbox: NormalizedBBox::new(0.2, 0.2, 0.6, 0.6),
+                },
+            ],
+            ground_truth_index: 0,
+            metadata: serde_json::Value::Null,
+            dataset_split: Some(DatasetSplit::Confirm),
+        };
+        let mut s2 = s1.clone();
+        s2.sample_id = "s2".into();
+        s2.instruction = "Click B".into();
+        s2.ground_truth_index = 1;
+
+        assert!(evaluate_heuristic_sample(&s1, BoxHeuristic::Smallest));
+        assert!(!evaluate_heuristic_sample(&s1, BoxHeuristic::Largest));
+        assert!(!evaluate_heuristic_sample(&s2, BoxHeuristic::Smallest));
+        assert!(evaluate_heuristic_sample(&s2, BoxHeuristic::Largest));
+
+        let swapped = swap_benchmark_instructions(&[s1.clone(), s2.clone()]);
+        assert_eq!(swapped[0].instruction, "Click B");
+        assert_eq!(swapped[1].instruction, "Click A");
     }
 }

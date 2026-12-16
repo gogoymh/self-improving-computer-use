@@ -18,12 +18,15 @@ use crate::planner::{
 };
 use crate::probe::load_readout_f32;
 use crate::safety::{check_paths, identify_checkpoint, StagingRoot};
-use crate::writer::{apply_edit_cow, CheckpointEdit, SchemaCheckResult, TensorUpdates};
+use crate::writer::{
+    apply_edit_cow, CheckpointEdit, SchemaCheckResult, TensorDeltaStat, TensorUpdates,
+};
 use crate::wsp::build_wsp_hypotheses;
 use anyhow::Result;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sicu_bench::{evaluate_all_benchmarks, EvalConfig, GroundingMode, SampleTrace};
+use sicu_core::stats::{wilson_95_pct, PairedComparison};
 use sicu_core::types::{BenchmarkId, DatasetSplit, ModelEvalSummary};
 use sicu_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 use std::path::{Path, PathBuf};
@@ -66,6 +69,10 @@ pub struct TuneConfig {
     pub holdout_tolerance_pct: f64,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    /// `ZoomShortlist`: most candidates verified, in Stage-1 order.
+    pub zoom_shortlist_k: usize,
+    /// Zoom modes: Stage-1 top-1 probability that skips verification.
+    pub zoom_early_exit: f32,
     /// Leave samples without a screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
     pub finetune: FinetuneConfig,
@@ -94,6 +101,8 @@ impl Default for TuneConfig {
             holdout_tolerance_pct: 0.0,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.60,
+            zoom_shortlist_k: 3,
+            zoom_early_exit: 0.90,
             allow_missing_images: false,
             finetune: FinetuneConfig::default(),
             memory_budget_bytes: None,
@@ -125,6 +134,20 @@ pub struct TuneIterationLog {
     pub nan_inf_free: bool,
     pub decision: String, // "adopted" | "rolled_back"
     pub reason: String,
+    /// What the candidate really changed per tensor after conversion to the stored dtype.
+    #[serde(default)]
+    pub tensor_deltas: Vec<TensorDeltaStat>,
+    /// Paired val outcomes against the baseline under the identical inference procedure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_baseline_correct: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_candidate_correct: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcnemar_p_value: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub val_wilson_low_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub val_wilson_high_pct: Option<f64>,
 }
 
 fn wsp_method() -> String {
@@ -226,8 +249,11 @@ impl Selection {
         candidate: Option<(&GateScores, &SchemaCheckResult)>,
         verdict: Option<GateVerdict>,
         reason: String,
+        paired: Option<(&PairedComparison, Option<(f64, f64)>)>,
     ) {
         let (after, check) = candidate.unzip();
+        let (paired, wilson) = paired.unzip();
+        let wilson = wilson.flatten();
         self.iterations.push(TuneIterationLog {
             iteration: self.iterations.len() + 1,
             method,
@@ -244,10 +270,20 @@ impl Selection {
             nan_inf_free: check.is_some_and(|c| c.nan_inf_tensors.is_empty()),
             decision: verdict.map_or("rolled_back", |v| v.decision()).to_string(),
             reason,
+            tensor_deltas: check.map(|c| c.tensor_deltas.clone()).unwrap_or_default(),
+            only_baseline_correct: paired.map(|p| p.only_baseline_correct),
+            only_candidate_correct: paired.map(|p| p.only_candidate_correct),
+            mcnemar_p_value: paired.map(|p| p.p_value),
+            val_wilson_low_pct: wilson.map(|w| w.0),
+            val_wilson_high_pct: wilson.map(|w| w.1),
         });
     }
 
     /// Gate a written candidate; returns whether it was adopted.
+    ///
+    /// The candidate must have been evaluated under exactly the baseline's inference procedure
+    /// (an error otherwise), must flip at least one val prediction, and must win more paired
+    /// samples than it loses; the score gate then decides as before.
     fn judge(
         &mut self,
         method: String,
@@ -256,20 +292,38 @@ impl Selection {
         check: &SchemaCheckResult,
         summary: ModelEvalSummary,
         tolerance: f64,
-    ) -> bool {
+    ) -> Result<bool> {
         let cand = scores(&summary);
-        let verdict = holdout_gate(
+        let paired = self.baseline_summary.compare_with_strict(&summary)?;
+        let correct: usize = summary.benchmarks.iter().map(|b| b.correct_count).sum();
+        let total: usize = summary.benchmarks.iter().map(|b| b.sample_count).sum();
+        let wilson = wilson_95_pct(correct, total);
+        let flipped_any = paired.only_baseline_correct + paired.only_candidate_correct > 0;
+        let net_gain = paired.only_candidate_correct > paired.only_baseline_correct;
+        let gate = holdout_gate(
             &self.baseline,
             &self.best,
             &cand,
             self.adopted_any,
             tolerance,
         );
-        let significance = match self.baseline_summary.compare_with(&summary) {
-            Some(c) => format!("vs baseline: {}, McNemar p={:.3}", c.verdict, c.p_value),
-            None => "vs baseline: significance not tested".to_string(),
+        let verdict = if gate.adopted() && !(flipped_any && net_gain) {
+            GateVerdict::NoGain
+        } else {
+            gate
         };
+        let significance = format!(
+            "vs baseline: +{} / -{} pairs, {}, McNemar p={:.4}",
+            paired.only_candidate_correct,
+            paired.only_baseline_correct,
+            paired.verdict,
+            paired.p_value
+        );
         let reason = match verdict {
+            _ if !flipped_any => format!(
+                "rejected: edit flipped 0 val predictions ({:.2}%; {significance})",
+                cand.overall_pct
+            ),
             GateVerdict::Adopt => format!(
                 "Val Overall {:.2}% -> {:.2}%, Val Holdout {:?} -> {:?} (adopted on val; {significance})",
                 self.best.overall_pct, cand.overall_pct, self.best.holdout_pct, cand.holdout_pct
@@ -294,13 +348,38 @@ impl Selection {
             Some((&cand, check)),
             Some(verdict),
             reason,
+            Some((&paired, wilson)),
         );
         if verdict.adopted() {
             self.adopted_any = true;
             self.best = cand;
             self.best_summary = summary;
         }
-        verdict.adopted()
+        Ok(verdict.adopted())
+    }
+
+    /// Log and reject a candidate whose weights are unchanged after dtype rounding.
+    fn reject_noop(
+        &mut self,
+        method: String,
+        hypothesis: String,
+        recipe_id: String,
+        check: &SchemaCheckResult,
+    ) {
+        self.log(
+            method,
+            hypothesis,
+            recipe_id,
+            None,
+            None,
+            "rejected: weight edit is a no-op after dtype rounding (0 elements changed)".into(),
+            None,
+        );
+        if let Some(last) = self.iterations.last_mut() {
+            last.tensor_deltas = check.tensor_deltas.clone();
+            last.schema_integrity_passed = check.mismatched_keys.is_empty();
+            last.nan_inf_free = check.nan_inf_tensors.is_empty();
+        }
     }
 }
 
@@ -333,6 +412,9 @@ impl TuneRunner {
             eval_split: Some(split),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
+            zoom_shortlist_k: cfg.zoom_shortlist_k,
+            zoom_early_exit: cfg.zoom_early_exit,
+            zoom_verify_cap: f32::INFINITY,
             allow_missing_images: cfg.allow_missing_images,
         };
         let eng_opts = EngineOptions {
@@ -418,7 +500,9 @@ impl TuneRunner {
                         ops: Vec::new(),
                     };
                     let check = apply_edit_cow(base_model_dir, &stage, &edit)?;
-                    if check.passed {
+                    if check.passed && check.is_weight_noop() {
+                        sel.reject_noop(method, hypothesis, recipe_id, &check);
+                    } else if check.passed {
                         let (val, ..) = evaluate(
                             &stage,
                             DatasetSplit::Val,
@@ -432,7 +516,7 @@ impl TuneRunner {
                             &check,
                             val,
                             cfg.holdout_tolerance_pct,
-                        );
+                        )?;
                     } else {
                         sel.log(
                             method,
@@ -444,6 +528,7 @@ impl TuneRunner {
                                 "integrity check failed: {:?} {:?}",
                                 check.mismatched_keys, check.nan_inf_tensors
                             ),
+                            None,
                         );
                     }
                     if finetune_adopted {
@@ -507,6 +592,7 @@ impl TuneRunner {
                                  {:?} {:?}",
                                 c.mismatched_keys, c.nan_inf_tensors
                             ),
+                            None,
                         );
                         continue;
                     }
@@ -518,10 +604,16 @@ impl TuneRunner {
                             None,
                             None,
                             format!("edit failed, candidate not evaluated: {e:#}"),
+                            None,
                         );
                         continue;
                     }
                 };
+                if check.is_weight_noop() {
+                    sel.reject_noop("wsp".into(), hypothesis, recipe_id, &check);
+                    staging_root.remove(&stage)?;
+                    continue;
+                }
                 let (val, ..) = evaluate(
                     &stage,
                     DatasetSplit::Val,
@@ -535,7 +627,7 @@ impl TuneRunner {
                     &check,
                     val,
                     cfg.holdout_tolerance_pct,
-                ) {
+                )? {
                     best_ops = ops;
                 }
                 staging_root.remove(&stage)?;
@@ -580,10 +672,9 @@ impl TuneRunner {
         let (baseline_summary, final_train_summary, final_summary) = if cfg.evaluate_test {
             tracing::info!("tune: single-shot evaluation on TEST");
             let engine = DecisionEngine::load(base_model_dir, eng_opts.clone())?;
-            let base_test_cfg = EvalConfig {
-                grounding_mode: GroundingMode::Standard,
-                ..eval_cfg(DatasetSplit::Test, false)
-            };
+            // The baseline runs the candidate's exact inference procedure, so the test gap is the
+            // effect of the weights alone.
+            let base_test_cfg = eval_cfg(DatasetSplit::Test, false);
             let (base_test, _) = evaluate_all_benchmarks(
                 &engine,
                 data_root,

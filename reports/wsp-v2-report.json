@@ -1,0 +1,2130 @@
+{
+  "schema_version": "wsp-experiment-report/2",
+  "generated_at_utc": "2026-12-16T15:38:04.646227+00:00",
+  "split_manifest_path": "reports/split-manifest-v2.json",
+  "predictions_path": "reports/wsp-v2-predictions.jsonl",
+  "recipe_path": "recipes/wsp-v2-recipe.json",
+  "dtype_rounding_audit": [
+    {
+      "file": "pointer.safetensors",
+      "tensor": "gate",
+      "dtype": "F32",
+      "total_elements": 1,
+      "changed_elements": 1,
+      "max_abs_diff": 8.0,
+      "mean_abs_diff": 8.0,
+      "l2_norm_diff": 8.0
+    },
+    {
+      "file": "pointer.safetensors",
+      "tensor": "key.weight",
+      "dtype": "F32",
+      "total_elements": 131072,
+      "changed_elements": 131072,
+      "max_abs_diff": 0.052734375,
+      "mean_abs_diff": 0.0029888423,
+      "l2_norm_diff": 1.765553868367392
+    },
+    {
+      "file": "pointer.safetensors",
+      "tensor": "query.weight",
+      "dtype": "F32",
+      "total_elements": 131072,
+      "changed_elements": 131072,
+      "max_abs_diff": 0.055419922,
+      "mean_abs_diff": 0.002982852,
+      "l2_norm_diff": 1.7655260977509613
+    }
+  ],
+  "task": "multiple-choice candidate selection over each sample's candidate boxes; not each benchmark's official metric",
+  "arm_definitions": {
+    "single": "one forward pass over the Set-of-Marks screenshot",
+    "full": "zoom verification of every visual candidate (one yes/no pass per candidate, early exit off), fused with the full-screen pass (zoom_w=0.75)",
+    "short": "the new shortlist: candidates verified in Stage-1 order until no unverified one can win with a verify margin of 0.75, at most 8, fused with zoom_w=0.70; chosen on val",
+    "swapped": "single pass with each sample's instruction replaced by another sample's of the same benchmark (prior / shortcut probe)",
+    "heur_smallest / heur_largest": "always pick the smallest / largest candidate box, no model"
+  },
+  "v1_bf16_rounding_audit": {
+    "checkpoint": "artifacts/v1",
+    "tensor": "language_model.norm.weight",
+    "dtype": "BF16",
+    "elements": 2048,
+    "channels_the_recipe_edits": 512,
+    "channels_changed_after_bf16_save": 392,
+    "channels_lost_to_rounding": 120,
+    "max_abs_diff": 0.1875,
+    "mean_relative_change_of_changed_channels": 0.00696,
+    "method": "language_model.norm.weight read from the base and artifacts/v1 model.safetensors and compared element by element"
+  },
+  "v1_val_ablation": {
+    "base_single": {
+      "overall_evaluated_avg_pct": 56.919642857142854,
+      "exploration_avg_pct": 64.84375,
+      "holdout_avg_pct": 46.354166666666664,
+      "avg_latency_ms": 442.5247142522321,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
+      "benchmarks": {
+        "ScreenSpotV2": {
+          "correct": 53,
+          "total": 64,
+          "accuracy_pct": 82.8125,
+          "avg_latency_ms": 388.560109984375
+        },
+        "ScreenSpotPro": {
+          "correct": 24,
+          "total": 64,
+          "accuracy_pct": 37.5,
+          "avg_latency_ms": 416.8492363593749
+        },
+        "OSWorldG": {
+          "correct": 46,
+          "total": 64,
+          "accuracy_pct": 71.875,
+          "avg_latency_ms": 432.10916532812513
+        },
+        "MultimodalMind2Web": {
+          "correct": 43,
+          "total": 64,
+          "accuracy_pct": 67.1875,
+          "avg_latency_ms": 488.29053907812477
+        },
+        "UiVision": {
+          "correct": 22,
+          "total": 64,
+          "accuracy_pct": 34.375,
+          "avg_latency_ms": 441.82439842187495
+        },
+        "VenusBenchGd": {
+          "correct": 36,
+          "total": 64,
+          "accuracy_pct": 56.25,
+          "avg_latency_ms": 470.4260168906249
+        },
+        "OmniAct": {
+          "correct": 31,
+          "total": 64,
+          "accuracy_pct": 48.4375,
+          "avg_latency_ms": 459.613533703125
+        }
+      }
+    },
+    "v1_single": {
+      "overall_evaluated_avg_pct": 56.69642857142857,
+      "exploration_avg_pct": 64.84375,
+      "holdout_avg_pct": 45.833333333333336,
+      "avg_latency_ms": 438.93699146205364,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu",
+      "benchmarks": {
+        "ScreenSpotV2": {
+          "correct": 53,
+          "total": 64,
+          "accuracy_pct": 82.8125,
+          "avg_latency_ms": 455.7347239687498
+        },
+        "ScreenSpotPro": {
+          "correct": 24,
+          "total": 64,
+          "accuracy_pct": 37.5,
+          "avg_latency_ms": 443.88405985937516
+        },
+        "OSWorldG": {
+          "correct": 46,
+          "total": 64,
+          "accuracy_pct": 71.875,
+          "avg_latency_ms": 444.24791612500013
+        },
+        "MultimodalMind2Web": {
+          "correct": 43,
+          "total": 64,
+          "accuracy_pct": 67.1875,
+          "avg_latency_ms": 469.1036530781248
+        },
+        "UiVision": {
+          "correct": 21,
+          "total": 64,
+          "accuracy_pct": 32.8125,
+          "avg_latency_ms": 419.731524703125
+        },
+        "VenusBenchGd": {
+          "correct": 37,
+          "total": 64,
+          "accuracy_pct": 57.8125,
+          "avg_latency_ms": 418.1829811406249
+        },
+        "OmniAct": {
+          "correct": 30,
+          "total": 64,
+          "accuracy_pct": 46.875,
+          "avg_latency_ms": 421.67408135937507
+        }
+      }
+    },
+    "base_full": {
+      "overall_evaluated_avg_pct": 87.27678571428571,
+      "exploration_avg_pct": 88.671875,
+      "holdout_avg_pct": 85.41666666666667,
+      "avg_latency_ms": 1836.623050875,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75,early_exit=0.90",
+      "benchmarks": {
+        "ScreenSpotV2": {
+          "correct": 61,
+          "total": 64,
+          "accuracy_pct": 95.3125,
+          "avg_latency_ms": 1572.6224120312506
+        },
+        "ScreenSpotPro": {
+          "correct": 54,
+          "total": 64,
+          "accuracy_pct": 84.375,
+          "avg_latency_ms": 1851.0772143906252
+        },
+        "OSWorldG": {
+          "correct": 57,
+          "total": 64,
+          "accuracy_pct": 89.0625,
+          "avg_latency_ms": 1690.3419922187497
+        },
+        "MultimodalMind2Web": {
+          "correct": 55,
+          "total": 64,
+          "accuracy_pct": 85.9375,
+          "avg_latency_ms": 1890.4405669843748
+        },
+        "UiVision": {
+          "correct": 51,
+          "total": 64,
+          "accuracy_pct": 79.6875,
+          "avg_latency_ms": 1962.4955809218752
+        },
+        "VenusBenchGd": {
+          "correct": 54,
+          "total": 64,
+          "accuracy_pct": 84.375,
+          "avg_latency_ms": 1977.2074206406253
+        },
+        "OmniAct": {
+          "correct": 59,
+          "total": 64,
+          "accuracy_pct": 92.1875,
+          "avg_latency_ms": 1912.1761689375003
+        }
+      }
+    },
+    "v1_full": {
+      "overall_evaluated_avg_pct": 87.05357142857143,
+      "exploration_avg_pct": 88.671875,
+      "holdout_avg_pct": 84.89583333333333,
+      "avg_latency_ms": 1810.4542101093746,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75,early_exit=0.90",
+      "benchmarks": {
+        "ScreenSpotV2": {
+          "correct": 61,
+          "total": 64,
+          "accuracy_pct": 95.3125,
+          "avg_latency_ms": 1646.850926875
+        },
+        "ScreenSpotPro": {
+          "correct": 54,
+          "total": 64,
+          "accuracy_pct": 84.375,
+          "avg_latency_ms": 1910.0540007343745
+        },
+        "OSWorldG": {
+          "correct": 57,
+          "total": 64,
+          "accuracy_pct": 89.0625,
+          "avg_latency_ms": 1662.9825713437497
+        },
+        "MultimodalMind2Web": {
+          "correct": 55,
+          "total": 64,
+          "accuracy_pct": 85.9375,
+          "avg_latency_ms": 1797.6631594374994
+        },
+        "UiVision": {
+          "correct": 51,
+          "total": 64,
+          "accuracy_pct": 79.6875,
+          "avg_latency_ms": 1868.9473724843751
+        },
+        "VenusBenchGd": {
+          "correct": 54,
+          "total": 64,
+          "accuracy_pct": 84.375,
+          "avg_latency_ms": 1911.0187292031248
+        },
+        "OmniAct": {
+          "correct": 58,
+          "total": 64,
+          "accuracy_pct": 90.625,
+          "avg_latency_ms": 1875.6627106875005
+        }
+      }
+    }
+  },
+  "v2_frozen_settings_on_val": {
+    "wsp_single": {
+      "overall_evaluated_avg_pct": 61.38392857142857,
+      "holdout_avg_pct": 51.041666666666664,
+      "avg_latency_ms": 481.690106640625,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu"
+    },
+    "wsp_short": {
+      "overall_evaluated_avg_pct": 88.39285714285714,
+      "holdout_avg_pct": 86.45833333333333,
+      "avg_latency_ms": 943.3180745803572,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75"
+    },
+    "wsp_full": {
+      "overall_evaluated_avg_pct": 89.28571428571429,
+      "holdout_avg_pct": 86.97916666666667,
+      "avg_latency_ms": 1883.4386771674108,
+      "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75,early_exit=1.01"
+    }
+  },
+  "targets_check": {
+    "note": "Targets set before the confirm run. Met or not, the numbers are reported as measured.",
+    "wsp_single_minus_base_single_pp": 3.143,
+    "wsp_single_minus_v1_single_pp": 3.238,
+    "wsp_short_minus_v1_full_pp": -3.047,
+    "wsp_swapped_minus_base_swapped_pp": -0.286,
+    "box_size_heuristic_max_pct": 18.667,
+    "holdout_wsp_single_minus_base_single_pp": 2.667,
+    "wsp_short_over_wsp_full_latency": 0.5037,
+    "wsp_short_avg_passes": 3.668,
+    "wsp_short_minus_wsp_full_micro_pp": -3.619
+  },
+  "per_benchmark_paired": {
+    "wsp_single_vs_base_single": {
+      "MultimodalMind2Web": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 2,
+        "only_candidate_correct": 10,
+        "macro_baseline_pct": 68.0,
+        "macro_candidate_pct": 73.333,
+        "macro_delta_pp": 5.333,
+        "p_value": 0.03857421875,
+        "significant_improvement": true,
+        "verdict": "statistically significant improvement"
+      },
+      "OSWorldG": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 7,
+        "only_candidate_correct": 9,
+        "macro_baseline_pct": 65.333,
+        "macro_candidate_pct": 66.667,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.803619384765625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "OmniAct": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 5,
+        "only_candidate_correct": 7,
+        "macro_baseline_pct": 50.667,
+        "macro_candidate_pct": 52.0,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.7744140625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotPro": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 9,
+        "only_candidate_correct": 18,
+        "macro_baseline_pct": 42.0,
+        "macro_candidate_pct": 48.0,
+        "macro_delta_pp": 6.0,
+        "p_value": 0.12207812070846558,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotV2": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 3,
+        "only_candidate_correct": 5,
+        "macro_baseline_pct": 68.0,
+        "macro_candidate_pct": 69.333,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.7265625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "UiVision": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 4,
+        "only_candidate_correct": 12,
+        "macro_baseline_pct": 38.667,
+        "macro_candidate_pct": 44.0,
+        "macro_delta_pp": 5.333,
+        "p_value": 0.076812744140625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "VenusBenchGd": {
+        "baseline": "base_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 5,
+        "only_candidate_correct": 7,
+        "macro_baseline_pct": 57.333,
+        "macro_candidate_pct": 58.667,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.7744140625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      }
+    },
+    "wsp_single_vs_v1_single": {
+      "MultimodalMind2Web": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 2,
+        "only_candidate_correct": 10,
+        "macro_baseline_pct": 68.0,
+        "macro_candidate_pct": 73.333,
+        "macro_delta_pp": 5.333,
+        "p_value": 0.03857421875,
+        "significant_improvement": true,
+        "verdict": "statistically significant improvement"
+      },
+      "OSWorldG": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 7,
+        "only_candidate_correct": 10,
+        "macro_baseline_pct": 64.667,
+        "macro_candidate_pct": 66.667,
+        "macro_delta_pp": 2.0,
+        "p_value": 0.629058837890625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "OmniAct": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 5,
+        "only_candidate_correct": 8,
+        "macro_baseline_pct": 50.0,
+        "macro_candidate_pct": 52.0,
+        "macro_delta_pp": 2.0,
+        "p_value": 0.5810546875,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotPro": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 9,
+        "only_candidate_correct": 18,
+        "macro_baseline_pct": 42.0,
+        "macro_candidate_pct": 48.0,
+        "macro_delta_pp": 6.0,
+        "p_value": 0.12207812070846558,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotV2": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 3,
+        "only_candidate_correct": 6,
+        "macro_baseline_pct": 67.333,
+        "macro_candidate_pct": 69.333,
+        "macro_delta_pp": 2.0,
+        "p_value": 0.5078125,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "UiVision": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 6,
+        "only_candidate_correct": 12,
+        "macro_baseline_pct": 40.0,
+        "macro_candidate_pct": 44.0,
+        "macro_delta_pp": 4.0,
+        "p_value": 0.237884521484375,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "VenusBenchGd": {
+        "baseline": "v1_single",
+        "candidate": "wsp_single",
+        "pairs": 150,
+        "only_baseline_correct": 5,
+        "only_candidate_correct": 7,
+        "macro_baseline_pct": 57.333,
+        "macro_candidate_pct": 58.667,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.7744140625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      }
+    },
+    "wsp_short_vs_base_short": {
+      "MultimodalMind2Web": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 3,
+        "only_candidate_correct": 5,
+        "macro_baseline_pct": 88.0,
+        "macro_candidate_pct": 89.333,
+        "macro_delta_pp": 1.333,
+        "p_value": 0.7265625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "OSWorldG": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 4,
+        "only_candidate_correct": 8,
+        "macro_baseline_pct": 77.333,
+        "macro_candidate_pct": 80.0,
+        "macro_delta_pp": 2.667,
+        "p_value": 0.3876953125,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "OmniAct": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 8,
+        "only_candidate_correct": 3,
+        "macro_baseline_pct": 74.0,
+        "macro_candidate_pct": 70.667,
+        "macro_delta_pp": -3.333,
+        "p_value": 0.2265625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotPro": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 2,
+        "only_candidate_correct": 1,
+        "macro_baseline_pct": 90.0,
+        "macro_candidate_pct": 89.333,
+        "macro_delta_pp": -0.667,
+        "p_value": 1.0,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "ScreenSpotV2": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 6,
+        "only_candidate_correct": 2,
+        "macro_baseline_pct": 93.333,
+        "macro_candidate_pct": 90.667,
+        "macro_delta_pp": -2.667,
+        "p_value": 0.2890625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "UiVision": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 8,
+        "only_candidate_correct": 3,
+        "macro_baseline_pct": 81.333,
+        "macro_candidate_pct": 78.0,
+        "macro_delta_pp": -3.333,
+        "p_value": 0.2265625,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      },
+      "VenusBenchGd": {
+        "baseline": "base_short",
+        "candidate": "wsp_short",
+        "pairs": 150,
+        "only_baseline_correct": 7,
+        "only_candidate_correct": 3,
+        "macro_baseline_pct": 88.667,
+        "macro_candidate_pct": 86.0,
+        "macro_delta_pp": -2.667,
+        "p_value": 0.34375,
+        "significant_improvement": false,
+        "verdict": "no statistically significant difference"
+      }
+    }
+  },
+  "shortlist_val_tuning": {
+    "data": "val split, 448 samples (64 x 7 benchmarks); v2 weights; every visual candidate verified once (bench_eval zoom-verify, early exit off, WSP_VERIFY_DUMP), then each policy replayed offline by scripts/tune_shortlist.py, which mirrors harness.rs",
+    "stage1_recall_macro_pct": {
+      "recall@1": 60.49,
+      "recall@2": 76.34,
+      "recall@3": 84.82,
+      "recall@4": 91.07,
+      "recall@5": 95.31,
+      "recall@6": 97.54
+    },
+    "replay_reference": {
+      "full_noexit": {
+        "macro_pct": 89.286,
+        "avg_passes": 8.857
+      },
+      "full_exit090": {
+        "macro_pct": 88.616,
+        "avg_passes": 7.886
+      }
+    },
+    "selection_rule": "highest val macro accuracy with an estimated latency at most half of full verification and at most 4 passes; the replay reproduces the Rust full-verification score exactly (89.286%)",
+    "chosen": {
+      "zoom_weight": 0.7,
+      "max_candidates_k": 8,
+      "early_exit": 1.01,
+      "verify_cap": 0.75,
+      "replay_macro_pct": 88.393,
+      "replay_avg_passes": 3.681
+    },
+    "rust_check_on_val": {
+      "wsp_short": {
+        "macro_pct": 88.393,
+        "avg_latency_ms": 943.3,
+        "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75"
+      },
+      "wsp_full_every_candidate": {
+        "macro_pct": 89.286,
+        "avg_latency_ms": 1883.4,
+        "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75,early_exit=1.01"
+      },
+      "latency_ratio_short_over_full": 0.5008
+    },
+    "earlier_fixed_k_runs_on_val": {
+      "wsp_short_k2": 70.98,
+      "wsp_short_k3": 75.89,
+      "base_short_k2": 68.53,
+      "base_short_k3": 76.79,
+      "note": "fixed k=2/3 is capped by Stage-1 recall@k (76.3% / 84.8%), so the shortlist became a cap-bounded sequential verification in Stage-1 order"
+    },
+    "grid_size": 2520,
+    "pareto_by_passes": {
+      "3.0": [
+        {
+          "zoom_weight": 0.6,
+          "early_exit": 0.8,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 0.5,
+          "macro_pct": 83.929,
+          "avg_passes": 2.955
+        },
+        {
+          "zoom_weight": 0.6,
+          "early_exit": 0.8,
+          "k": 8,
+          "mass": 1.01,
+          "verify_cap": 0.5,
+          "macro_pct": 83.929,
+          "avg_passes": 2.96
+        },
+        {
+          "zoom_weight": 0.75,
+          "early_exit": 0.8,
+          "k": 5,
+          "mass": 0.99,
+          "verify_cap": 0.5,
+          "macro_pct": 83.705,
+          "avg_passes": 2.951
+        }
+      ],
+      "3.4": [
+        {
+          "zoom_weight": 0.75,
+          "early_exit": 0.9,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 0.5,
+          "macro_pct": 87.054,
+          "avg_passes": 3.355
+        },
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 0.8,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 0.75,
+          "macro_pct": 87.054,
+          "avg_passes": 3.375
+        },
+        {
+          "zoom_weight": 0.75,
+          "early_exit": 0.9,
+          "k": 8,
+          "mass": 1.01,
+          "verify_cap": 0.5,
+          "macro_pct": 87.054,
+          "avg_passes": 3.386
+        }
+      ],
+      "3.7": [
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 1.01,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 0.75,
+          "macro_pct": 88.393,
+          "avg_passes": 3.652
+        },
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 1.01,
+          "k": 8,
+          "mass": 1.01,
+          "verify_cap": 0.75,
+          "macro_pct": 88.393,
+          "avg_passes": 3.681
+        },
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 0.95,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 0.75,
+          "macro_pct": 88.17,
+          "avg_passes": 3.58
+        }
+      ],
+      "4.0": [
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 1.01,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 1.0,
+          "macro_pct": 89.062,
+          "avg_passes": 3.888
+        },
+        {
+          "zoom_weight": 0.7,
+          "early_exit": 1.01,
+          "k": 8,
+          "mass": 1.01,
+          "verify_cap": 1.0,
+          "macro_pct": 89.062,
+          "avg_passes": 3.929
+        },
+        {
+          "zoom_weight": 0.75,
+          "early_exit": 1.01,
+          "k": 8,
+          "mass": 0.99,
+          "verify_cap": 1.0,
+          "macro_pct": 89.062,
+          "avg_passes": 3.998
+        }
+      ]
+    },
+    "grid_axes": {
+      "zoom_weight": [
+        0.5,
+        0.6,
+        0.65,
+        0.7,
+        0.75,
+        0.8
+      ],
+      "early_exit": [
+        0.8,
+        0.9,
+        0.95,
+        1.01
+      ],
+      "k": [
+        3,
+        4,
+        5,
+        6,
+        8
+      ],
+      "verify_cap": [
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.5,
+        2.0,
+        null
+      ],
+      "stage1_mass_stop": [
+        0.95,
+        0.99,
+        1.01
+      ]
+    },
+    "note": "the stage-1 probability-mass stop did not help and is not implemented in Rust; the chosen policy uses mass 1.01 (off)"
+  },
+  "iterations": {
+    "protocol": "val split, 448 samples (64 per benchmark x 7), macro accuracy, single pass, base readout logits as reference; paired exact McNemar against base_single on the same samples",
+    "fit_data": "fit role of reports/split-manifest-v2.json: 1,942 train samples from ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G and Multimodal-Mind2Web; UI-Vision, VenusBench-GD and OmniAct are gate only",
+    "rounds": [
+      {
+        "round": 1,
+        "hypothesis": "A low-rank delta on the 255x2048 readout, fit by cross-entropy on 1,942 train samples (two option orders), corrects the readout without touching the backbone.",
+        "edit": "readout low_rank_delta rank 8, scale 0.3 (grid over L2 0.01-2, swap loss 0/0.35)",
+        "val_result": "single-pass macro 56.92% -> 58.04% (+1.12 pp); measured by the Rust harness",
+        "decision": "adopted provisionally, superseded in round 9"
+      },
+      {
+        "round": 2,
+        "hypothesis": "Low-rank deltas on layer-23 MLP down_proj / attention o_proj (alone or jointly with the readout) recover the correct candidate where it is decodable before the readout.",
+        "edit": "mlp23, attn23, joint low-rank deltas (grid files mlp-l0.01, mlp-l0.1, attn-l0.1, joint-l0.1)",
+        "val_result": "no larger val gain than round 1",
+        "decision": "rolled back"
+      },
+      {
+        "round": 3,
+        "hypothesis": "A bilinear pointer between the last hidden state and each option's last-token hidden state scores options by content, not by position.",
+        "edit": "pointer rank 32 fit with Adam directly on raw 2048-dim activations",
+        "val_result": "diverged: single-pass 56.92% -> 5.80%",
+        "decision": "rolled back"
+      },
+      {
+        "round": 4,
+        "hypothesis": "Fitting the pointer in a whitened PCA space fixes the conditioning.",
+        "edit": "pointer in 128-dim PCA space, L2 0.01",
+        "val_result": "train 100%, val 56.92% -> 44.64% (overfit)",
+        "decision": "rolled back"
+      },
+      {
+        "round": 5,
+        "hypothesis": "A small PCA space with strong L2 generalizes; a hinge on swapped-instruction prompts keeps the pointer from learning instruction-free priors.",
+        "edit": "grid PCA 16-64 dims x L2 0.1-100, swap hinge 1.0",
+        "val_result": "best single fits +3.6 to +4.7 pp (e.g. 40 dims, L2 0.3: 61.61%, 34 up / 13 down, p=0.003); swapped-instruction within +0.7 pp",
+        "decision": "kept as candidates"
+      },
+      {
+        "round": 6,
+        "hypothesis": "The swap hinge costs accuracy; dropping it may be fine.",
+        "edit": "40 dims, L2 0.3, swap hinge 0",
+        "val_result": "single-pass +6.03 pp but swapped-instruction +6.47 pp (23.44% -> 29.91%): the pointer learns a prior that works without the right instruction",
+        "decision": "rolled back"
+      },
+      {
+        "round": 7,
+        "hypothesis": "Projecting the mean hidden direction out of the query removes the instruction-independent term.",
+        "edit": "query projected orthogonal to the train mean of h",
+        "val_result": "no gain over round 5 (40 dims, hinge 1: 61.38%)",
+        "decision": "rolled back"
+      },
+      {
+        "round": 8,
+        "hypothesis": "Averaging bootstrap and PCA-size variants reduces the variance of single fits.",
+        "edit": "mean of 6 bootstrap fits (40 dims) and 3 PCA sizes (32/40/48), L2 0.3, swap hinge 1.0, SVD-truncated to rank 64, BF16-rounded",
+        "val_result": "single-pass 56.92% -> 62.05% (+5.13 pp, 34 up / 11 down, exact McNemar p=0.0008); swapped-instruction 23.44% -> 22.99%; all 3 never-fitted benchmarks up (UI-Vision 34.4->39.1, VenusBench-GD 56.3->62.5, OmniAct 48.4->53.1); Rust harness reproduces 62.05% exactly",
+        "decision": "adopted provisionally, superseded in round 11"
+      },
+      {
+        "round": 9,
+        "hypothesis": "The round-1 readout edit stacks with the pointer.",
+        "edit": "round-8 pointer on top of the round-1 readout",
+        "val_result": "single-pass 57.59% (+0.67 pp only)",
+        "decision": "rolled back; the readout stays byte-identical to the base"
+      },
+      {
+        "round": 10,
+        "hypothesis": "The round-8 pointer also scores the two options of the yes/no verification question, so it may hurt the zoom modes.",
+        "edit": "measure round 8 on 1,792 val zoom prompts (full-screen question, yes/no about the ground truth and the 2 hardest wrong candidates); then joint fits with a yes/no ranking loss (weight 1 and 3) and the zoom full-screen question added to the cross-entropy",
+        "val_result": "round 8 regresses verification: ground-truth ranking among verified candidates 91.29% -> 87.50%, balanced yes/no accuracy 86.66% -> 85.21%; the Rust harness confirms shortlist k=3 at 75.89% against 76.79% for the base. Joint fits restore verification (91.29% -> 91.29-91.74%) but lose most of the single-pass gain (58.48-59.38%, fit on the first 2,200 yes/no prompts)",
+        "decision": "round 8 rejected for the zoom modes; joint fits rolled back"
+      },
+      {
+        "round": 11,
+        "hypothesis": "The pointer changes the yes/no answer through a few directions of the option hidden states; projecting the key off them keeps the candidate-selection gain and leaves verification alone.",
+        "edit": "key projected off the 4 leading principal directions of (yes - no) option hidden states of 7,768 train yes/no prompts; otherwise as round 8 (6 bootstraps + 3 PCA sizes, L2 0.3, swap hinge 1.0, rank 64, BF16)",
+        "val_result": "single-pass 56.92% -> 61.38% (+4.46 pp, 31 up / 11 down); Rust harness 61.39%; zoom full-screen question 54.46% -> 60.49%; swapped-instruction 23.44% -> 23.66%; verification ranking 91.29% -> 89.96%, balanced yes/no 86.66% -> 86.83%; never-fitted benchmarks UI-Vision 34.4 -> 39.1, VenusBench-GD 56.3 -> 64.1, OmniAct 48.4 -> 50.0",
+        "decision": "adopted (recipes/wsp-v2-recipe.json); frozen before the confirm run"
+      }
+    ]
+  },
+  "checkpoint_hashes": {
+    "base": {
+      "model.safetensors": "93d72e7e2862a488b4950ecc668782cd2da48b196ee514ae1aa3c173fee2e4ef",
+      "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+      "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95"
+    },
+    "v1": {
+      "model.safetensors": "aa5c17e0ce31ba3d532b8e325c04db6a82502bda3b4cfd6557480a188304417a",
+      "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+      "decision_config.json": "ee95013d1d85853a1a9ca262b5a9a20d02e57ad48eb7a93e1d86d7b9a44e4aa9"
+    },
+    "v2": {
+      "model.safetensors": "93d72e7e2862a488b4950ecc668782cd2da48b196ee514ae1aa3c173fee2e4ef",
+      "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+      "pointer.safetensors": "41088ffdece43a285edb038cf88904b2507ea267b5ce9a2c6cc9660975067557",
+      "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95"
+    },
+    "vlx": {
+      "model.safetensors": "f82f523212104a75b9a71d771154c4e4490a66d3e347e5a6bf2d2a23bf58e5ec",
+      "readout.safetensors": "2b3d354d1cc791feef3531b0e583bd14c644e8ba75d88b94012532e71ebfa8e6",
+      "pointer.safetensors": "6f16fdb6a71fafbac0eb86fef37113044f51c50700acba02e5ea2a94126e0545",
+      "decision_config.json": "11cd155e1259f65237ea93fbf200bdc9e3a1d69a0e34ddce8ebe95a8e4cbcabb"
+    }
+  },
+  "arms": {
+    "base_full": {
+      "sample_count": 1050,
+      "correct_count": 909,
+      "micro_accuracy_pct": 86.571,
+      "macro_overall_pct": 86.571,
+      "macro_exploration_pct": 89.333,
+      "macro_holdout_pct": 82.889,
+      "wilson_low_pct": 84.375,
+      "wilson_high_pct": 88.501,
+      "avg_forward_passes": 8.85,
+      "avg_latency_ms": 2122.44,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 138,
+          "accuracy_pct": 92.0,
+          "wilson_low_pct": 86.538,
+          "wilson_high_pct": 95.365,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2249.53
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 118,
+          "accuracy_pct": 78.667,
+          "wilson_low_pct": 71.438,
+          "wilson_high_pct": 84.464,
+          "avg_forward_passes": 7.993,
+          "avg_latency_ms": 2019.15
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 111,
+          "accuracy_pct": 74.0,
+          "wilson_low_pct": 66.444,
+          "wilson_high_pct": 80.358,
+          "avg_forward_passes": 8.96,
+          "avg_latency_ms": 2122.66
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 134,
+          "accuracy_pct": 89.333,
+          "wilson_low_pct": 83.375,
+          "wilson_high_pct": 93.327,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2162.99
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 146,
+          "accuracy_pct": 97.333,
+          "wilson_low_pct": 93.345,
+          "wilson_high_pct": 98.958,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2078.77
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 125,
+          "accuracy_pct": 83.333,
+          "wilson_low_pct": 76.553,
+          "wilson_high_pct": 88.449,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2106.64
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 137,
+          "accuracy_pct": 91.333,
+          "wilson_low_pct": 85.737,
+          "wilson_high_pct": 94.865,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2117.36
+        }
+      }
+    },
+    "base_short": {
+      "sample_count": 1050,
+      "correct_count": 889,
+      "micro_accuracy_pct": 84.667,
+      "macro_overall_pct": 84.667,
+      "macro_exploration_pct": 87.166,
+      "macro_holdout_pct": 81.333,
+      "wilson_low_pct": 82.361,
+      "wilson_high_pct": 86.719,
+      "avg_forward_passes": 4.137,
+      "avg_latency_ms": 1166.16,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 132,
+          "accuracy_pct": 88.0,
+          "wilson_low_pct": 81.829,
+          "wilson_high_pct": 92.273,
+          "avg_forward_passes": 3.913,
+          "avg_latency_ms": 1169.96
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 116,
+          "accuracy_pct": 77.333,
+          "wilson_low_pct": 70.0,
+          "wilson_high_pct": 83.302,
+          "avg_forward_passes": 3.607,
+          "avg_latency_ms": 1099.33
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 111,
+          "accuracy_pct": 74.0,
+          "wilson_low_pct": 66.444,
+          "wilson_high_pct": 80.358,
+          "avg_forward_passes": 5.073,
+          "avg_latency_ms": 1350.08
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 135,
+          "accuracy_pct": 90.0,
+          "wilson_low_pct": 84.157,
+          "wilson_high_pct": 93.846,
+          "avg_forward_passes": 4.9,
+          "avg_latency_ms": 1320.89
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 140,
+          "accuracy_pct": 93.333,
+          "wilson_low_pct": 88.164,
+          "wilson_high_pct": 96.339,
+          "avg_forward_passes": 2.56,
+          "avg_latency_ms": 820.35
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 122,
+          "accuracy_pct": 81.333,
+          "wilson_low_pct": 74.344,
+          "wilson_high_pct": 86.758,
+          "avg_forward_passes": 5.013,
+          "avg_latency_ms": 1307.34
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 133,
+          "accuracy_pct": 88.667,
+          "wilson_low_pct": 82.6,
+          "wilson_high_pct": 92.803,
+          "avg_forward_passes": 3.893,
+          "avg_latency_ms": 1095.16
+        }
+      }
+    },
+    "base_single": {
+      "sample_count": 1050,
+      "correct_count": 585,
+      "micro_accuracy_pct": 55.714,
+      "macro_overall_pct": 55.714,
+      "macro_exploration_pct": 60.833,
+      "macro_holdout_pct": 48.889,
+      "wilson_low_pct": 52.694,
+      "wilson_high_pct": 58.693,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 513.63,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 102,
+          "accuracy_pct": 68.0,
+          "wilson_low_pct": 60.166,
+          "wilson_high_pct": 74.935,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 541.73
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 98,
+          "accuracy_pct": 65.333,
+          "wilson_low_pct": 57.42,
+          "wilson_high_pct": 72.48,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 527.52
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 76,
+          "accuracy_pct": 50.667,
+          "wilson_low_pct": 42.75,
+          "wilson_high_pct": 58.55,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 512.93
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 63,
+          "accuracy_pct": 42.0,
+          "wilson_low_pct": 34.398,
+          "wilson_high_pct": 50.002,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 515.74
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 102,
+          "accuracy_pct": 68.0,
+          "wilson_low_pct": 60.166,
+          "wilson_high_pct": 74.935,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 497.46
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 58,
+          "accuracy_pct": 38.667,
+          "wilson_low_pct": 31.249,
+          "wilson_high_pct": 46.65,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 492.44
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 86,
+          "accuracy_pct": 57.333,
+          "wilson_low_pct": 49.333,
+          "wilson_high_pct": 64.968,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 507.59
+        }
+      }
+    },
+    "base_swapped": {
+      "sample_count": 1050,
+      "correct_count": 225,
+      "micro_accuracy_pct": 21.429,
+      "macro_overall_pct": 21.428,
+      "macro_exploration_pct": 23.0,
+      "macro_holdout_pct": 19.333,
+      "wilson_low_pct": 19.053,
+      "wilson_high_pct": 24.012,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 520.0,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 42,
+          "accuracy_pct": 28.0,
+          "wilson_low_pct": 21.433,
+          "wilson_high_pct": 35.666,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 548.14
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 35,
+          "accuracy_pct": 23.333,
+          "wilson_low_pct": 17.283,
+          "wilson_high_pct": 30.716,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 531.13
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 35,
+          "accuracy_pct": 23.333,
+          "wilson_low_pct": 17.283,
+          "wilson_high_pct": 30.716,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 516.3
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 35,
+          "accuracy_pct": 23.333,
+          "wilson_low_pct": 17.283,
+          "wilson_high_pct": 30.716,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 524.18
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 26,
+          "accuracy_pct": 17.333,
+          "wilson_low_pct": 12.112,
+          "wilson_high_pct": 24.186,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 504.01
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 30,
+          "accuracy_pct": 20.0,
+          "wilson_low_pct": 14.384,
+          "wilson_high_pct": 27.114,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 499.46
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 22,
+          "accuracy_pct": 14.667,
+          "wilson_low_pct": 9.889,
+          "wilson_high_pct": 21.208,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 516.81
+        }
+      }
+    },
+    "heur_largest": {
+      "sample_count": 1050,
+      "correct_count": 109,
+      "micro_accuracy_pct": 10.381,
+      "macro_overall_pct": 10.381,
+      "macro_exploration_pct": 11.167,
+      "macro_holdout_pct": 9.333,
+      "wilson_low_pct": 8.678,
+      "wilson_high_pct": 12.373,
+      "avg_forward_passes": 0.0,
+      "avg_latency_ms": 0.0,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 24,
+          "accuracy_pct": 16.0,
+          "wilson_low_pct": 10.994,
+          "wilson_high_pct": 22.704,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 14,
+          "accuracy_pct": 9.333,
+          "wilson_low_pct": 5.641,
+          "wilson_high_pct": 15.056,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 21,
+          "accuracy_pct": 14.0,
+          "wilson_low_pct": 9.343,
+          "wilson_high_pct": 20.455,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 7,
+          "accuracy_pct": 4.667,
+          "wilson_low_pct": 2.279,
+          "wilson_high_pct": 9.319,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 22,
+          "accuracy_pct": 14.667,
+          "wilson_low_pct": 9.889,
+          "wilson_high_pct": 21.208,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 10,
+          "accuracy_pct": 6.667,
+          "wilson_low_pct": 3.661,
+          "wilson_high_pct": 11.836,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 11,
+          "accuracy_pct": 7.333,
+          "wilson_low_pct": 4.144,
+          "wilson_high_pct": 12.654,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        }
+      }
+    },
+    "heur_smallest": {
+      "sample_count": 1050,
+      "correct_count": 167,
+      "micro_accuracy_pct": 15.905,
+      "macro_overall_pct": 15.905,
+      "macro_exploration_pct": 15.166,
+      "macro_holdout_pct": 16.889,
+      "wilson_low_pct": 13.817,
+      "wilson_high_pct": 18.241,
+      "avg_forward_passes": 0.0,
+      "avg_latency_ms": 0.0,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 23,
+          "accuracy_pct": 15.333,
+          "wilson_low_pct": 10.44,
+          "wilson_high_pct": 21.958,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 27,
+          "accuracy_pct": 18.0,
+          "wilson_low_pct": 12.676,
+          "wilson_high_pct": 24.922,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 26,
+          "accuracy_pct": 17.333,
+          "wilson_low_pct": 12.112,
+          "wilson_high_pct": 24.186,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 27,
+          "accuracy_pct": 18.0,
+          "wilson_low_pct": 12.676,
+          "wilson_high_pct": 24.922,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 14,
+          "accuracy_pct": 9.333,
+          "wilson_low_pct": 5.641,
+          "wilson_high_pct": 15.056,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 22,
+          "accuracy_pct": 14.667,
+          "wilson_low_pct": 9.889,
+          "wilson_high_pct": 21.208,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 28,
+          "accuracy_pct": 18.667,
+          "wilson_low_pct": 13.242,
+          "wilson_high_pct": 25.656,
+          "avg_forward_passes": 0.0,
+          "avg_latency_ms": 0.0
+        }
+      }
+    },
+    "v1_full": {
+      "sample_count": 1050,
+      "correct_count": 908,
+      "micro_accuracy_pct": 86.476,
+      "macro_overall_pct": 86.476,
+      "macro_exploration_pct": 89.333,
+      "macro_holdout_pct": 82.667,
+      "wilson_low_pct": 84.274,
+      "wilson_high_pct": 88.412,
+      "avg_forward_passes": 8.85,
+      "avg_latency_ms": 2111.56,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 139,
+          "accuracy_pct": 92.667,
+          "wilson_low_pct": 87.346,
+          "wilson_high_pct": 95.856,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2237.84
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 117,
+          "accuracy_pct": 78.0,
+          "wilson_low_pct": 70.718,
+          "wilson_high_pct": 83.884,
+          "avg_forward_passes": 7.993,
+          "avg_latency_ms": 2029.01
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 111,
+          "accuracy_pct": 74.0,
+          "wilson_low_pct": 66.444,
+          "wilson_high_pct": 80.358,
+          "avg_forward_passes": 8.96,
+          "avg_latency_ms": 2106.51
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 134,
+          "accuracy_pct": 89.333,
+          "wilson_low_pct": 83.375,
+          "wilson_high_pct": 93.327,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2136.62
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 146,
+          "accuracy_pct": 97.333,
+          "wilson_low_pct": 93.345,
+          "wilson_high_pct": 98.958,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2079.96
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 125,
+          "accuracy_pct": 83.333,
+          "wilson_low_pct": 76.553,
+          "wilson_high_pct": 88.449,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2100.47
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 136,
+          "accuracy_pct": 90.667,
+          "wilson_low_pct": 84.944,
+          "wilson_high_pct": 94.359,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2090.5
+        }
+      }
+    },
+    "v1_single": {
+      "sample_count": 1050,
+      "correct_count": 584,
+      "micro_accuracy_pct": 55.619,
+      "macro_overall_pct": 55.619,
+      "macro_exploration_pct": 60.5,
+      "macro_holdout_pct": 49.111,
+      "wilson_low_pct": 52.599,
+      "wilson_high_pct": 58.598,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 516.74,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 102,
+          "accuracy_pct": 68.0,
+          "wilson_low_pct": 60.166,
+          "wilson_high_pct": 74.935,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 546.92
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 97,
+          "accuracy_pct": 64.667,
+          "wilson_low_pct": 56.738,
+          "wilson_high_pct": 71.863,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 529.56
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 75,
+          "accuracy_pct": 50.0,
+          "wilson_low_pct": 42.099,
+          "wilson_high_pct": 57.901,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 513.16
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 63,
+          "accuracy_pct": 42.0,
+          "wilson_low_pct": 34.398,
+          "wilson_high_pct": 50.002,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 519.83
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 101,
+          "accuracy_pct": 67.333,
+          "wilson_low_pct": 59.477,
+          "wilson_high_pct": 74.324,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 503.33
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 60,
+          "accuracy_pct": 40.0,
+          "wilson_low_pct": 32.504,
+          "wilson_high_pct": 47.995,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 494.85
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 86,
+          "accuracy_pct": 57.333,
+          "wilson_low_pct": 49.333,
+          "wilson_high_pct": 64.968,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 509.51
+        }
+      }
+    },
+    "vlx_short": {
+      "sample_count": 1050,
+      "correct_count": 887,
+      "micro_accuracy_pct": 84.476,
+      "macro_overall_pct": 84.476,
+      "macro_exploration_pct": 88.167,
+      "macro_holdout_pct": 79.555,
+      "wilson_low_pct": 82.161,
+      "wilson_high_pct": 86.541,
+      "avg_forward_passes": 2.743,
+      "avg_latency_ms": 849.07,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 129,
+          "accuracy_pct": 86.0,
+          "wilson_low_pct": 79.545,
+          "wilson_high_pct": 90.657,
+          "avg_forward_passes": 2.533,
+          "avg_latency_ms": 854.91
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 130,
+          "accuracy_pct": 86.667,
+          "wilson_low_pct": 80.302,
+          "wilson_high_pct": 91.2,
+          "avg_forward_passes": 2.433,
+          "avg_latency_ms": 841.34
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 116,
+          "accuracy_pct": 77.333,
+          "wilson_low_pct": 70.0,
+          "wilson_high_pct": 83.302,
+          "avg_forward_passes": 3.193,
+          "avg_latency_ms": 937.7
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 131,
+          "accuracy_pct": 87.333,
+          "wilson_low_pct": 81.063,
+          "wilson_high_pct": 91.739,
+          "avg_forward_passes": 3.14,
+          "avg_latency_ms": 911.88
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 139,
+          "accuracy_pct": 92.667,
+          "wilson_low_pct": 87.346,
+          "wilson_high_pct": 95.856,
+          "avg_forward_passes": 2.22,
+          "avg_latency_ms": 724.72
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 110,
+          "accuracy_pct": 73.333,
+          "wilson_low_pct": 65.739,
+          "wilson_high_pct": 79.763,
+          "avg_forward_passes": 2.933,
+          "avg_latency_ms": 829.25
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 132,
+          "accuracy_pct": 88.0,
+          "wilson_low_pct": 81.829,
+          "wilson_high_pct": 92.273,
+          "avg_forward_passes": 2.747,
+          "avg_latency_ms": 843.67
+        }
+      }
+    },
+    "vlx_single": {
+      "sample_count": 1050,
+      "correct_count": 723,
+      "micro_accuracy_pct": 68.857,
+      "macro_overall_pct": 68.857,
+      "macro_exploration_pct": 73.0,
+      "macro_holdout_pct": 63.333,
+      "wilson_low_pct": 65.992,
+      "wilson_high_pct": 71.585,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 508.99,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 118,
+          "accuracy_pct": 78.667,
+          "wilson_low_pct": 71.438,
+          "wilson_high_pct": 84.464,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 533.65
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 114,
+          "accuracy_pct": 76.0,
+          "wilson_low_pct": 68.571,
+          "wilson_high_pct": 82.131,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 516.94
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 87,
+          "accuracy_pct": 58.0,
+          "wilson_low_pct": 49.998,
+          "wilson_high_pct": 65.602,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 502.26
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 86,
+          "accuracy_pct": 57.333,
+          "wilson_low_pct": 49.333,
+          "wilson_high_pct": 64.968,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 516.1
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 120,
+          "accuracy_pct": 80.0,
+          "wilson_low_pct": 72.886,
+          "wilson_high_pct": 85.616,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 500.83
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 86,
+          "accuracy_pct": 57.333,
+          "wilson_low_pct": 49.333,
+          "wilson_high_pct": 64.968,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 484.33
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 112,
+          "accuracy_pct": 74.667,
+          "wilson_low_pct": 67.151,
+          "wilson_high_pct": 80.951,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 508.82
+        }
+      }
+    },
+    "wsp_full": {
+      "sample_count": 1050,
+      "correct_count": 914,
+      "micro_accuracy_pct": 87.048,
+      "macro_overall_pct": 87.048,
+      "macro_exploration_pct": 90.667,
+      "macro_holdout_pct": 82.222,
+      "wilson_low_pct": 84.881,
+      "wilson_high_pct": 88.944,
+      "avg_forward_passes": 8.85,
+      "avg_latency_ms": 2130.48,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 139,
+          "accuracy_pct": 92.667,
+          "wilson_low_pct": 87.346,
+          "wilson_high_pct": 95.856,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2243.21
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 125,
+          "accuracy_pct": 83.333,
+          "wilson_low_pct": 76.553,
+          "wilson_high_pct": 88.449,
+          "avg_forward_passes": 7.993,
+          "avg_latency_ms": 2019.46
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 106,
+          "accuracy_pct": 70.667,
+          "wilson_low_pct": 62.938,
+          "wilson_high_pct": 77.364,
+          "avg_forward_passes": 8.96,
+          "avg_latency_ms": 2113.88
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 135,
+          "accuracy_pct": 90.0,
+          "wilson_low_pct": 84.157,
+          "wilson_high_pct": 93.846,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2208.64
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 145,
+          "accuracy_pct": 96.667,
+          "wilson_low_pct": 92.435,
+          "wilson_high_pct": 98.568,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2112.18
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 125,
+          "accuracy_pct": 83.333,
+          "wilson_low_pct": 76.553,
+          "wilson_high_pct": 88.449,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2101.47
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 139,
+          "accuracy_pct": 92.667,
+          "wilson_low_pct": 87.346,
+          "wilson_high_pct": 95.856,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 2114.52
+        }
+      }
+    },
+    "wsp_short": {
+      "sample_count": 1050,
+      "correct_count": 876,
+      "micro_accuracy_pct": 83.429,
+      "macro_overall_pct": 83.429,
+      "macro_exploration_pct": 87.333,
+      "macro_holdout_pct": 78.222,
+      "wilson_low_pct": 81.059,
+      "wilson_high_pct": 85.555,
+      "avg_forward_passes": 3.668,
+      "avg_latency_ms": 1073.22,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 134,
+          "accuracy_pct": 89.333,
+          "wilson_low_pct": 83.375,
+          "wilson_high_pct": 93.327,
+          "avg_forward_passes": 3.24,
+          "avg_latency_ms": 1027.13
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 120,
+          "accuracy_pct": 80.0,
+          "wilson_low_pct": 72.886,
+          "wilson_high_pct": 85.616,
+          "avg_forward_passes": 3.047,
+          "avg_latency_ms": 979.57
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 106,
+          "accuracy_pct": 70.667,
+          "wilson_low_pct": 62.938,
+          "wilson_high_pct": 77.364,
+          "avg_forward_passes": 4.627,
+          "avg_latency_ms": 1251.53
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 134,
+          "accuracy_pct": 89.333,
+          "wilson_low_pct": 83.375,
+          "wilson_high_pct": 93.327,
+          "avg_forward_passes": 4.433,
+          "avg_latency_ms": 1249.45
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 136,
+          "accuracy_pct": 90.667,
+          "wilson_low_pct": 84.944,
+          "wilson_high_pct": 94.359,
+          "avg_forward_passes": 2.427,
+          "avg_latency_ms": 804.36
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 117,
+          "accuracy_pct": 78.0,
+          "wilson_low_pct": 70.718,
+          "wilson_high_pct": 83.884,
+          "avg_forward_passes": 4.413,
+          "avg_latency_ms": 1186.33
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 129,
+          "accuracy_pct": 86.0,
+          "wilson_low_pct": 79.545,
+          "wilson_high_pct": 90.657,
+          "avg_forward_passes": 3.487,
+          "avg_latency_ms": 1014.14
+        }
+      }
+    },
+    "wsp_single": {
+      "sample_count": 1050,
+      "correct_count": 618,
+      "micro_accuracy_pct": 58.857,
+      "macro_overall_pct": 58.857,
+      "macro_exploration_pct": 64.333,
+      "macro_holdout_pct": 51.556,
+      "wilson_low_pct": 55.854,
+      "wilson_high_pct": 61.796,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 515.08,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 110,
+          "accuracy_pct": 73.333,
+          "wilson_low_pct": 65.739,
+          "wilson_high_pct": 79.763,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 541.09
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 100,
+          "accuracy_pct": 66.667,
+          "wilson_low_pct": 58.79,
+          "wilson_high_pct": 73.711,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 523.19
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 78,
+          "accuracy_pct": 52.0,
+          "wilson_low_pct": 44.055,
+          "wilson_high_pct": 59.845,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 508.4
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 72,
+          "accuracy_pct": 48.0,
+          "wilson_low_pct": 40.155,
+          "wilson_high_pct": 55.945,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 527.61
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 104,
+          "accuracy_pct": 69.333,
+          "wilson_low_pct": 61.548,
+          "wilson_high_pct": 76.153,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 502.49
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 66,
+          "accuracy_pct": 44.0,
+          "wilson_low_pct": 36.304,
+          "wilson_high_pct": 51.995,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 494.6
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 88,
+          "accuracy_pct": 58.667,
+          "wilson_low_pct": 50.666,
+          "wilson_high_pct": 66.235,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 508.19
+        }
+      }
+    },
+    "wsp_swapped": {
+      "sample_count": 1050,
+      "correct_count": 222,
+      "micro_accuracy_pct": 21.143,
+      "macro_overall_pct": 21.143,
+      "macro_exploration_pct": 24.667,
+      "macro_holdout_pct": 16.444,
+      "wilson_low_pct": 18.781,
+      "wilson_high_pct": 23.716,
+      "avg_forward_passes": 1.0,
+      "avg_latency_ms": 522.13,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 40,
+          "accuracy_pct": 26.667,
+          "wilson_low_pct": 20.237,
+          "wilson_high_pct": 34.261,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 546.44
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 41,
+          "accuracy_pct": 27.333,
+          "wilson_low_pct": 20.834,
+          "wilson_high_pct": 34.965,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 528.88
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 30,
+          "accuracy_pct": 20.0,
+          "wilson_low_pct": 14.384,
+          "wilson_high_pct": 27.114,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 512.96
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 42,
+          "accuracy_pct": 28.0,
+          "wilson_low_pct": 21.433,
+          "wilson_high_pct": 35.666,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 540.49
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 25,
+          "accuracy_pct": 16.667,
+          "wilson_low_pct": 11.551,
+          "wilson_high_pct": 23.447,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 509.37
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 23,
+          "accuracy_pct": 15.333,
+          "wilson_low_pct": 10.44,
+          "wilson_high_pct": 21.958,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 499.06
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 21,
+          "accuracy_pct": 14.0,
+          "wilson_low_pct": 9.343,
+          "wilson_high_pct": 20.455,
+          "avg_forward_passes": 1.0,
+          "avg_latency_ms": 517.69
+        }
+      }
+    }
+  },
+  "paired_comparisons": [
+    {
+      "baseline": "base_single",
+      "candidate": "wsp_single",
+      "pairs": 1050,
+      "only_baseline_correct": 35,
+      "only_candidate_correct": 68,
+      "macro_baseline_pct": 55.714,
+      "macro_candidate_pct": 58.857,
+      "macro_delta_pp": 3.143,
+      "p_value": 0.0014896711969493311,
+      "significant_improvement": true,
+      "verdict": "statistically significant improvement"
+    },
+    {
+      "baseline": "v1_single",
+      "candidate": "wsp_single",
+      "pairs": 1050,
+      "only_baseline_correct": 37,
+      "only_candidate_correct": 71,
+      "macro_baseline_pct": 55.619,
+      "macro_candidate_pct": 58.857,
+      "macro_delta_pp": 3.238,
+      "p_value": 0.0013816410213383493,
+      "significant_improvement": true,
+      "verdict": "statistically significant improvement"
+    },
+    {
+      "baseline": "base_single",
+      "candidate": "v1_single",
+      "pairs": 1050,
+      "only_baseline_correct": 5,
+      "only_candidate_correct": 4,
+      "macro_baseline_pct": 55.714,
+      "macro_candidate_pct": 55.619,
+      "macro_delta_pp": -0.095,
+      "p_value": 1.0,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "vlx_single",
+      "candidate": "wsp_single",
+      "pairs": 1050,
+      "only_baseline_correct": 182,
+      "only_candidate_correct": 77,
+      "macro_baseline_pct": 68.857,
+      "macro_candidate_pct": 58.857,
+      "macro_delta_pp": -10.0,
+      "p_value": 5.662843647808989e-11,
+      "significant_improvement": false,
+      "verdict": "statistically significant regression"
+    },
+    {
+      "baseline": "base_short",
+      "candidate": "wsp_short",
+      "pairs": 1050,
+      "only_baseline_correct": 38,
+      "only_candidate_correct": 25,
+      "macro_baseline_pct": 84.667,
+      "macro_candidate_pct": 83.429,
+      "macro_delta_pp": -1.238,
+      "p_value": 0.1299179230225525,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "v1_full",
+      "candidate": "wsp_short",
+      "pairs": 1050,
+      "only_baseline_correct": 55,
+      "only_candidate_correct": 23,
+      "macro_baseline_pct": 86.476,
+      "macro_candidate_pct": 83.429,
+      "macro_delta_pp": -3.048,
+      "p_value": 0.00037779201420676267,
+      "significant_improvement": false,
+      "verdict": "statistically significant regression"
+    },
+    {
+      "baseline": "wsp_full",
+      "candidate": "wsp_short",
+      "pairs": 1050,
+      "only_baseline_correct": 46,
+      "only_candidate_correct": 8,
+      "macro_baseline_pct": 87.048,
+      "macro_candidate_pct": 83.429,
+      "macro_delta_pp": -3.619,
+      "p_value": 1.3843354973452904e-07,
+      "significant_improvement": false,
+      "verdict": "statistically significant regression"
+    },
+    {
+      "baseline": "vlx_short",
+      "candidate": "wsp_short",
+      "pairs": 1050,
+      "only_baseline_correct": 89,
+      "only_candidate_correct": 78,
+      "macro_baseline_pct": 84.476,
+      "macro_candidate_pct": 83.429,
+      "macro_delta_pp": -1.048,
+      "p_value": 0.4391289287803373,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "base_swapped",
+      "candidate": "wsp_swapped",
+      "pairs": 1050,
+      "only_baseline_correct": 42,
+      "only_candidate_correct": 39,
+      "macro_baseline_pct": 21.429,
+      "macro_candidate_pct": 21.143,
+      "macro_delta_pp": -0.286,
+      "p_value": 0.8243132151052077,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "base_full",
+      "candidate": "v1_full",
+      "pairs": 1050,
+      "only_baseline_correct": 2,
+      "only_candidate_correct": 1,
+      "macro_baseline_pct": 86.571,
+      "macro_candidate_pct": 86.476,
+      "macro_delta_pp": -0.095,
+      "p_value": 1.0,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "base_full",
+      "candidate": "wsp_full",
+      "pairs": 1050,
+      "only_baseline_correct": 14,
+      "only_candidate_correct": 19,
+      "macro_baseline_pct": 86.571,
+      "macro_candidate_pct": 87.048,
+      "macro_delta_pp": 0.476,
+      "p_value": 0.48685024166479707,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "v1_full",
+      "candidate": "wsp_full",
+      "pairs": 1050,
+      "only_baseline_correct": 14,
+      "only_candidate_correct": 20,
+      "macro_baseline_pct": 86.476,
+      "macro_candidate_pct": 87.048,
+      "macro_delta_pp": 0.571,
+      "p_value": 0.39152830513194203,
+      "significant_improvement": false,
+      "verdict": "no statistically significant difference"
+    }
+  ]
+}

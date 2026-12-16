@@ -52,7 +52,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
 
 All scores below are actual measured outputs from native Rust `candle` execution on the deterministic, leak-free `test` split (`reports/split-manifest.json`; WSP tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once) (`hardware = macos (arm64)`, `device = metal`, `seed = 42`, `preprocessing = som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`). No scores are estimated or fabricated.
 
-- **Test Margin vs. Best Baseline**: `+11.52` percentage points (`+20.8%` relative)
+- **Mixed-procedure margin vs. best single-pass baseline**: `+11.52` percentage points (`+20.8%` relative). This gap mixes zoom verification (up to 9 passes) with the weight edit. It is not the effect of the weights alone. Like-for-like numbers are in the v2 report.
 
 - Significance was not tested for this report: it has no per-sample outcomes.
 

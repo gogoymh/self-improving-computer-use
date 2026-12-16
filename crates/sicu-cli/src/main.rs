@@ -1,10 +1,13 @@
+mod dump;
 mod perf_bench;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use sicu_bench::{
-    evaluate_all_benchmarks, evaluate_all_splits, parse_benchmark_list, preflight, EvalConfig,
-    GroundingMode,
+    build_zoom_verify_question, evaluate_all_benchmarks, evaluate_all_splits,
+    evaluate_heuristic_sample, evaluate_single_sample, load_benchmark_split, parse_benchmark_list,
+    preflight, swap_benchmark_instructions, BoxHeuristic, EvalConfig, GroundingMode,
+    PredictionRecord,
 };
 use sicu_core::prompt::DecisionQuestion;
 use sicu_core::types::{
@@ -16,8 +19,9 @@ use sicu_tune::{
     apply_recipe_cow, inspect_safetensors, plan_for, AgentBackend, FinetuneConfig, Strategy,
     TuneConfig, TuneRunner, WeightEditRecipe,
 };
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(
@@ -67,12 +71,22 @@ enum Commands {
         /// Which split to evaluate: `all` (reports train/val/test separately), `train`, `val`, or `test`
         #[arg(long, default_value = "all")]
         eval_split: String,
-        /// Grounding mode: `standard`, `zoom-fusion`, or `zoom-verify`
+        /// Grounding mode: `standard`, `zoom-fusion`, `zoom-verify`, or `zoom-shortlist`
         #[arg(long, default_value = "standard")]
         grounding_mode: String,
-        /// Weight for native-res zoom grid logits in `zoom-fusion` mode [0..1]
-        #[arg(long, default_value_t = 0.60)]
+        /// Weight for native-res zoom logits in zoom modes [0..1]
+        #[arg(long, default_value_t = 0.75)]
         zoom_weight: f32,
+        /// Top-k Stage-1 candidates to verify in `zoom-shortlist` mode
+        #[arg(long, default_value_t = 3)]
+        zoom_shortlist_k: usize,
+        /// Early-exit Stage-1 top-1 probability threshold in zoom modes
+        #[arg(long, default_value_t = 0.90)]
+        zoom_early_exit: f32,
+        /// `zoom-shortlist`: stop verifying once no unverified candidate could win with this verify
+        /// margin (yes minus no logit); `inf` verifies exactly `--zoom-shortlist-k` candidates
+        #[arg(long, default_value_t = f32::INFINITY)]
+        zoom_verify_cap: f32,
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -95,7 +109,7 @@ enum Commands {
         memory_budget_gb: Option<f64>,
         #[arg(long, default_value = "data/benchmarks")]
         data_root: PathBuf,
-        #[arg(long, default_value = "artifacts/v2")]
+        #[arg(long, default_value = "artifacts/tune")]
         out_dir: PathBuf,
         #[arg(long, default_value = "reports/tune-v2-report.json")]
         report_out: PathBuf,
@@ -124,8 +138,12 @@ enum Commands {
         allow_missing_images: bool,
         #[arg(long, default_value = "standard")]
         grounding_mode: String,
-        #[arg(long, default_value_t = 0.60)]
+        #[arg(long, default_value_t = 0.75)]
         zoom_weight: f32,
+        #[arg(long, default_value_t = 3)]
+        zoom_shortlist_k: usize,
+        #[arg(long, default_value_t = 0.90)]
+        zoom_early_exit: f32,
         /// Fine-tune epochs over the train split
         #[arg(long, default_value_t = 3)]
         epochs: usize,
@@ -168,7 +186,7 @@ enum Commands {
         args: sicu_mcp::ServeArgs,
     },
 
-    /// Probe Exploration 5 benchmarks only and save hidden-state traces + diagnostics for WSP root-cause analysis
+    /// Probe benchmarks and save hidden-state traces + optional rotated & zoom-crop traces
     #[command(name = "wsp_probe", alias = "wsp-probe")]
     WspProbe {
         #[arg(long)]
@@ -182,7 +200,71 @@ enum Commands {
         #[arg(long, default_value_t = 42)]
         seed: u64,
         #[arg(long)]
+        benchmarks: Option<String>,
+        #[arg(long, default_value = "train")]
+        eval_split: String,
+        #[arg(long)]
+        allow_missing_images: bool,
+        /// Number of cyclic option-order rotations per sample (1 = original only)
+        #[arg(long, default_value_t = 1)]
+        rotations: usize,
+        /// Also capture balanced yes/no zoom-crop traces for each sample
+        #[arg(long, default_value_t = false)]
+        capture_zoom_crops: bool,
+        #[arg(long)]
         output: PathBuf,
+    },
+
+    /// Save hidden states of the train or val samples to fit a weight edit on
+    #[command(name = "dump_activations", alias = "dump-activations")]
+    DumpActivations(dump::DumpArgs),
+
+    /// Run interleaved confirmatory evaluation across all 14 arms and write predictions JSONL
+    #[command(name = "confirm_eval", alias = "confirm-eval")]
+    ConfirmEval {
+        #[arg(long)]
+        base_model_dir: PathBuf,
+        #[arg(long)]
+        v1_model_dir: PathBuf,
+        #[arg(long)]
+        wsp_model_dir: PathBuf,
+        #[arg(long)]
+        vlx_model_dir: PathBuf,
+        #[arg(long, default_value = "data/benchmarks_v2")]
+        data_root: PathBuf,
+        #[arg(long)]
+        benchmarks: String,
+        #[arg(long, default_value = "confirm")]
+        eval_split: String,
+        #[arg(long, default_value = "auto")]
+        device: String,
+        #[arg(long, default_value = "fast-cpu")]
+        image_profile: String,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        /// Shortlist arms: weight of the verify margin in the fusion (chosen on val)
+        #[arg(long, default_value_t = 0.7)]
+        zoom_weight: f32,
+        /// Shortlist arms: most candidates verified, in Stage-1 order (chosen on val)
+        #[arg(long, default_value_t = 8)]
+        zoom_shortlist_k: usize,
+        /// Shortlist arms: Stage-1 top-1 probability that skips verification (above 1 = never)
+        #[arg(long, default_value_t = 1.01)]
+        zoom_early_exit: f32,
+        /// Shortlist stop bound on the verify margin (see `bench_eval --zoom-verify-cap`)
+        #[arg(long, default_value_t = 0.75)]
+        zoom_verify_cap: f32,
+        /// Full arms: fusion weight, as v1 was published
+        #[arg(long, default_value_t = 0.75)]
+        full_zoom_weight: f32,
+        /// Full arms: early exit; the default above 1 verifies every candidate of every sample
+        #[arg(long, default_value_t = 1.01)]
+        full_early_exit: f32,
+        /// Samples per interleaved chunk (rotates models per chunk for fair latency)
+        #[arg(long, default_value_t = 64)]
+        chunk_size: usize,
+        #[arg(long, default_value = "reports/wsp-v2-predictions.jsonl")]
+        predictions_out: PathBuf,
     },
 
     /// Fit a sparse train-only Weight-Edit IR recipe from saved `wsp_probe` train traces
@@ -202,6 +284,53 @@ enum Commands {
         clip: f32,
         #[arg(long, default_value_t = 0.85)]
         temperature: f32,
+    },
+
+    /// Fit a v2 low-rank multi-layer Weight-Edit IR recipe from `wsp_probe` traces (MC + zoom crops)
+    #[command(name = "wsp_fit_v2", alias = "wsp-fit-v2")]
+    WspFitV2 {
+        #[arg(long)]
+        probe_json: PathBuf,
+        #[arg(long)]
+        base_model_dir: PathBuf,
+        #[arg(long)]
+        recipe_out: PathBuf,
+        /// Edit mode: `readout`, `mlp23`, `attn23`, `joint`, or `joint_all`
+        #[arg(long, default_value = "joint")]
+        mode: String,
+        #[arg(long, default_value = "wsp-v2")]
+        recipe_id: String,
+        #[arg(long, default_value_t = 0.5)]
+        lambda_readout: f64,
+        #[arg(long, default_value_t = 1.0)]
+        lambda_mlp: f64,
+        #[arg(long, default_value_t = 1.0)]
+        lambda_attn: f64,
+        #[arg(long, default_value_t = 0.5)]
+        alpha_zoom: f64,
+        /// Weight of the uniform loss on swapped-instruction traces (0 disables it)
+        #[arg(long, default_value_t = 0.35)]
+        alpha_swap: f64,
+        #[arg(long, default_value_t = 1.0)]
+        scale_readout: f32,
+        #[arg(long, default_value_t = 1.0)]
+        scale_mlp: f32,
+        #[arg(long, default_value_t = 1.0)]
+        scale_attn: f32,
+        #[arg(long, default_value_t = 1.0)]
+        visual_merger_scale: f32,
+        #[arg(long, default_value_t = false)]
+        row_normalize: bool,
+        #[arg(long, default_value_t = 150)]
+        steps: usize,
+        #[arg(long, default_value_t = 0.01)]
+        lr: f64,
+        /// Optional val probe JSON to immediately print offline simulated val accuracy
+        #[arg(long)]
+        val_probe_json: Option<PathBuf>,
+        /// Comma-separated readout scales to preview on val after one fit. The written recipe still uses `scale_readout`.
+        #[arg(long)]
+        scale_sweep: Option<String>,
     },
 
     /// Verify packaging, license compliance, schema integrity, and upload to Hugging Face Hub
@@ -237,6 +366,166 @@ enum Commands {
     PerfBench(perf_bench::PerfBenchArgs),
 }
 
+/// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present.
+const CONFIRM_ARMS: &[&str] = &[
+    "heur_smallest",
+    "heur_largest",
+    "base_single",
+    "base_short",
+    "base_full",
+    "base_swapped",
+    "v1_single",
+    "v1_full",
+    "wsp_single",
+    "wsp_short",
+    "wsp_full",
+    "wsp_swapped",
+    "vlx_single",
+    "vlx_short",
+];
+
+/// Load `wsp_probe` output, either the final JSON object or the resumable JSONL journal.
+fn load_probe_traces(
+    path: &Path,
+) -> Result<(
+    Vec<sicu_bench::SampleTrace>,
+    Vec<sicu_bench::SampleTrace>,
+    Vec<sicu_bench::SampleTrace>,
+)> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if ext == "jsonl" {
+        let f = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+        let reader = BufReader::with_capacity(1 << 20, f);
+        let mut mc = Vec::new();
+        let mut zoom = Vec::new();
+        let mut swapped = Vec::new();
+        for (i, line) in reader.lines().enumerate() {
+            let line = line.with_context(|| format!("{}: line {}", path.display(), i + 1))?;
+            if line.is_empty() {
+                continue;
+            }
+            let v: serde_json::Value = serde_json::from_str(&line)
+                .with_context(|| format!("{}: line {} is not json", path.display(), i + 1))?;
+            let kind = v.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+            let tr: sicu_bench::SampleTrace =
+                serde_json::from_value(v.get("trace").cloned().unwrap_or(serde_json::Value::Null))
+                    .with_context(|| format!("{}: line {} has no trace", path.display(), i + 1))?;
+            match kind {
+                "mc" => mc.push(tr),
+                "zoom" => zoom.push(tr),
+                "swapped" => swapped.push(tr),
+                _ => {}
+            }
+        }
+        return Ok((mc, zoom, swapped));
+    }
+    let f = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let val: serde_json::Value =
+        serde_json::from_reader(BufReader::with_capacity(4 * 1024 * 1024, f))?;
+    let mc = serde_json::from_value(
+        val.get("traces")
+            .cloned()
+            .unwrap_or(serde_json::Value::Array(vec![])),
+    )?;
+    let zoom = serde_json::from_value(
+        val.get("zoom_traces")
+            .cloned()
+            .unwrap_or(serde_json::Value::Array(vec![])),
+    )?;
+    let swapped = serde_json::from_value(
+        val.get("swapped_traces")
+            .cloned()
+            .unwrap_or(serde_json::Value::Array(vec![])),
+    )?;
+    Ok((mc, zoom, swapped))
+}
+
+/// Rewrite `path` so it contains only samples that already have every confirmatory arm.
+/// The returned file is positioned at the end for appending the samples still to run.
+fn open_confirm_predictions(
+    path: &Path,
+) -> Result<(std::collections::HashSet<(BenchmarkId, String)>, File)> {
+    use std::collections::HashMap;
+    use std::io::{BufRead, Write};
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let mut buckets: HashMap<(BenchmarkId, String), HashMap<String, String>> = HashMap::new();
+    let mut order: Vec<(BenchmarkId, String)> = Vec::new();
+    if path.is_file() {
+        let f = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+        for (i, line) in BufReader::new(f).lines().enumerate() {
+            let line = match line {
+                Ok(l) => l,
+                Err(e) => {
+                    eprintln!(
+                        "[confirm_eval] resume stopped at unreadable line {}: {e}",
+                        i + 1
+                    );
+                    break;
+                }
+            };
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let rec: PredictionRecord = match serde_json::from_str(trimmed) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!(
+                        "[confirm_eval] resume dropped unparsable line {}: {e}",
+                        i + 1
+                    );
+                    break;
+                }
+            };
+            let key = (rec.benchmark, rec.sample_id);
+            if !buckets.contains_key(&key) {
+                order.push(key.clone());
+            }
+            buckets
+                .entry(key)
+                .or_default()
+                .insert(rec.arm, trimmed.to_string());
+        }
+    }
+
+    let mut done = std::collections::HashSet::new();
+    let mut kept: Vec<String> = Vec::new();
+    for key in &order {
+        let arms = &buckets[key];
+        if CONFIRM_ARMS.iter().all(|arm| arms.contains_key(*arm)) {
+            done.insert(key.clone());
+            for arm in CONFIRM_ARMS {
+                kept.push(arms[*arm].clone());
+            }
+        }
+    }
+
+    let tmp = path.with_extension("jsonl.partial");
+    {
+        let mut out =
+            File::create(&tmp).with_context(|| format!("failed to create {}", tmp.display()))?;
+        for line in &kept {
+            writeln!(out, "{line}")?;
+        }
+        out.sync_all()?;
+    }
+    fs::rename(&tmp, path)?;
+    let file = std::fs::OpenOptions::new().append(true).open(path)?;
+    eprintln!(
+        "[confirm_eval] resume: {} samples already have all {} arms in {}",
+        done.len(),
+        CONFIRM_ARMS.len(),
+        path.display()
+    );
+    Ok((done, file))
+}
+
 fn main() -> Result<()> {
     // Logs go to stderr: stdout carries JSON results and the MCP protocol.
     tracing_subscriber::fmt()
@@ -268,6 +557,9 @@ fn main() -> Result<()> {
             eval_split,
             grounding_mode,
             zoom_weight,
+            zoom_shortlist_k,
+            zoom_early_exit,
+            zoom_verify_cap,
             output,
         } => {
             // Check names, options and data before spending time on the model.
@@ -286,11 +578,14 @@ fn main() -> Result<()> {
                     None
                 } else {
                     Some(DatasetSplit::from_str_name(&eval_split).with_context(|| {
-                        format!("invalid --eval-split: {eval_split} (expected all|train|val|test)")
+                        format!("invalid --eval-split: {eval_split} (expected all|train|val|test|confirm)")
                     })?)
                 },
                 grounding_mode: GroundingMode::from_str_name(&grounding_mode)?,
                 zoom_weight,
+                zoom_shortlist_k,
+                zoom_early_exit,
+                zoom_verify_cap,
                 allow_missing_images,
             };
             preflight(&data_root, &bench_list, &eval_cfg)?;
@@ -340,6 +635,8 @@ fn main() -> Result<()> {
             allow_missing_images,
             grounding_mode,
             zoom_weight,
+            zoom_shortlist_k,
+            zoom_early_exit,
             epochs,
             batch_size,
             learning_rate,
@@ -359,6 +656,8 @@ fn main() -> Result<()> {
                 holdout_tolerance_pct: 0.0,
                 grounding_mode: GroundingMode::from_str_name(&grounding_mode)?,
                 zoom_weight,
+                zoom_shortlist_k,
+                zoom_early_exit,
                 allow_missing_images,
                 finetune: FinetuneConfig {
                     epochs,
@@ -537,45 +836,482 @@ fn main() -> Result<()> {
             device,
             image_profile,
             seed,
+            benchmarks,
+            eval_split,
+            allow_missing_images,
+            rotations,
+            capture_zoom_crops,
             output,
         } => {
+            let bench_list = match &benchmarks {
+                Some(spec) => parse_benchmark_list(spec)?,
+                None => BenchmarkId::ALL.to_vec(),
+            };
+            let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
+                format!("invalid --eval-split: {eval_split} (expected train|val|test|confirm)")
+            })?;
             let opts = EngineOptions {
                 device: DeviceChoice::from_str_name(&device)?,
                 image_profile: ImageProfile::from_str_name(&image_profile)?,
                 load_vision: true,
             };
-            let engine = DecisionEngine::load(&model_dir, opts)?;
             let eval_cfg = EvalConfig {
                 seed,
                 max_samples_per_benchmark: None,
                 use_som_overlay: true,
                 use_vision: true,
                 capture_traces: true,
-                eval_split: Some(DatasetSplit::Train),
+                eval_split: Some(split),
                 grounding_mode: GroundingMode::Standard,
-                zoom_weight: 0.60,
-                allow_missing_images: false,
+                zoom_weight: 0.75,
+                zoom_shortlist_k: 3,
+                zoom_early_exit: 0.90,
+                zoom_verify_cap: f32::INFINITY,
+                allow_missing_images,
             };
-            preflight(&data_root, &BenchmarkId::ALL, &eval_cfg)?;
-            let (summary, traces) = evaluate_all_benchmarks(
-                &engine,
-                &data_root,
-                &BenchmarkId::ALL,
-                &eval_cfg,
-                "vllm-sr/d3.1-nano (train-probe)",
-            )?;
-            let (readout_w, _rows, cols) = sicu_tune::load_readout_f32(&model_dir)?;
-            let probe_summary = sicu_tune::analyze_exploration_probe(&traces, &readout_w, cols);
+            preflight(&data_root, &bench_list, &eval_cfg)?;
+            let engine = DecisionEngine::load(&model_dir, opts)?;
+
+            let mut traces = Vec::new();
+            let mut zoom_traces = Vec::new();
+            let mut swapped_traces = Vec::new();
+            let rots = rotations.max(1);
             if let Some(parent) = output.parent() {
                 fs::create_dir_all(parent)?;
             }
+            let journal_path = output.with_extension("jsonl");
+            let mut done_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+            if journal_path.is_file() {
+                let text = fs::read_to_string(&journal_path)?;
+                for line in text.lines() {
+                    if line.is_empty() {
+                        continue;
+                    }
+                    let v: serde_json::Value = serde_json::from_str(line)?;
+                    let kind = v.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+                    let tr: sicu_bench::SampleTrace = serde_json::from_value(v["trace"].clone())?;
+                    match kind {
+                        "mc" => traces.push(tr),
+                        "zoom" => zoom_traces.push(tr),
+                        "swapped" => {
+                            if let Some(id) = v.get("sample_id").and_then(|s| s.as_str()) {
+                                done_ids.insert(id.to_string());
+                            }
+                            swapped_traces.push(tr);
+                        }
+                        _ => {}
+                    }
+                }
+                eprintln!(
+                    "[probe] resume: {} samples already in {}",
+                    done_ids.len(),
+                    journal_path.display()
+                );
+            }
+            use std::io::Write;
+            let journal_file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&journal_path)?;
+            let mut journal = std::io::BufWriter::new(journal_file);
+            let mut write_trace =
+                |kind: &str, sample_id: &str, tr: &sicu_bench::SampleTrace| -> Result<()> {
+                    let line = serde_json::json!({
+                        "kind": kind,
+                        "sample_id": sample_id,
+                        "trace": tr,
+                    });
+                    serde_json::to_writer(&mut journal, &line)?;
+                    journal.write_all(b"\n")?;
+                    if kind == "swapped" {
+                        journal.flush()?;
+                    }
+                    Ok(())
+                };
+
+            for &id in &bench_list {
+                let ds = load_benchmark_split(&data_root, id, seed, Some(split), None)?;
+                let swapped_samples = swap_benchmark_instructions(&ds.samples);
+                eprintln!(
+                    "[probe] {} ({} samples, rots={}, zoom_crops={})",
+                    id.slug(),
+                    ds.samples.len(),
+                    rots,
+                    capture_zoom_crops
+                );
+                for (si, sample) in ds.samples.iter().enumerate() {
+                    if si > 0 && si % 25 == 0 {
+                        eprintln!("[probe] {} {}/{}", id.slug(), si, ds.samples.len());
+                    }
+                    if done_ids.contains(&sample.sample_id) {
+                        continue;
+                    }
+                    let k = sample.candidates.len();
+                    if k < 2 {
+                        continue;
+                    }
+                    // Capture base and optional cyclic option-order rotations
+                    for rot_i in 0..rots.min(k) {
+                        let shift = if rot_i == 0 {
+                            0
+                        } else {
+                            (rot_i * (k / rots.min(k)).max(1)) % k
+                        };
+                        let mut s_rot = sample.clone();
+                        if shift > 0 {
+                            s_rot.candidates.rotate_left(shift);
+                            s_rot.ground_truth_index = (sample.ground_truth_index + k - shift) % k;
+                        }
+                        let outcome =
+                            evaluate_single_sample(&engine, &s_rot, &ds.base_dir, &eval_cfg)?;
+                        let tr = sicu_bench::SampleTrace {
+                            sample_id: if shift == 0 {
+                                sample.sample_id.clone()
+                            } else {
+                                format!("{}__rot{}", sample.sample_id, shift)
+                            },
+                            benchmark: id,
+                            ground_truth_index: s_rot.ground_truth_index,
+                            predicted_index: outcome.output.best_index,
+                            num_options: k,
+                            probabilities: outcome.output.probabilities,
+                            logits: outcome.output.logits,
+                            last_hidden: outcome.output.last_hidden,
+                            layer23_probe: outcome.output.layer23_probe,
+                            tail_input: outcome.output.tail_input,
+                        };
+                        write_trace("mc", &sample.sample_id, &tr)?;
+                        traces.push(tr);
+                    }
+                    // Optional balanced yes/no zoom-crop traces (1 positive GT crop + 1 negative crop)
+                    if capture_zoom_crops {
+                        if let Some(rel) = &sample.image_path {
+                            let img_p = ds.base_dir.join(rel);
+                            if img_p.is_file() {
+                                if let Ok(raw) = image::ImageReader::open(&img_p)
+                                    .and_then(|r| r.with_guessed_format())
+                                    .map_err(anyhow::Error::from)
+                                    .and_then(|r| r.decode().map_err(anyhow::Error::from))
+                                {
+                                    let gt = sample.ground_truth_index;
+                                    // Find one visual negative candidate
+                                    let neg = (0..k)
+                                        .filter(|&i| {
+                                            i != gt
+                                                && !(sample.candidates[i].bbox.width() < 1e-4
+                                                    && sample.candidates[i].bbox.height() < 1e-4)
+                                        })
+                                        .nth(si % (k - 1).max(1));
+                                    for (cand_idx, is_pos) in
+                                        std::iter::once((gt, true)).chain(neg.map(|n| (n, false)))
+                                    {
+                                        let cand = &sample.candidates[cand_idx];
+                                        if cand.bbox.width() < 1e-4 && cand.bbox.height() < 1e-4 {
+                                            continue;
+                                        }
+                                        let crop = sicu_core::som::render_single_candidate_crop(
+                                            &raw, cand.bbox,
+                                        );
+                                        let v_q = build_zoom_verify_question(sample, cand_idx);
+                                        let v_out = engine.decide(&v_q, Some(&crop), true)?;
+                                        let tr = sicu_bench::SampleTrace {
+                                            sample_id: format!(
+                                                "{}__zoom_{}",
+                                                sample.sample_id,
+                                                if is_pos { "pos" } else { "neg" }
+                                            ),
+                                            benchmark: id,
+                                            ground_truth_index: if is_pos { 0 } else { 1 },
+                                            predicted_index: v_out.best_index,
+                                            num_options: 2,
+                                            probabilities: v_out.probabilities,
+                                            logits: v_out.logits,
+                                            last_hidden: v_out.last_hidden,
+                                            layer23_probe: v_out.layer23_probe,
+                                            tail_input: v_out.tail_input,
+                                        };
+                                        write_trace("zoom", &sample.sample_id, &tr)?;
+                                        zoom_traces.push(tr);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let sw = &swapped_samples[si];
+                    let sw_out = evaluate_single_sample(&engine, sw, &ds.base_dir, &eval_cfg)?;
+                    let tr = sicu_bench::SampleTrace {
+                        sample_id: format!("{}__swapped", sample.sample_id),
+                        benchmark: id,
+                        ground_truth_index: sw.ground_truth_index,
+                        predicted_index: sw_out.output.best_index,
+                        num_options: k,
+                        probabilities: sw_out.output.probabilities,
+                        logits: sw_out.output.logits,
+                        last_hidden: sw_out.output.last_hidden,
+                        layer23_probe: sw_out.output.layer23_probe,
+                        tail_input: sw_out.output.tail_input,
+                    };
+                    write_trace("swapped", &sample.sample_id, &tr)?;
+                    swapped_traces.push(tr);
+                }
+            }
+
+            drop(write_trace);
+            journal.flush()?;
+            let (readout_w, _rows, cols) = sicu_tune::load_readout_f32(&model_dir)?;
+            let probe_summary = sicu_tune::analyze_exploration_probe(&traces, &readout_w, cols);
             let payload = serde_json::json!({
-                "summary": summary,
                 "probe": probe_summary,
                 "traces": traces,
+                "zoom_traces": zoom_traces,
+                "swapped_traces": swapped_traces,
             });
-            fs::write(&output, serde_json::to_string_pretty(&payload)?)?;
+            let out_f = fs::File::create(&output)?;
+            let mut bw = std::io::BufWriter::with_capacity(4 * 1024 * 1024, out_f);
+            serde_json::to_writer(&mut bw, &payload)?;
+            std::io::Write::flush(&mut bw)?;
             println!("{}", serde_json::to_string_pretty(&probe_summary)?);
+        }
+
+        Commands::DumpActivations(args) => dump::run(args)?,
+
+        Commands::ConfirmEval {
+            base_model_dir,
+            v1_model_dir,
+            wsp_model_dir,
+            vlx_model_dir,
+            data_root,
+            benchmarks,
+            eval_split,
+            device,
+            image_profile,
+            seed,
+            zoom_weight,
+            zoom_shortlist_k,
+            zoom_early_exit,
+            zoom_verify_cap,
+            full_zoom_weight,
+            full_early_exit,
+            chunk_size,
+            predictions_out,
+        } => {
+            use std::io::{BufWriter, Write};
+            let bench_list = parse_benchmark_list(&benchmarks)?;
+            let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
+                format!("invalid --eval-split: {eval_split} (expected train|val|test|confirm)")
+            })?;
+            let dev_choice = DeviceChoice::from_str_name(&device)?;
+            let img_prof = ImageProfile::from_str_name(&image_profile)?;
+            let eng_opts = EngineOptions {
+                device: dev_choice,
+                image_profile: img_prof,
+                load_vision: true,
+            };
+
+            let single_cfg = EvalConfig {
+                seed,
+                max_samples_per_benchmark: None,
+                use_som_overlay: true,
+                use_vision: true,
+                capture_traces: false,
+                eval_split: Some(split),
+                grounding_mode: GroundingMode::Standard,
+                zoom_weight,
+                zoom_shortlist_k,
+                zoom_early_exit,
+                zoom_verify_cap,
+                allow_missing_images: false,
+            };
+            let short_cfg = EvalConfig {
+                grounding_mode: GroundingMode::ZoomShortlist,
+                ..single_cfg.clone()
+            };
+            let full_cfg = EvalConfig {
+                grounding_mode: GroundingMode::ZoomVerify,
+                zoom_weight: full_zoom_weight,
+                zoom_early_exit: full_early_exit,
+                zoom_verify_cap: f32::INFINITY,
+                ..single_cfg.clone()
+            };
+            eprintln!(
+                "[confirm_eval] short: zoom_w={zoom_weight} k={zoom_shortlist_k} early_exit={zoom_early_exit} cap={zoom_verify_cap}; full: zoom_w={full_zoom_weight} early_exit={full_early_exit}"
+            );
+
+            preflight(&data_root, &bench_list, &single_cfg)?;
+
+            // Load all datasets and flatten into (dataset_idx, sample, swapped_sample)
+            let mut datasets = Vec::with_capacity(bench_list.len());
+            let mut items = Vec::new();
+            for &id in &bench_list {
+                let ds = load_benchmark_split(&data_root, id, seed, Some(split), None)?;
+                let swapped = swap_benchmark_instructions(&ds.samples);
+                let ds_idx = datasets.len();
+                for (s, sw) in ds.samples.iter().cloned().zip(swapped) {
+                    items.push((ds_idx, s, sw));
+                }
+                datasets.push(ds);
+            }
+            eprintln!(
+                "[confirm_eval] Loaded {} samples across {} benchmarks. Running 14 arms interleaved (chunk_size={}).",
+                items.len(),
+                datasets.len(),
+                chunk_size
+            );
+
+            let (done, out_file) = open_confirm_predictions(&predictions_out)?;
+            let before = items.len();
+            items.retain(|(_, sample, _)| {
+                !done.contains(&(sample.benchmark, sample.sample_id.clone()))
+            });
+            eprintln!(
+                "[confirm_eval] {} of {} samples still to run.",
+                items.len(),
+                before
+            );
+            if items.is_empty() {
+                println!(
+                    "Confirmatory evaluation already complete at {}",
+                    predictions_out.display()
+                );
+                return Ok(());
+            }
+            let mut writer = BufWriter::new(out_file);
+
+            // 1. Heuristics (0 forward passes, instant)
+            for (_, sample, _) in &items {
+                for (arm, mode) in [
+                    ("heur_smallest", BoxHeuristic::Smallest),
+                    ("heur_largest", BoxHeuristic::Largest),
+                ] {
+                    let rec = PredictionRecord {
+                        benchmark: sample.benchmark,
+                        sample_id: sample.sample_id.clone(),
+                        arm: arm.to_string(),
+                        correct: evaluate_heuristic_sample(sample, mode),
+                        forward_passes: 0,
+                        latency_ms: 0.0,
+                    };
+                    writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
+                }
+            }
+            writer.flush()?;
+
+            // 2. Interleaved model chunks: for each chunk of samples, run base -> v1 -> wsp -> vlx
+            //    so latency across all arms reflects the exact same machine load over time.
+            let step = chunk_size.max(1);
+            let total_chunks = items.len().div_ceil(step);
+            for (ci, chunk) in items.chunks(step).enumerate() {
+                eprintln!(
+                    "[confirm_eval] Chunk {}/{} ({} samples)",
+                    ci + 1,
+                    total_chunks,
+                    chunk.len()
+                );
+
+                // Base model arms: base_single, base_short, base_full, base_swapped
+                {
+                    let eng = DecisionEngine::load(&base_model_dir, eng_opts.clone())?;
+                    for (ds_idx, sample, swapped) in chunk {
+                        let base_dir = &datasets[*ds_idx].base_dir;
+                        for (arm, s, cfg) in [
+                            ("base_single", sample, &single_cfg),
+                            ("base_short", sample, &short_cfg),
+                            ("base_full", sample, &full_cfg),
+                            ("base_swapped", swapped, &single_cfg),
+                        ] {
+                            eng.clear_caches();
+                            let out = evaluate_single_sample(&eng, s, base_dir, cfg)?;
+                            let rec = PredictionRecord {
+                                benchmark: sample.benchmark,
+                                sample_id: sample.sample_id.clone(),
+                                arm: arm.to_string(),
+                                correct: out.is_correct,
+                                forward_passes: out.forward_passes,
+                                latency_ms: out.output.latency_ms,
+                            };
+                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
+                        }
+                    }
+                    drop(eng);
+                }
+
+                // v1 model arms: v1_single, v1_full
+                {
+                    let eng = DecisionEngine::load(&v1_model_dir, eng_opts.clone())?;
+                    for (ds_idx, sample, _) in chunk {
+                        let base_dir = &datasets[*ds_idx].base_dir;
+                        for (arm, cfg) in [("v1_single", &single_cfg), ("v1_full", &full_cfg)] {
+                            eng.clear_caches();
+                            let out = evaluate_single_sample(&eng, sample, base_dir, cfg)?;
+                            let rec = PredictionRecord {
+                                benchmark: sample.benchmark,
+                                sample_id: sample.sample_id.clone(),
+                                arm: arm.to_string(),
+                                correct: out.is_correct,
+                                forward_passes: out.forward_passes,
+                                latency_ms: out.output.latency_ms,
+                            };
+                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
+                        }
+                    }
+                    drop(eng);
+                }
+
+                // wsp (v2) model arms: wsp_single, wsp_short, wsp_full, wsp_swapped
+                {
+                    let eng = DecisionEngine::load(&wsp_model_dir, eng_opts.clone())?;
+                    for (ds_idx, sample, swapped) in chunk {
+                        let base_dir = &datasets[*ds_idx].base_dir;
+                        for (arm, s, cfg) in [
+                            ("wsp_single", sample, &single_cfg),
+                            ("wsp_short", sample, &short_cfg),
+                            ("wsp_full", sample, &full_cfg),
+                            ("wsp_swapped", swapped, &single_cfg),
+                        ] {
+                            eng.clear_caches();
+                            let out = evaluate_single_sample(&eng, s, base_dir, cfg)?;
+                            let rec = PredictionRecord {
+                                benchmark: sample.benchmark,
+                                sample_id: sample.sample_id.clone(),
+                                arm: arm.to_string(),
+                                correct: out.is_correct,
+                                forward_passes: out.forward_passes,
+                                latency_ms: out.output.latency_ms,
+                            };
+                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
+                        }
+                    }
+                    drop(eng);
+                }
+
+                // VLX baseline arms: vlx_single, vlx_short
+                {
+                    let eng = DecisionEngine::load(&vlx_model_dir, eng_opts.clone())?;
+                    for (ds_idx, sample, _) in chunk {
+                        let base_dir = &datasets[*ds_idx].base_dir;
+                        for (arm, cfg) in [("vlx_single", &single_cfg), ("vlx_short", &short_cfg)] {
+                            eng.clear_caches();
+                            let out = evaluate_single_sample(&eng, sample, base_dir, cfg)?;
+                            let rec = PredictionRecord {
+                                benchmark: sample.benchmark,
+                                sample_id: sample.sample_id.clone(),
+                                arm: arm.to_string(),
+                                correct: out.is_correct,
+                                forward_passes: out.forward_passes,
+                                latency_ms: out.output.latency_ms,
+                            };
+                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
+                        }
+                    }
+                    drop(eng);
+                }
+
+                writer.flush()?;
+            }
+            println!(
+                "Confirmatory evaluation complete! Wrote predictions to {}",
+                predictions_out.display()
+            );
         }
 
         Commands::WspFit {
@@ -587,10 +1323,10 @@ fn main() -> Result<()> {
             clip,
             temperature,
         } => {
-            let val: serde_json::Value = serde_json::from_str(
-                &fs::read_to_string(&probe_json)
-                    .with_context(|| format!("failed to read {}", probe_json.display()))?,
-            )?;
+            let f = fs::File::open(&probe_json)
+                .with_context(|| format!("failed to open {}", probe_json.display()))?;
+            let val: serde_json::Value =
+                serde_json::from_reader(std::io::BufReader::with_capacity(4 * 1024 * 1024, f))?;
             let traces: Vec<sicu_bench::SampleTrace> = serde_json::from_value(
                 val.get("traces")
                     .cloned()
@@ -626,6 +1362,248 @@ fn main() -> Result<()> {
             println!(
                 "Wrote train-fitted WSP recipe ({} traces) to {}",
                 traces.len(),
+                recipe_out.display()
+            );
+        }
+
+        Commands::WspFitV2 {
+            probe_json,
+            base_model_dir,
+            recipe_out,
+            mode,
+            recipe_id,
+            lambda_readout,
+            lambda_mlp,
+            lambda_attn,
+            alpha_zoom,
+            alpha_swap,
+            scale_readout,
+            scale_mlp,
+            scale_attn,
+            visual_merger_scale,
+            row_normalize,
+            steps,
+            lr,
+            val_probe_json,
+            scale_sweep,
+        } => {
+            let (mc_traces, zoom_traces, swapped_traces) = load_probe_traces(&probe_json)?;
+            let (raw_readout, rows, cols) = sicu_tune::load_readout_f32(&base_model_dir)?;
+            let norm_w = sicu_tune::load_norm_weight_f32(&base_model_dir)?;
+            let readout_w = if row_normalize {
+                sicu_tune::apply_row_normalize_preview(&raw_readout, rows, cols, 0, 8, 1.0, 0.5)
+            } else {
+                raw_readout
+            };
+
+            let mut ops = Vec::new();
+            if (visual_merger_scale - 1.0).abs() > 1e-4 {
+                ops.push(sicu_tune::WeightEditOp::Scale {
+                    target_file: sicu_tune::TargetFile::Model,
+                    tensor: "visual.merger.linear_fc2.weight".to_string(),
+                    factor: visual_merger_scale,
+                });
+                ops.push(sicu_tune::WeightEditOp::Scale {
+                    target_file: sicu_tune::TargetFile::Model,
+                    tensor: "visual.merger.linear_fc2.bias".to_string(),
+                    factor: visual_merger_scale,
+                });
+            }
+            if row_normalize {
+                ops.push(sicu_tune::WeightEditOp::RowNormalize {
+                    target_file: sicu_tune::TargetFile::Readout,
+                    tensor: "weight".to_string(),
+                    row_start: 0,
+                    row_end: 8,
+                    norm_alpha: 1.0,
+                    center_alpha: 0.5,
+                });
+            }
+
+            let m = mode.to_ascii_lowercase();
+            let mut readout_v: Option<Vec<f32>> = None;
+            let mut mlp_uv_saved: Option<(Vec<f32>, Vec<f32>)> = None;
+            let mut attn_uv_saved: Option<(Vec<f32>, Vec<f32>)> = None;
+            if m == "readout" || m == "joint" || m == "joint_all" {
+                let (u, v) = sicu_tune::fit_readout_margin_delta(
+                    &mc_traces,
+                    &zoom_traces,
+                    &swapped_traces,
+                    &readout_w,
+                    rows,
+                    cols,
+                    8,
+                    lambda_readout,
+                    // Yes/no crops share readout rows 0 and 1 with options A and B.
+                    // Keep that loss on the layer-23 edit, not on the shared readout.
+                    0.0,
+                    alpha_swap,
+                    steps,
+                    lr,
+                );
+                readout_v = Some(v.clone());
+                ops.push(sicu_tune::WeightEditOp::LowRankDelta {
+                    target_file: sicu_tune::TargetFile::Readout,
+                    tensor: "weight".to_string(),
+                    rank: 8,
+                    scale: scale_readout,
+                    u,
+                    v,
+                });
+            }
+            if m == "mlp23" || m == "joint" || m == "joint_all" {
+                let (u, v) = sicu_tune::fit_layer23_lowrank_delta(
+                    &mc_traces,
+                    &zoom_traces,
+                    &readout_w,
+                    &norm_w,
+                    cols,
+                    8,
+                    true,
+                    lambda_mlp,
+                    alpha_zoom,
+                    steps,
+                    lr,
+                );
+                if !v.is_empty() {
+                    mlp_uv_saved = Some((u.clone(), v.clone()));
+                    ops.push(sicu_tune::WeightEditOp::LowRankDelta {
+                        target_file: sicu_tune::TargetFile::Model,
+                        tensor: "language_model.layers.23.mlp.down_proj.weight".to_string(),
+                        rank: 8,
+                        scale: scale_mlp,
+                        u,
+                        v,
+                    });
+                }
+            }
+            if m == "attn23" || m == "joint_all" {
+                let (u, v) = sicu_tune::fit_layer23_lowrank_delta(
+                    &mc_traces,
+                    &zoom_traces,
+                    &readout_w,
+                    &norm_w,
+                    cols,
+                    8,
+                    false,
+                    lambda_attn,
+                    alpha_zoom,
+                    steps,
+                    lr,
+                );
+                if !v.is_empty() {
+                    attn_uv_saved = Some((u.clone(), v.clone()));
+                    ops.push(sicu_tune::WeightEditOp::LowRankDelta {
+                        target_file: sicu_tune::TargetFile::Model,
+                        tensor: "language_model.layers.23.self_attn.o_proj.weight".to_string(),
+                        rank: 8,
+                        scale: scale_attn,
+                        u,
+                        v,
+                    });
+                }
+            }
+
+            if let Some(vp) = val_probe_json {
+                let (v_mc, v_z, v_sw) = load_probe_traces(&vp)?;
+                let mut scales = vec![1.0f32];
+                if let Some(spec) = &scale_sweep {
+                    let parsed: Vec<f32> = spec
+                        .split(',')
+                        .filter_map(|s| s.trim().parse::<f32>().ok())
+                        .collect();
+                    if !parsed.is_empty() {
+                        scales = parsed;
+                    }
+                }
+                // Sweep each fitted piece on its own. The written recipe keeps the CLI scales.
+                let mut points: Vec<(f32, f32, f32, &str)> = Vec::new();
+                if readout_v.is_some() {
+                    for sc in &scales {
+                        points.push((*sc, scale_mlp, scale_attn, "readout"));
+                    }
+                }
+                if mlp_uv_saved.is_some() {
+                    for sc in &scales {
+                        points.push((scale_readout, *sc, scale_attn, "mlp"));
+                    }
+                }
+                if attn_uv_saved.is_some() {
+                    for sc in &scales {
+                        points.push((scale_readout, scale_mlp, *sc, "attn"));
+                    }
+                }
+                if points.is_empty() {
+                    points.push((scale_readout, scale_mlp, scale_attn, "none"));
+                }
+                for (sc_ro, sc_mlp, sc_attn, which) in points {
+                    let mut readout_eff = readout_w.clone();
+                    if let Some(v) = &readout_v {
+                        for c in 0..8 {
+                            for j in 0..cols {
+                                readout_eff[c * cols + j] += sc_ro * v[j * 8 + c];
+                            }
+                        }
+                    }
+                    let preview = sicu_tune::preview_v2_on_traces(
+                        &v_mc,
+                        &v_z,
+                        &readout_eff,
+                        &norm_w,
+                        cols,
+                        mlp_uv_saved
+                            .as_ref()
+                            .map(|(u, v)| (u.as_slice(), v.as_slice(), 8usize, sc_mlp)),
+                        attn_uv_saved
+                            .as_ref()
+                            .map(|(u, v)| (u.as_slice(), v.as_slice(), 8usize, sc_attn)),
+                    );
+                    println!(
+                        "VAL_PREVIEW sweep={which} scale_readout={sc_ro} scale_mlp={sc_mlp} scale_attn={sc_attn}: {}",
+                        serde_json::to_string(&preview)?
+                    );
+                    if !v_sw.is_empty() {
+                        let swapped_preview = sicu_tune::preview_v2_on_traces(
+                            &v_sw,
+                            &[],
+                            &readout_eff,
+                            &norm_w,
+                            cols,
+                            mlp_uv_saved
+                                .as_ref()
+                                .map(|(u, v)| (u.as_slice(), v.as_slice(), 8usize, sc_mlp)),
+                            attn_uv_saved
+                                .as_ref()
+                                .map(|(u, v)| (u.as_slice(), v.as_slice(), 8usize, sc_attn)),
+                        );
+                        println!(
+                            "VAL_PREVIEW_SWAPPED sweep={which} scale_readout={sc_ro} scale_mlp={sc_mlp} scale_attn={sc_attn}: {}",
+                            serde_json::to_string(&swapped_preview)?
+                        );
+                    }
+                }
+            }
+
+            let desc = format!(
+                "WSP v2 ({mode}): fitted on {} MC + {} zoom + {} swapped fit traces (lam_r={lambda_readout}, lam_m={lambda_mlp}, lam_a={lambda_attn}, alpha_z={alpha_zoom}, alpha_s={alpha_swap}, vm={visual_merger_scale}, rnorm={row_normalize})",
+                mc_traces.len(),
+                zoom_traces.len(),
+                swapped_traces.len()
+            );
+            let recipe = WeightEditRecipe::new(
+                recipe_id,
+                "vllm-sr/d3.1-nano",
+                desc,
+                "antigravity-wsp-v2",
+                ops,
+            );
+            if let Some(parent) = recipe_out.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&recipe_out, serde_json::to_string(&recipe)?)?;
+            println!(
+                "Wrote v2 recipe ({} ops) to {}",
+                recipe.ops.len(),
                 recipe_out.display()
             );
         }

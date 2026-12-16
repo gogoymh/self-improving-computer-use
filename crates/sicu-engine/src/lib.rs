@@ -16,5 +16,6 @@ pub use cache::CacheStats;
 pub use config::{AttentionMode, DecisionConfig, ModelConfig, TextConfig, VisionConfig};
 pub use fingerprint::{checkpoint_fingerprint, sha256_file};
 pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
-pub use runtime::{DecisionEngine, DecisionOutput, DeviceChoice, EngineOptions};
+pub use model::Layer23Probe;
+pub use runtime::{DecisionEngine, DecisionOutput, DeviceChoice, EngineOptions, LayerCapture};
 pub use safe_text::SafeTokenizer;
