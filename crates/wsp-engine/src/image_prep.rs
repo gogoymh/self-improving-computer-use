@@ -29,14 +29,17 @@ impl ImageProfile {
         65_536
     }
 
-    pub fn from_str_name(s: &str) -> Self {
-        match s.to_ascii_lowercase().as_str() {
+    /// Parse a profile name; an unknown name is an error rather than a silent fallback.
+    pub fn from_str_name(s: &str) -> Result<Self> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
             "fast" | "fast-cpu" | "fast_cpu" => Self::FastCpu,
             "cpu" | "balanced" | "cpu-balanced" => Self::CpuBalanced,
             "gpu" | "gpu-high" | "metal" | "cuda" => Self::GpuHigh,
             "full" | "1.6mp" | "full16mp" => Self::Full16Mp,
-            _ => Self::FastCpu,
-        }
+            _ => anyhow::bail!(
+                "unknown image profile '{s}' (expected fast-cpu, cpu-balanced, gpu-high or full)"
+            ),
+        })
     }
 }
 

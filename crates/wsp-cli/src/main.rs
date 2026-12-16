@@ -1,3 +1,5 @@
+mod perf_bench;
+
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::fs;
@@ -17,6 +19,9 @@ use wsp_wsp::{
     about = "Rust Weight-Space Programming engine & 8-benchmark harness for Computer-Use Decision Models"
 )]
 struct Cli {
+    /// Upper limit for CPU threads (default: all cores)
+    #[arg(long, global = true)]
+    threads: Option<usize>,
     #[command(subcommand)]
     command: Commands,
 }
@@ -143,10 +148,16 @@ enum Commands {
         #[arg(long)]
         image: Option<PathBuf>,
     },
+
+    /// Measure speed and memory against the original implementation on a synthetic screenshot
+    #[command(name = "perf_bench", alias = "perf-bench")]
+    PerfBench(perf_bench::PerfBenchArgs),
 }
 
 fn main() -> Result<()> {
+    // Logs go to stderr: stdout carries JSON results and the MCP protocol.
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
@@ -154,6 +165,9 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+    if let Some(n) = cli.threads {
+        wsp_engine::threads::set_thread_cap(n)?;
+    }
     match cli.command {
         Commands::BenchEval {
             model_dir,
@@ -174,8 +188,8 @@ fn main() -> Result<()> {
                 BenchmarkId::ALL.to_vec()
             };
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 load_vision: use_vision,
             };
             let engine = DecisionEngine::load(&model_dir, opts)?;
@@ -218,8 +232,8 @@ fn main() -> Result<()> {
                 seed,
                 max_iterations,
                 max_samples_per_benchmark: max_samples,
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 use_som_overlay: true,
                 use_vision,
                 agent_backend: AgentBackend::BuiltinWeightLoop,
@@ -333,8 +347,8 @@ fn main() -> Result<()> {
             output,
         } => {
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
-                image_profile: ImageProfile::from_str_name(&image_profile),
+                device: DeviceChoice::from_str_name(&device)?,
+                image_profile: ImageProfile::from_str_name(&image_profile)?,
                 load_vision: true,
             };
             let engine = DecisionEngine::load(&model_dir, opts)?;
@@ -392,7 +406,7 @@ fn main() -> Result<()> {
             image,
         } => {
             let opts = EngineOptions {
-                device: DeviceChoice::from_str_name(&device),
+                device: DeviceChoice::from_str_name(&device)?,
                 image_profile: ImageProfile::FastCpu,
                 load_vision: image.is_some(),
             };
@@ -431,6 +445,8 @@ fn main() -> Result<()> {
                 }))?
             );
         }
+
+        Commands::PerfBench(args) => perf_bench::run(args)?,
     }
 
     Ok(())

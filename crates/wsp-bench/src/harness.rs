@@ -286,7 +286,7 @@ pub fn evaluate_all_benchmarks(
         ModelEvalSummary {
             model_name: model_label.to_string(),
             model_path: engine.model_dir.display().to_string(),
-            checkpoint_sha256: engine.checkpoint_sha256.clone(),
+            checkpoint_sha256: engine.checkpoint_sha256()?,
             device: engine.device_name.clone(),
             preprocessing_mode: preproc_mode,
             seed: cfg.seed,
