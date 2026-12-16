@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.gif" alt="Weight-Space Programming for Computer-Use Decision Models" width="100%" />
+<img src="assets/banner.gif" alt="8-bit animation: under a flowing aurora borealis and parallax starfield, a desktop UI window, Set-of-Marks crosshair, 2B safetensors weight matrix, and 8-benchmark meter fire rainbow comet bits into a Rust candle Weight-Space Programming engine, which grows a UI decision graph in firework bursts and locks onto the target with a double rainbow shockwave" width="100%" />
 
 # Weight-Space Programming for Computer-Use Decision Models
 
