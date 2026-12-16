@@ -1,6 +1,8 @@
+pub mod guards;
 pub mod harness;
 pub mod loader;
 
+pub use guards::{parse_benchmark_list, preflight};
 pub use harness::{
     evaluate_all_benchmarks, evaluate_all_splits, evaluate_benchmark, EvalConfig, GroundingMode,
     SampleTrace,

@@ -1,0 +1,13 @@
+[package]
+name = "wsp-testkit"
+description = "Tiny synthetic checkpoints for tests; never part of a release build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+half.workspace = true
+safetensors.workspace = true
+serde_json.workspace = true

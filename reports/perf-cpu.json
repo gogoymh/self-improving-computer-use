@@ -1,0 +1,21 @@
+{
+  "schema_version": "wsp-perf/1",
+  "generated_at_utc": "2026-12-16T02:02:36.283748+00:00",
+  "device": "cpu",
+  "image_profile": "FastCpu",
+  "cpu_threads": 18,
+  "input_tokens": 561,
+  "runs": 5,
+  "load_ms": 4437.522583,
+  "reference_scan_ms": 1472.272087,
+  "scan_ms": 232.633373,
+  "scan_speedup": 6.328722607654406,
+  "reference_decision_ms": 15808.9285,
+  "first_decision_ms": 15876.559292,
+  "first_decision_speedup": 0.9957402110396755,
+  "repeat_decision_ms": 2441.9267910000003,
+  "repeat_decision_speedup": 6.473956778010549,
+  "peak_rss_mb": 6774.703125,
+  "max_probability_diff": 0.000001847744,
+  "same_choice_as_reference": true
+}

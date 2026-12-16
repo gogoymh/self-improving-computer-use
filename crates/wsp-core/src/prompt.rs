@@ -23,8 +23,84 @@ pub struct PromptConfig {
     pub num_images: usize,
 }
 
-/// Format the user turn text identically to `d3_format.py::user_prompt`.
-pub fn format_user_prompt(question: &DecisionQuestion, codes: &[String]) -> anyhow::Result<String> {
+/// Line and paragraph separators that could start a new line inside the prompt.
+fn is_line_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// Option keys and labels come from the screen. Keep each on its own line by turning every run of
+/// line breaks into one space, so a label cannot add an option of its own.
+pub fn single_line(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(is_line_break) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut in_break = false;
+    for c in text.chars() {
+        if is_line_break(c) {
+            if !in_break {
+                out.push(' ');
+            }
+            in_break = true;
+        } else {
+            out.push(c);
+            in_break = false;
+        }
+    }
+    out.into()
+}
+
+/// The state and the instructions may span lines, but must not open a section of the prompt.
+/// A line that equals one of the section headers is quoted with `> `; other text is unchanged.
+fn quote_section_headers(text: &str) -> std::borrow::Cow<'_, str> {
+    let is_header = |line: &str| {
+        matches!(
+            line.trim(),
+            "State:" | "Question:" | "Options:" | CLOSING_LINE
+        )
+    };
+    if !text.split(is_line_break).any(is_header) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for piece in text.split_inclusive(is_line_break) {
+        if is_header(piece) {
+            out.push_str("> ");
+        }
+        out.push_str(piece);
+    }
+    out.into()
+}
+
+/// One piece of a rendered prompt. Only `Control` pieces may become control tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PromptPart {
+    Control(&'static str),
+    Text(String),
+}
+
+/// A prompt that still knows which parts came from the template and which from the question.
+#[derive(Debug, Clone)]
+pub struct RenderedPrompt {
+    pub parts: Vec<PromptPart>,
+    /// Index in `parts` of the user turn, the only part with text from the question.
+    pub user_part: usize,
+    /// Byte offset in the user turn where the state ends.
+    pub state_end: usize,
+    /// Byte range in the user turn of each option line.
+    pub option_spans: Vec<(usize, usize)>,
+}
+
+struct UserTurn {
+    text: String,
+    state_end: usize,
+    option_spans: Vec<(usize, usize)>,
+}
+
+fn render_user_turn(question: &DecisionQuestion, codes: &[String]) -> anyhow::Result<UserTurn> {
     if question.options.is_empty() || question.options.len() > codes.len() {
         anyhow::bail!(
             "question needs 1 to {} options, got {}",
@@ -32,7 +108,7 @@ pub fn format_user_prompt(question: &DecisionQuestion, codes: &[String]) -> anyh
             question.options.len()
         );
     }
-    let state_body = if question.state.is_empty() {
+    let state = if question.state.is_empty() {
         EMPTY_STATE
     } else {
         question.state.as_str()
@@ -43,81 +119,108 @@ pub fn format_user_prompt(question: &DecisionQuestion, codes: &[String]) -> anyh
         question.instructions.as_str()
     };
 
-    let mut parts = Vec::with_capacity(question.options.len() + 8);
-    parts.push("State:".to_string());
-    parts.push(state_body.to_string());
-    parts.push(String::new());
-    parts.push("Question:".to_string());
-    parts.push(instructions.to_string());
-    parts.push(String::new());
-    parts.push("Options:".to_string());
-    for (code, (key, desc)) in codes.iter().zip(question.options.iter()) {
-        if desc.is_empty() {
-            parts.push(format!("{code}: {key}"));
-        } else {
-            parts.push(format!("{code}: {key}: {desc}"));
+    let mut text = format!("{STATE_MARK}{}", quote_section_headers(state));
+    let state_end = text.len();
+    text.push_str(QUESTION_MARK);
+    text.push_str(&quote_section_headers(instructions));
+    text.push_str("\n\nOptions:\n");
+    let mut option_spans = Vec::with_capacity(question.options.len());
+    for (code, (key, desc)) in codes.iter().zip(&question.options) {
+        let start = text.len();
+        text.push_str(code);
+        text.push_str(": ");
+        text.push_str(&single_line(key));
+        if !desc.is_empty() {
+            text.push_str(": ");
+            text.push_str(&single_line(desc));
         }
+        option_spans.push((start, text.len()));
+        text.push('\n');
     }
-    parts.push(String::new());
-    parts.push(CLOSING_LINE.to_string());
-    Ok(parts.join("\n"))
+    text.push('\n');
+    text.push_str(CLOSING_LINE);
+    Ok(UserTurn {
+        text,
+        state_end,
+        option_spans,
+    })
 }
 
-/// Format the full chat prompt matching `chat_template.jinja` (`enable_thinking=False`, `add_generation_prompt=True`).
+/// Format the user turn text identically to `d3_format.py::user_prompt`.
+pub fn format_user_prompt(question: &DecisionQuestion, codes: &[String]) -> anyhow::Result<String> {
+    Ok(render_user_turn(question, codes)?.text)
+}
+
+/// Render the chat prompt of `chat_template.jinja` (`enable_thinking=False`,
+/// `add_generation_prompt=True`), keeping template and question text apart.
+pub fn render_chat_prompt(
+    question: &DecisionQuestion,
+    codes: &[String],
+    cfg: &PromptConfig,
+) -> anyhow::Result<RenderedPrompt> {
+    use PromptPart::{Control, Text};
+    let user = render_user_turn(question, codes)?;
+    let mut parts = vec![
+        Control("<|im_start|>"),
+        Text(format!("system\n{SYSTEM_PROMPT}")),
+        Control("<|im_end|>"),
+        Text("\n".into()),
+        Control("<|im_start|>"),
+    ];
+    let user_header = "user\n";
+    let (user_part, offset) = if cfg.num_images == 0 {
+        // Without an image the header and the question form one run of text, as in the template.
+        parts.push(Text(format!("{user_header}{}", user.text)));
+        (parts.len() - 1, user_header.len())
+    } else {
+        parts.push(Text(user_header.into()));
+        for _ in 0..cfg.num_images {
+            parts.extend([
+                Control("<|vision_start|>"),
+                Control("<|image_pad|>"),
+                Control("<|vision_end|>"),
+            ]);
+        }
+        parts.push(Text(user.text));
+        (parts.len() - 1, 0)
+    };
+    parts.extend([
+        Control("<|im_end|>"),
+        Text("\n".into()),
+        Control("<|im_start|>"),
+        Text("assistant\n".into()),
+        Control("<think>"),
+        Text("\n\n".into()),
+        Control("</think>"),
+        Text("\n\n".into()),
+    ]);
+    Ok(RenderedPrompt {
+        parts,
+        user_part,
+        state_end: user.state_end + offset,
+        option_spans: user
+            .option_spans
+            .iter()
+            .map(|&(s, e)| (s + offset, e + offset))
+            .collect(),
+    })
+}
+
+/// The rendered chat prompt as one string. Use [`render_chat_prompt`] to tokenize it: this string
+/// no longer tells a control token from screen text that looks like one.
 pub fn format_chat_prompt(
     question: &DecisionQuestion,
     codes: &[String],
     cfg: &PromptConfig,
 ) -> anyhow::Result<String> {
-    let user_text = format_user_prompt(question, codes)?;
-    let mut vision_prefix = String::new();
-    for _ in 0..cfg.num_images {
-        vision_prefix.push_str("<|vision_start|><|image_pad|><|vision_end|>");
-    }
-    Ok(format!(
-        "<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n<|im_start|>user\n{vision_prefix}{user_text}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    ))
-}
-
-/// Character offset where the state segment ends (for `prefix_bidir` attention mask).
-pub fn state_end_char(rendered: &str, state: &str) -> Option<usize> {
-    let body = if state.is_empty() { EMPTY_STATE } else { state };
-    let needle = format!("{STATE_MARK}{body}{QUESTION_MARK}");
-    rendered
-        .find(&needle)
-        .map(|start| start + STATE_MARK.len() + body.len())
-}
-
-/// Compute character spans `(start, end)` of each option line inside the rendered prompt
-/// (used by `PointerReadout` in `omlab/VLX-Decide-1.0-2B`).
-pub fn option_char_spans(
-    rendered: &str,
-    question: &DecisionQuestion,
-    codes: &[String],
-) -> Vec<(usize, usize)> {
-    let mut spans = Vec::with_capacity(question.options.len());
-    let options_marker = "\nOptions:\n";
-    let mut search_from = rendered
-        .find(options_marker)
-        .map(|i| i + options_marker.len())
-        .unwrap_or(0);
-
-    for (code, (key, desc)) in codes.iter().zip(question.options.iter()) {
-        let line = if desc.is_empty() {
-            format!("{code}: {key}")
-        } else {
-            format!("{code}: {key}: {desc}")
-        };
-        if let Some(rel) = rendered[search_from..].find(&line) {
-            let start = search_from + rel;
-            let end = start + line.len();
-            spans.push((start, end));
-            search_from = end;
-        } else {
-            spans.push((0, 0));
-        }
-    }
-    spans
+    Ok(render_chat_prompt(question, codes, cfg)?
+        .parts
+        .iter()
+        .map(|p| match p {
+            PromptPart::Control(s) => *s,
+            PromptPart::Text(s) => s.as_str(),
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -141,12 +244,15 @@ mod tests {
             .contains("<|vision_start|><|image_pad|><|vision_end|>State:\nWindow: Settings"));
         assert!(rendered.contains("A: opt_0: Save [100, 200, 200, 250]"));
         assert!(rendered.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
-        assert!(state_end_char(&rendered, &q.state).is_some());
-        let spans = option_char_spans(&rendered, &q, &codes);
-        assert_eq!(spans.len(), 2);
-        assert_eq!(
-            &rendered[spans[0].0..spans[0].1],
-            "A: opt_0: Save [100, 200, 200, 250]"
-        );
+        for num_images in [0, 1] {
+            let parts = render_chat_prompt(&q, &codes, &PromptConfig { num_images }).unwrap();
+            let PromptPart::Text(user) = &parts.parts[parts.user_part] else {
+                panic!("the user turn is text");
+            };
+            assert!(user[..parts.state_end].ends_with("State:\nWindow: Settings"));
+            assert_eq!(parts.option_spans.len(), 2);
+            let (s, e) = parts.option_spans[0];
+            assert_eq!(&user[s..e], "A: opt_0: Save [100, 200, 200, 250]");
+        }
     }
 }

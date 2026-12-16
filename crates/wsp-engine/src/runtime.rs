@@ -1,17 +1,17 @@
-use crate::config::{DecisionConfig, ModelConfig};
+use crate::cache::{image_key, prefix_key, CacheStats, ScreenCache, VisionFeatures};
+use crate::config::{AttentionMode, DecisionConfig, ModelConfig};
+use crate::fingerprint::checkpoint_fingerprint;
 use crate::image_prep::{preprocess_image, ImageProfile};
 use crate::model::Qwen35DecisionModel;
-use anyhow::{Context, Result};
+use crate::safe_text::SafeTokenizer;
+use anyhow::Result;
 use candle_core::{DType, Device, Tensor};
 use image::DynamicImage;
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
-use tokenizers::Tokenizer;
 use wsp_core::memory::MemoryTracker;
-use wsp_core::prompt::{
-    format_chat_prompt, option_char_spans, state_end_char, DecisionQuestion, PromptConfig,
-};
+use wsp_core::prompt::{render_chat_prompt, DecisionQuestion, PromptConfig};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceChoice {
@@ -22,13 +22,16 @@ pub enum DeviceChoice {
 }
 
 impl DeviceChoice {
-    pub fn from_str_name(s: &str) -> Self {
-        match s.to_ascii_lowercase().as_str() {
+    /// Parse a device name. An unknown name is an error: silently falling back to `auto` would
+    /// report results under a device nobody asked for.
+    pub fn from_str_name(s: &str) -> Result<Self> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
             "cpu" => Self::Cpu,
             "metal" | "mps" => Self::Metal,
             "cuda" => Self::Cuda,
-            _ => Self::Auto,
-        }
+            "auto" => Self::Auto,
+            _ => anyhow::bail!("unknown device '{s}' (expected auto, cpu, metal or cuda)"),
+        })
     }
 
     pub fn resolve(self) -> Result<(Device, DType, &'static str)> {
@@ -96,16 +99,26 @@ pub struct DecisionOutput {
     pub last_hidden: Option<Vec<f32>>,
 }
 
+/// How a decision runs through the backbone. All paths give the same result up to rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ForwardPath {
+    /// Reuse what earlier questions about the same screen computed.
+    Cached,
+    /// One pass over the whole prompt, nothing reused; `original` runs the layers as they were before the fused scan.
+    Whole { original: bool },
+}
+
 pub struct DecisionEngine {
     pub model_dir: PathBuf,
     pub model_name: String,
-    pub checkpoint_sha256: String,
+    fingerprint: OnceLock<String>,
     pub device_name: String,
     pub decision_cfg: DecisionConfig,
     pub model: Qwen35DecisionModel,
-    pub tokenizer: Tokenizer,
+    pub tokenizer: SafeTokenizer,
     pub image_profile: ImageProfile,
     pub memory: MemoryTracker,
+    cache: ScreenCache,
 }
 
 impl DecisionEngine {
@@ -115,11 +128,7 @@ impl DecisionEngine {
         let (device, dtype, device_name) = opts.device.resolve()?;
         let model_cfg = ModelConfig::from_dir(&dir)?;
         let decision_cfg = DecisionConfig::from_dir(&dir)?;
-        let tok_path = dir.join("tokenizer.json");
-        let tokenizer = Tokenizer::from_file(&tok_path)
-            .map_err(|e| anyhow::anyhow!("failed to load tokenizer {}: {e}", tok_path.display()))?;
-
-        let checkpoint_sha256 = hash_file_head(&dir.join("model.safetensors"))?;
+        let tokenizer = SafeTokenizer::from_file(&dir.join("tokenizer.json"))?;
         let model_name = dir
             .file_name()
             .and_then(|s| s.to_str())
@@ -132,22 +141,118 @@ impl DecisionEngine {
         Ok(Self {
             model_dir: dir,
             model_name,
-            checkpoint_sha256,
+            fingerprint: OnceLock::new(),
             device_name: device_name.to_string(),
             decision_cfg,
             model,
             tokenizer,
             image_profile: opts.image_profile,
             memory,
+            cache: ScreenCache::default(),
         })
     }
 
-    /// Run a single-forward-pass decision over `question` with an optional screenshot `image`.
+    /// Full-content fingerprint of the checkpoint. Hashing 4.4 GB takes seconds, so it is computed
+    /// on first use and kept.
+    pub fn checkpoint_sha256(&self) -> Result<String> {
+        if let Some(f) = self.fingerprint.get() {
+            return Ok(f.clone());
+        }
+        let f = checkpoint_fingerprint(&self.model_dir)?;
+        Ok(self.fingerprint.get_or_init(|| f).clone())
+    }
+
+    pub fn cache_stats(&self) -> CacheStats {
+        self.cache.stats()
+    }
+
+    pub fn clear_caches(&self) {
+        self.cache.clear();
+    }
+
+    /// Decide `question` about an optional screenshot without generating any token.
+    ///
+    /// Vision features and the layer states of the screen are cached, so further questions about
+    /// the same screen only pay for their own tokens.
     pub fn decide(
         &self,
         question: &DecisionQuestion,
         image: Option<&DynamicImage>,
         capture_hidden: bool,
+    ) -> Result<DecisionOutput> {
+        self.run(question, image, capture_hidden, ForwardPath::Cached)
+    }
+
+    /// The same decision in one pass without any cache.
+    pub fn decide_uncached(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+    ) -> Result<DecisionOutput> {
+        let path = ForwardPath::Whole { original: false };
+        self.run(question, image, false, path)
+    }
+
+    /// The original implementation: no cache and the single-threaded scan. Only for measuring.
+    pub fn decide_reference(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+    ) -> Result<DecisionOutput> {
+        let path = ForwardPath::Whole { original: true };
+        self.run(question, image, false, path)
+    }
+
+    fn vision_features(
+        &self,
+        image: &DynamicImage,
+        use_cache: bool,
+        original: bool,
+    ) -> Result<Option<VisionFeatures>> {
+        let (Some(vision), Some(vc)) = (&self.model.vision, &self.model.cfg.vision_config) else {
+            return Ok(None);
+        };
+        anyhow::ensure!(
+            image.width() > 0 && image.height() > 0,
+            "the screenshot is empty"
+        );
+        let key = if use_cache {
+            let key = image_key(image, self.image_profile.max_pixels());
+            if let Some(hit) = self.cache.vision(&key) {
+                return Ok(Some(hit));
+            }
+            key
+        } else {
+            Default::default()
+        };
+        let prep = preprocess_image(
+            image,
+            vc.patch_size,
+            vc.temporal_patch_size,
+            vc.spatial_merge_size,
+            self.image_profile,
+            &self.model.device,
+        )?;
+        let value = VisionFeatures {
+            key,
+            features: vision.forward(&prep.pixel_values, prep.grid_thw, !original)?,
+            merged_grid: (
+                prep.grid_thw.1 / vc.spatial_merge_size,
+                prep.grid_thw.2 / vc.spatial_merge_size,
+            ),
+        };
+        if use_cache {
+            self.cache.put_vision(value.clone());
+        }
+        Ok(Some(value))
+    }
+
+    fn run(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+        capture_hidden: bool,
+        path: ForwardPath,
     ) -> Result<DecisionOutput> {
         let start = Instant::now();
         let num_options = question.options.len();
@@ -156,102 +261,86 @@ impl DecisionEngine {
             "invalid option count: {num_options}"
         );
 
-        let use_image = image.is_some() && self.model.vision.is_some();
-        let prompt = format_chat_prompt(
+        let original_path = path == ForwardPath::Whole { original: true };
+        let use_cache = path == ForwardPath::Cached;
+        let vision = match image {
+            Some(img) => self.vision_features(img, use_cache, original_path)?,
+            None => None,
+        };
+        let prompt = render_chat_prompt(
             question,
             &self.decision_cfg.codes,
             &PromptConfig {
-                num_images: if use_image { 1 } else { 0 },
+                num_images: vision.is_some() as usize,
             },
         )?;
+        let encoded = self.tokenizer.encode_prompt(&prompt)?;
 
-        // Preprocess image & compute vision embeddings if present
-        let (vision_embeds, grid_merged_hw) =
-            if let (Some(img), Some(vis)) = (image, self.model.vision.as_ref()) {
-                let vc = self.model.cfg.vision_config.as_ref().unwrap();
-                let prep = preprocess_image(
-                    img,
-                    vc.patch_size,
-                    vc.temporal_patch_size,
-                    vc.spatial_merge_size,
-                    self.image_profile,
-                    &self.model.device,
-                )?;
-                let feats = vis.forward(&prep.pixel_values, prep.grid_thw)?;
-                let mh = prep.grid_thw.1 / vc.spatial_merge_size;
-                let mw = prep.grid_thw.2 / vc.spatial_merge_size;
-                (Some(feats), Some((mh, mw)))
-            } else {
-                (None, None)
-            };
-
-        // Tokenize prompt with character offsets
-        let enc = self
-            .tokenizer
-            .encode(prompt.as_str(), false)
-            .map_err(|e| anyhow::anyhow!("tokenizer encode failed: {e}"))?;
-        let raw_ids = enc.get_ids();
-        let raw_offsets = enc.get_offsets();
-
-        // Compute state_end_char for prefix_bidir and option_char_spans for PointerReadout
-        let state_end = state_end_char(&prompt, &question.state);
-        let opt_spans = option_char_spans(&prompt, question, &self.decision_cfg.codes);
-
-        // Expand <|image_pad|> into mh * mw tokens and build 3D MRoPE positions
+        // Expand <|image_pad|> into one token per merged patch and build 3D MRoPE positions.
         let image_tok = self.model.cfg.image_token_id;
-        let mut expanded_ids: Vec<u32> = Vec::with_capacity(raw_ids.len() + 512);
-        let mut positions_3d: Vec<[u32; 3]> = Vec::with_capacity(raw_ids.len() + 512);
-        let mut expanded_state_len: Option<usize> = None;
-        let mut option_last_tok: Vec<Option<usize>> = vec![None; num_options];
-
-        let mut cur_pos = 0u32;
-        for (idx, &tok) in raw_ids.iter().enumerate() {
-            let (c_start, c_end) = raw_offsets[idx];
-            if let Some(se) = state_end {
-                if expanded_state_len.is_none() && c_end > se {
-                    expanded_state_len = Some(expanded_ids.len());
-                }
-            }
-
-            if tok == image_tok {
-                if let Some((mh, mw)) = grid_merged_hw {
-                    let base = cur_pos;
+        let mut ids: Vec<u32> = Vec::with_capacity(encoded.ids.len() + 512);
+        let mut positions: Vec<[u32; 3]> = Vec::with_capacity(encoded.ids.len() + 512);
+        let mut pos = 0u32;
+        let mut added = 0usize; // extra tokens from the expansion; the image precedes all text
+        for &tok in &encoded.ids {
+            match &vision {
+                Some(v) if tok == image_tok => {
+                    let (mh, mw) = v.merged_grid;
                     for h in 0..mh {
                         for w in 0..mw {
-                            expanded_ids.push(image_tok);
-                            positions_3d.push([base, base + h as u32, base + w as u32]);
+                            ids.push(image_tok);
+                            positions.push([pos, pos + h as u32, pos + w as u32]);
                         }
                     }
-                    cur_pos = base + (mh.max(mw) as u32);
-                    continue;
+                    pos += mh.max(mw) as u32;
+                    added += mh * mw - 1;
                 }
-            }
-
-            let new_tok_idx = expanded_ids.len();
-            expanded_ids.push(tok);
-            positions_3d.push([cur_pos, cur_pos, cur_pos]);
-            cur_pos += 1;
-
-            // Track last token index for each option span (for VLX-Decide PointerReadout)
-            for (opt_i, &(os, oe)) in opt_spans.iter().enumerate() {
-                if oe > os && c_start >= os && c_end <= oe {
-                    option_last_tok[opt_i] = Some(new_tok_idx);
+                _ => {
+                    ids.push(tok);
+                    positions.push([pos; 3]);
+                    pos += 1;
                 }
             }
         }
+        let seq_len = ids.len();
+        let state_len = encoded.state_len + added;
+        let features = vision.as_ref().map(|v| &v.features);
+        let mode = self.decision_cfg.attention_mode;
 
-        let seq_len = expanded_ids.len();
-        let hidden = self.model.forward_hidden(
-            &expanded_ids,
-            vision_embeds.as_ref(),
-            &positions_3d,
-            self.decision_cfg.attention_mode,
-            expanded_state_len,
-        )?; // [1, L, D]
+        // `hidden` covers the tokens from `offset` to the end of the prompt.
+        let (hidden, offset) = if use_cache && mode == AttentionMode::PrefixBidir {
+            let key = prefix_key(vision.as_ref().map(|v| &v.key), &ids[..state_len]);
+            let prefix = match self.cache.prefix(&key) {
+                Some(hit) => hit,
+                None => {
+                    let computed = Arc::new(self.model.forward_prefix(
+                        &ids[..state_len],
+                        features,
+                        &positions[..state_len],
+                    )?);
+                    self.cache.put_prefix(key, computed.clone());
+                    computed
+                }
+            };
+            let hidden =
+                self.model
+                    .forward_suffix(&prefix, &ids[state_len..], &positions[state_len..])?;
+            (hidden, state_len)
+        } else {
+            let hidden = self.model.forward_hidden(
+                &ids,
+                features,
+                &positions,
+                mode,
+                Some(state_len),
+                original_path,
+            )?;
+            (hidden, 0)
+        };
 
         // Last token hidden state [D] in F32
         let last_h = hidden
-            .narrow(1, seq_len - 1, 1)?
+            .narrow(1, seq_len - 1 - offset, 1)?
             .squeeze(0)?
             .squeeze(0)?
             .to_dtype(DType::F32)?;
@@ -265,9 +354,9 @@ impl DecisionEngine {
             let h2d = hidden.squeeze(0)?.to_dtype(DType::F32)?; // [L, D]
             let d = h2d.dim(1)?;
             let mut opt_rows: Vec<Tensor> = Vec::with_capacity(num_options);
-            for opt_tok in &option_last_tok {
-                if let Some(pos) = opt_tok {
-                    opt_rows.push(h2d.narrow(0, *pos, 1)?);
+            for opt_tok in &encoded.option_last_token {
+                if let Some(tok) = opt_tok {
+                    opt_rows.push(h2d.narrow(0, tok + added - offset, 1)?);
                 } else {
                     opt_rows.push(Tensor::zeros((1, d), DType::F32, &self.model.device)?);
                 }
@@ -321,18 +410,4 @@ impl DecisionEngine {
             last_hidden,
         })
     }
-}
-
-/// Fast content fingerprint (SHA-256 of first 4MB + file size) for checkpoint identification.
-pub fn hash_file_head(path: &Path) -> Result<String> {
-    use std::io::Read;
-    let meta =
-        std::fs::metadata(path).with_context(|| format!("failed to stat {}", path.display()))?;
-    let mut f = std::fs::File::open(path)?;
-    let mut buf = vec![0u8; (4 * 1024 * 1024).min(meta.len() as usize)];
-    f.read_exact(&mut buf)?;
-    let mut hasher = Sha256::new();
-    hasher.update(meta.len().to_le_bytes());
-    hasher.update(&buf);
-    Ok(hex::encode(hasher.finalize()))
 }

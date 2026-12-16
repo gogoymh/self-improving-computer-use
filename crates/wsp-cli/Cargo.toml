@@ -26,4 +26,5 @@ wsp-core = { path = "../wsp-core" }
 wsp-engine = { path = "../wsp-engine" }
 wsp-bench = { path = "../wsp-bench" }
 wsp-wsp = { path = "../wsp-wsp" }
+wsp-mcp = { path = "../wsp-mcp" }
 wsp-publish = { path = "../wsp-publish" }

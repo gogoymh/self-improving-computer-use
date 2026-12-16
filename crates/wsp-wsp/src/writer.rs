@@ -1,12 +1,13 @@
-use crate::inspect::compute_view_stats;
-use crate::ir::{TargetFile, WeightEditOp, WeightEditRecipe};
+use crate::ir::{TargetFile, WeightEditOp, WeightEditRecipe, RECIPE_SCHEMA};
+use crate::safety::{check_paths, identify_checkpoint, Staging, MARKER_FILE};
 use anyhow::{Context, Result};
 use half::{bf16, f16};
 use memmap2::Mmap;
+use rayon::prelude::*;
 use safetensors::tensor::{Dtype, TensorView};
 use safetensors::SafeTensors;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -19,103 +20,161 @@ pub struct SchemaCheckResult {
     pub nan_inf_tensors: Vec<String>,
 }
 
-/// Copy-on-write layer-streaming application of a `WeightEditRecipe` from `base_dir` to `out_dir`.
+/// Apply a `WeightEditRecipe` to `base_dir` and put the result at `out_dir`.
 ///
-/// Unmodified `.safetensors` files are symlinked or hardlinked (copy-on-write) to avoid duplicating
-/// 4.4GB on disk/RAM; modified `.safetensors` files are streamed tensor-by-tensor directly from mmap
-/// into a temporary file, checked for NaN/Inf, and atomically renamed.
+/// Unmodified `.safetensors` files are linked to save 4.4 GB of disk; modified ones are streamed
+/// tensor by tensor. Everything is checked and written in a staging directory next to `out_dir`,
+/// which is then swapped in with a rename: `out_dir` either keeps its old content or has the
+/// complete new checkpoint. `base_dir` is never written to.
+///
+/// Returns `passed: false` without touching `out_dir` when a tensor contains NaN or Inf, also one
+/// that the recipe did not change. Any other problem is an error.
 pub fn apply_recipe_cow(
     base_dir: &Path,
     out_dir: &Path,
     recipe: &WeightEditRecipe,
 ) -> Result<SchemaCheckResult> {
-    fs::create_dir_all(out_dir)?;
+    check_paths(base_dir, out_dir)?;
+    validate_recipe(base_dir, recipe)?;
+    let staging = Staging::create(out_dir, recipe)?;
+    let check = write_checkpoint(base_dir, staging.path(), recipe)?;
+    if check.passed {
+        staging.commit(out_dir)?;
+    }
+    Ok(check)
+}
 
-    // Copy small metadata/config/tokenizer/code files from base_dir
+fn target_of(op: &WeightEditOp) -> Option<TargetFile> {
+    match op {
+        WeightEditOp::Scale { target_file, .. }
+        | WeightEditOp::RowScale { target_file, .. }
+        | WeightEditOp::RowNormalize { target_file, .. }
+        | WeightEditOp::ColumnScale { target_file, .. }
+        | WeightEditOp::VectorAffine { target_file, .. }
+        | WeightEditOp::LowRankDelta { target_file, .. }
+        | WeightEditOp::PruneMagnitude { target_file, .. } => Some(*target_file),
+        WeightEditOp::TemperatureSet { .. } => None,
+    }
+}
+
+/// Reject a recipe that does not fit `base_dir` before anything is written.
+pub fn validate_recipe(base_dir: &Path, recipe: &WeightEditRecipe) -> Result<()> {
+    anyhow::ensure!(
+        recipe.schema_version == RECIPE_SCHEMA,
+        "recipe schema_version is '{}', expected '{RECIPE_SCHEMA}'",
+        recipe.schema_version
+    );
+    let base = identify_checkpoint(base_dir)?;
+    anyhow::ensure!(
+        recipe.base_model == base,
+        "recipe is for base model '{}' but {} is '{base}'",
+        recipe.base_model,
+        base_dir.display()
+    );
+
+    let mut tensors: HashMap<&str, HashSet<String>> = HashMap::new();
+    for op in &recipe.ops {
+        if let WeightEditOp::TemperatureSet { temperature } = op {
+            anyhow::ensure!(
+                temperature.is_finite() && *temperature > 0.0,
+                "temperature must be a positive number, got {temperature}"
+            );
+            anyhow::ensure!(
+                base_dir.join("decision_config.json").is_file(),
+                "the recipe sets a temperature but the base has no decision_config.json"
+            );
+        }
+        let (Some(target), Some(tensor)) = (target_of(op), op_tensor_name(op)) else {
+            continue;
+        };
+        let file = target.filename();
+        if !tensors.contains_key(file) {
+            let path = base_dir.join(file);
+            anyhow::ensure!(
+                path.is_file(),
+                "the recipe edits {file}, which the base does not have"
+            );
+            let mmap = unsafe { Mmap::map(&File::open(&path)?)? };
+            let names = SafeTensors::deserialize(&mmap)?
+                .names()
+                .into_iter()
+                .map(|n| n.to_string())
+                .collect();
+            tensors.insert(file, names);
+        }
+        anyhow::ensure!(
+            tensors[file].contains(tensor),
+            "the recipe edits unknown tensor '{tensor}' in {file}"
+        );
+    }
+    Ok(())
+}
+
+fn write_checkpoint(
+    base_dir: &Path,
+    out_dir: &Path,
+    recipe: &WeightEditRecipe,
+) -> Result<SchemaCheckResult> {
+    let mut weight_files = Vec::new();
     for entry in fs::read_dir(base_dir)? {
         let entry = entry?;
-        let fname = entry.file_name();
-        let fname_str = fname.to_string_lossy();
         let src = entry.path();
-        let dst = out_dir.join(&fname);
-        if src.is_dir() || fname_str.ends_with(".safetensors") {
+        let name = entry.file_name();
+        let name = name.to_string_lossy().into_owned();
+        // The marker is written by the staging step. The manifest holds hashes of the base files;
+        // `model_publish` writes the one that fits the edited checkpoint.
+        if src.is_dir() || name == MARKER_FILE || name == "MODEL_MANIFEST.json" {
             continue;
         }
+        if name.ends_with(".safetensors") {
+            weight_files.push(name);
+            continue;
+        }
+        let dst = out_dir.join(&name);
         fs::copy(&src, &dst)
             .with_context(|| format!("failed to copy {} -> {}", src.display(), dst.display()))?;
     }
+    weight_files.sort();
 
-    // Group tensor ops by target file
-    let mut ops_by_file: HashMap<String, Vec<&WeightEditOp>> = HashMap::new();
-    let mut new_temperature: Option<f32> = None;
-    for op in &recipe.ops {
-        match op {
-            WeightEditOp::Scale { target_file, .. }
-            | WeightEditOp::RowScale { target_file, .. }
-            | WeightEditOp::RowNormalize { target_file, .. }
-            | WeightEditOp::ColumnScale { target_file, .. }
-            | WeightEditOp::VectorAffine { target_file, .. }
-            | WeightEditOp::LowRankDelta { target_file, .. }
-            | WeightEditOp::PruneMagnitude { target_file, .. } => {
-                ops_by_file
-                    .entry(target_file.filename().to_string())
-                    .or_default()
-                    .push(op);
-            }
-            WeightEditOp::TemperatureSet { temperature } => {
-                new_temperature = Some(*temperature);
-            }
-        }
+    let temperature = recipe.ops.iter().rev().find_map(|op| match op {
+        WeightEditOp::TemperatureSet { temperature } => Some(*temperature),
+        _ => None,
+    });
+    if let Some(temperature) = temperature {
+        let path = out_dir.join("decision_config.json");
+        let mut config: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        config["temperature"] = serde_json::json!(temperature);
+        // Replace rather than rewrite: a copy can inherit read-only permissions.
+        fs::remove_file(&path)?;
+        fs::write(&path, serde_json::to_string_pretty(&config)?)?;
     }
 
-    if let Some(temp) = new_temperature {
-        let dc_path = out_dir.join("decision_config.json");
-        if dc_path.is_file() {
-            let mut val: serde_json::Value = serde_json::from_str(&fs::read_to_string(&dc_path)?)?;
-            val["temperature"] = serde_json::json!(temp);
-            fs::write(&dc_path, serde_json::to_string_pretty(&val)?)?;
-        }
-    }
-
-    // Handle each safetensors file in base_dir
-    let mut all_passed = true;
     let mut total_tensors = 0usize;
     let mut mismatched_keys = Vec::new();
     let mut nan_inf_tensors = Vec::new();
-
-    for target in [TargetFile::Model, TargetFile::Readout, TargetFile::Pointer] {
-        let fname = target.filename();
-        let src = base_dir.join(fname);
-        if !src.is_file() {
-            continue;
-        }
-        let dst = out_dir.join(fname);
-        if let Some(ops) = ops_by_file.get(fname) {
-            stream_edit_safetensors(&src, &dst, ops)?;
-            let check = verify_schema_integrity(&src, &dst)?;
-            total_tensors += check.total_tensors;
-            if !check.passed {
-                all_passed = false;
-            }
-            mismatched_keys.extend(check.mismatched_keys);
-            nan_inf_tensors.extend(check.nan_inf_tensors);
-        } else {
-            // Copy-on-write: hardlink or symlink unmodified large safetensors to save disk & RAM
-            if dst.exists() || dst.symlink_metadata().is_ok() {
-                let _ = fs::remove_file(&dst);
-            }
+    for name in &weight_files {
+        let (src, dst) = (base_dir.join(name), out_dir.join(name));
+        let ops: Vec<&WeightEditOp> = recipe
+            .ops
+            .iter()
+            .filter(|op| target_of(op).is_some_and(|t| t.filename() == name))
+            .collect();
+        if ops.is_empty() {
             #[cfg(unix)]
             std::os::unix::fs::symlink(fs::canonicalize(&src)?, &dst)?;
-            #[cfg(windows)]
+            #[cfg(not(unix))]
             fs::hard_link(&src, &dst).or_else(|_| fs::copy(&src, &dst).map(|_| ()))?;
-
-            let st_check = verify_schema_integrity(&src, &dst)?;
-            total_tensors += st_check.total_tensors;
+        } else {
+            stream_edit_safetensors(&src, &dst, &ops)?;
         }
+        let check = verify_schema_integrity(&src, &dst)?;
+        total_tensors += check.total_tensors;
+        mismatched_keys.extend(check.mismatched_keys);
+        nan_inf_tensors.extend(check.nan_inf_tensors.iter().map(|t| format!("{name}: {t}")));
     }
 
     Ok(SchemaCheckResult {
-        passed: all_passed && mismatched_keys.is_empty() && nan_inf_tensors.is_empty(),
+        passed: mismatched_keys.is_empty() && nan_inf_tensors.is_empty(),
         total_tensors,
         mismatched_keys,
         nan_inf_tensors,
@@ -140,6 +199,14 @@ pub fn stream_edit_safetensors(
 
     let mut names: Vec<String> = st.names().into_iter().map(|s| s.to_string()).collect();
     names.sort();
+    for op in ops {
+        let tensor = op_tensor_name(op).context("operation has no target tensor")?;
+        anyhow::ensure!(
+            names.iter().any(|n| n == tensor),
+            "unknown tensor '{tensor}' in {}",
+            src_path.display()
+        );
+    }
 
     // Build new header layout with exact same tensor sizes/dtypes/shapes
     let mut new_header = serde_json::Map::new();
@@ -153,7 +220,7 @@ pub fn stream_edit_safetensors(
         let view = st.tensor(name)?;
         let nbytes = view.data().len();
         let entry = serde_json::json!({
-            "dtype": dtype_to_str(view.dtype()),
+            "dtype": dtype_to_str(view.dtype())?,
             "shape": view.shape(),
             "data_offsets": [offset, offset + nbytes],
         });
@@ -190,15 +257,14 @@ pub fn stream_edit_safetensors(
                 for op in matching_ops {
                     apply_op_f32(&mut f32_buf, shape, op)?;
                 }
-                // Check NaN/Inf immediately before writing
-                for (idx, &v) in f32_buf.iter().enumerate() {
-                    if !v.is_finite() {
-                        anyhow::bail!(
-                            "NaN/Inf produced in tensor '{name}' at index {idx} during WSP edit"
-                        );
-                    }
-                }
                 let encoded = encode_from_f32(dtype, &f32_buf)?;
+                // Check the stored values: a finite F32 can overflow to Inf in BF16 or F16.
+                let (nan, inf) = count_non_finite(*dtype, &encoded);
+                anyhow::ensure!(
+                    nan + inf == 0,
+                    "NaN/Inf produced in tensor '{name}' during WSP edit (nan={nan}, inf={inf} \
+                     after conversion to {dtype:?})"
+                );
                 anyhow::ensure!(
                     encoded.len() == *nbytes,
                     "encoded byte length mismatch for {name}: {} != {nbytes}",
@@ -208,6 +274,7 @@ pub fn stream_edit_safetensors(
             }
         }
         writer.flush()?;
+        writer.get_ref().sync_all()?;
     }
 
     fs::rename(&tmp_path, dst_path)?;
@@ -242,11 +309,9 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
             anyhow::ensure!(shape.len() == 2, "RowScale requires 2D tensor");
             let cols = shape[1];
             for &r in row_indices {
-                if r < shape[0] {
-                    let row = &mut buf[r * cols..(r + 1) * cols];
-                    for v in row.iter_mut() {
-                        *v *= *factor;
-                    }
+                anyhow::ensure!(r < shape[0], "RowScale row {r} of {}", shape[0]);
+                for v in &mut buf[r * cols..(r + 1) * cols] {
+                    *v *= *factor;
                 }
             }
         }
@@ -260,8 +325,11 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
             anyhow::ensure!(shape.len() == 2, "RowNormalize requires 2D tensor");
             let rows = shape[0];
             let cols = shape[1];
-            let r0 = (*row_start).min(rows);
-            let r1 = (*row_end).min(rows);
+            let (r0, r1) = (*row_start, *row_end);
+            anyhow::ensure!(
+                r0 < r1 && r1 <= rows,
+                "RowNormalize rows {r0}..{r1} of {rows}"
+            );
             if r1 > r0 {
                 let count = (r1 - r0) as f32;
                 if center_alpha.abs() > 0.0 {
@@ -422,8 +490,8 @@ fn encode_from_f32(dtype: &Dtype, data: &[f32]) -> Result<Vec<u8>> {
     }
 }
 
-fn dtype_to_str(d: Dtype) -> &'static str {
-    match d {
+fn dtype_to_str(d: Dtype) -> Result<&'static str> {
+    Ok(match d {
         Dtype::F32 => "F32",
         Dtype::F16 => "F16",
         Dtype::BF16 => "BF16",
@@ -437,11 +505,61 @@ fn dtype_to_str(d: Dtype) -> &'static str {
         Dtype::U32 => "U32",
         Dtype::U64 => "U64",
         Dtype::BOOL => "BOOL",
-        _ => "F32",
+        other => anyhow::bail!("unsupported tensor dtype {other:?}"),
+    })
+}
+
+/// Count NaN and Inf in raw little-endian tensor data, on all cores.
+fn count_non_finite(dtype: Dtype, raw: &[u8]) -> (usize, usize) {
+    /// `exponent` selects the bits that are all set only in NaN and Inf.
+    fn count<const N: usize>(
+        raw: &[u8],
+        to_bits: impl Fn([u8; N]) -> u64 + Sync,
+        exponent: u64,
+        mantissa: u64,
+    ) -> (usize, usize) {
+        raw.par_chunks(N << 18)
+            .map(|chunk| {
+                let (mut non_finite, mut nan) = (0usize, 0usize);
+                for bytes in chunk.chunks_exact(N) {
+                    let bits = to_bits(bytes.try_into().expect("chunk has N bytes"));
+                    let special = bits & exponent == exponent;
+                    non_finite += usize::from(special);
+                    nan += usize::from(special && bits & mantissa != 0);
+                }
+                (nan, non_finite - nan)
+            })
+            .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+    }
+    let u16_bits = |b: [u8; 2]| u64::from(u16::from_le_bytes(b));
+    match dtype {
+        Dtype::F64 => count::<8>(raw, u64::from_le_bytes, 0x7FF << 52, (1 << 52) - 1),
+        Dtype::F32 => {
+            let bits = |b: [u8; 4]| u64::from(u32::from_le_bytes(b));
+            count::<4>(raw, bits, 0xFF << 23, (1 << 23) - 1)
+        }
+        Dtype::BF16 => count::<2>(raw, u16_bits, 0xFF << 7, (1 << 7) - 1),
+        Dtype::F16 => count::<2>(raw, u16_bits, 0x1F << 10, (1 << 10) - 1),
+        _ => (0, 0),
     }
 }
 
-/// Verify 100% schema integrity (tensor keys, shapes, dtypes) and absence of NaN/Inf.
+fn non_finite_tensors(st: &SafeTensors<'_>) -> Result<Vec<String>> {
+    let mut names = st.names();
+    names.sort();
+    let mut bad = Vec::new();
+    for name in names {
+        let view = st.tensor(name)?;
+        let (nan, inf) = count_non_finite(view.dtype(), view.data());
+        if nan + inf > 0 {
+            bad.push(format!("{name}: nan={nan}, inf={inf}"));
+        }
+    }
+    Ok(bad)
+}
+
+/// Verify schema integrity (tensor keys, shapes, dtypes) and scan every value for NaN/Inf,
+/// whatever the file size.
 pub fn verify_schema_integrity(base_path: &Path, edited_path: &Path) -> Result<SchemaCheckResult> {
     let f1 = File::open(base_path)?;
     let m1 = unsafe { Mmap::map(&f1)? };
@@ -457,8 +575,6 @@ pub fn verify_schema_integrity(base_path: &Path, edited_path: &Path) -> Result<S
     keys2.sort();
 
     let mut mismatched = Vec::new();
-    let mut nan_inf = Vec::new();
-
     if keys1 != keys2 {
         mismatched.push(format!(
             "key set mismatch: base has {}, edited has {}",
@@ -481,21 +597,7 @@ pub fn verify_schema_integrity(base_path: &Path, edited_path: &Path) -> Result<S
         }
     }
 
-    // Check NaN/Inf on edited file if it's small (<= 100MB) or always check modified tensors
-    let meta = fs::metadata(edited_path)?;
-    if meta.len() <= 100 * 1024 * 1024 {
-        for k in &keys2 {
-            let v2 = st2.tensor(k)?;
-            let stats = compute_view_stats(k, v2.dtype(), v2.shape(), v2.data());
-            if stats.nan_count > 0 || stats.inf_count > 0 {
-                nan_inf.push(format!(
-                    "{k}: nan={}, inf={}",
-                    stats.nan_count, stats.inf_count
-                ));
-            }
-        }
-    }
-
+    let nan_inf = non_finite_tensors(&st2)?;
     Ok(SchemaCheckResult {
         passed: mismatched.is_empty() && nan_inf.is_empty(),
         total_tensors: keys2.len(),
@@ -509,18 +611,7 @@ pub fn verify_no_nan_inf(path: &Path) -> Result<Vec<String>> {
     let f = File::open(path)?;
     let m = unsafe { Mmap::map(&f)? };
     let st = SafeTensors::deserialize(&m)?;
-    let mut bad = Vec::new();
-    for name in st.names() {
-        let v = st.tensor(name)?;
-        let stats = compute_view_stats(name, v.dtype(), v.shape(), v.data());
-        if stats.nan_count > 0 || stats.inf_count > 0 {
-            bad.push(format!(
-                "{name}: nan={}, inf={}",
-                stats.nan_count, stats.inf_count
-            ));
-        }
-    }
-    Ok(bad)
+    non_finite_tensors(&st)
 }
 
 /// Helper to create a tiny synthetic safetensors file for unit tests.

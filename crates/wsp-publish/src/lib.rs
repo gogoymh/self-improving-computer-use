@@ -1,3 +1,5 @@
+pub mod manifest;
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -43,6 +45,14 @@ const REQUIRED_D3_FILES: &[&str] = &[
 ];
 
 const NOTICE_MODIFICATION_MARKER: &str = "Derivative Work Modification Notice";
+
+/// Write a package file. A link is replaced, not followed: it could point into the base model.
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    if path.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+        fs::remove_file(path)?;
+    }
+    fs::write(path, text).with_context(|| format!("failed to write {}", path.display()))
+}
 
 /// Detect whether a checkpoint descends from `vllm-sr/d3.1-nano` (Apache 2.0) or `omlab/VLX-Decide-1.0-2B` (omai-1.0).
 pub fn detect_lineage(checkpoint_dir: &Path) -> Result<String> {
@@ -258,6 +268,18 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "- **Test Margin vs. Best Baseline**: `{pp:+.2}` percentage points (`{rel:+.1}%` relative)\n\n"
             ));
         }
+        for c in &rep.test_paired_comparisons {
+            md.push_str(&format!(
+                "- **vs. {}**: {} (exact McNemar `p = {:.4}`, {} paired samples)\n",
+                c.baseline, c.verdict, c.p_value, c.pairs
+            ));
+        }
+        if rep.test_paired_comparisons.is_empty() {
+            md.push_str(
+                "- Significance was not tested for this report: it has no per-sample outcomes.\n",
+            );
+        }
+        md.push('\n');
 
         md.push_str(&format!(
             "| Benchmark | VLX-Decide-2B | d3.1-nano | {short_name} |\n\
@@ -389,6 +411,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Spac
                 "> **Notes**:\n\
 > - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = {total_n}` total, `seed = {seed}`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).\n\
 > - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).\n\
+> - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.\n\
 > - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/free-computer-use/blob/main/reports/wsp-v1-report.json).\n\n"
             ));
 
@@ -544,8 +567,10 @@ fn ensure_notice_modification_addendum(checkpoint_dir: &Path, repo_id: &str) -> 
 the Preconquer wsp-cu-dm Rust engine. Modified files: {mod_short}.\n\
 Upstream Python compatibility files, Apache 2.0 LICENSE, and all attribution notices above are preserved.\n"
     );
-    fs::write(&notice_path, format!("{}{}", existing.trim_end(), addendum))?;
-    Ok(())
+    write_file(
+        &notice_path,
+        &format!("{}{}", existing.trim_end(), addendum),
+    )
 }
 
 fn upload_folder_to_hf(checkpoint_dir: &Path, repo_id: &str, token: &str) -> Result<()> {
@@ -564,7 +589,7 @@ commit_info = api.upload_folder(
     repo_id=repo_id,
     repo_type="model",
     commit_message="Upload WSP-v1 tuned model, upstream compatibility files, and benchmark model card",
-    ignore_patterns=[".DS_Store", "*.tmp", "*.safetensors.tmp"],
+    ignore_patterns=[".DS_Store", "*.tmp", "*.safetensors.tmp", ".wsp-checkpoint.json"],
 )
 print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
 "#;
@@ -624,24 +649,29 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
     }
 
     // Write/refresh model card README.md, NOTICE addendum, and MODIFICATIONS.md in checkpoint dir
-    let report = if let Some(rp) = &opts.report_path {
-        if rp.is_file() {
-            serde_json::from_str::<WspExperimentReport>(&fs::read_to_string(rp)?).ok()
-        } else {
-            None
+    let report = match &opts.report_path {
+        Some(path) => {
+            let text = fs::read_to_string(path)
+                .with_context(|| format!("failed to read report {}", path.display()))?;
+            let report: WspExperimentReport = serde_json::from_str(&text)
+                .with_context(|| format!("failed to parse report {}", path.display()))?;
+            Some(report)
         }
-    } else {
-        None
+        None => None,
     };
+    let is_d3 = !lineage.contains("omai-1.0");
+    if opts.checkpoint_dir.canonicalize()? == opts.base_model_dir.canonicalize()? {
+        compliance_errors.push("the checkpoint directory is the base model directory".into());
+    }
 
-    if opts.checkpoint_dir.is_dir() && compliance_errors.is_empty() {
+    if compliance_errors.is_empty() {
         let card = generate_model_card_for_dir(
             &opts.repo_id,
             &opts.license,
             report.as_ref(),
             Some(&opts.checkpoint_dir),
         );
-        fs::write(opts.checkpoint_dir.join("README.md"), card)?;
+        write_file(&opts.checkpoint_dir.join("README.md"), &card)?;
         ensure_notice_modification_addendum(&opts.checkpoint_dir, &opts.repo_id)?;
         let (_mod_md, mod_short) = summarize_modifications(Some(&opts.checkpoint_dir));
         let mod_notice = format!(
@@ -653,11 +683,19 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
             opts.repo_id,
             mod_short
         );
-        fs::write(opts.checkpoint_dir.join("MODIFICATIONS.md"), mod_notice)?;
+        write_file(&opts.checkpoint_dir.join("MODIFICATIONS.md"), &mod_notice)?;
+        // Last, because it lists the hashes of the files above.
+        if is_d3 {
+            let result =
+                manifest::write_manifest(&opts.checkpoint_dir, &opts.base_model_dir, &opts.repo_id);
+            if let Err(e) = result {
+                compliance_errors.push(format!("MODEL_MANIFEST.json: {e:#}"));
+            }
+        }
     }
 
     // Verify required files exist
-    let required = if lineage.contains("omai-1.0") {
+    let required = if !is_d3 {
         &[
             "config.json",
             "decision_config.json",
@@ -677,7 +715,7 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
     }
 
     // Verify NOTICE contains upstream attributions for d3.1-nano derivatives
-    if !lineage.contains("omai-1.0") {
+    if is_d3 {
         let notice_path = opts.checkpoint_dir.join("NOTICE");
         if notice_path.is_file() {
             let notice = fs::read_to_string(&notice_path).unwrap_or_default();
@@ -700,7 +738,10 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
     for fname in ["model.safetensors", "readout.safetensors"] {
         let base_f = opts.base_model_dir.join(fname);
         let edit_f = opts.checkpoint_dir.join(fname);
-        if base_f.is_file() && edit_f.exists() {
+        if !base_f.is_file() {
+            schema_ok = false;
+            compliance_errors.push(format!("base model has no {fname} to compare with"));
+        } else if edit_f.exists() {
             let check = verify_schema_integrity(&base_f, &edit_f)?;
             if !check.passed {
                 schema_ok = false;
@@ -710,6 +751,13 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
                 ));
             }
         }
+    }
+
+    // Read everything back, also in a dry run: this is what the upstream runtime will check.
+    if is_d3 && missing_files.is_empty() {
+        let problems = manifest::verify_manifest(&opts.checkpoint_dir, &opts.repo_id)?;
+        let prefixed = problems.iter().map(|p| format!("MODEL_MANIFEST.json: {p}"));
+        compliance_errors.extend(prefixed);
     }
 
     let passed = missing_files.is_empty() && compliance_errors.is_empty() && schema_ok;
