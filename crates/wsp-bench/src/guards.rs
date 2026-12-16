@@ -3,7 +3,7 @@
 use crate::harness::EvalConfig;
 use crate::loader::{load_benchmark_split, BenchmarkDataset};
 use anyhow::{Context, Result};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use wsp_core::types::{BenchmarkId, EvalSample};
 
 /// Parse a comma-separated benchmark list. Every name must be known; a typo used to be dropped
@@ -25,29 +25,14 @@ pub fn parse_benchmark_list(spec: &str) -> Result<Vec<BenchmarkId>> {
     Ok(out)
 }
 
-/// How a sample relates to its screenshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SampleImage {
-    /// The dataset has no screenshot for this sample.
-    NotProvided,
-    Present(PathBuf),
-    /// The sample names a screenshot that is not on disk.
-    Missing(PathBuf),
-}
-
-pub fn sample_image(sample: &EvalSample, base_dir: &Path) -> SampleImage {
-    match &sample.image_path {
-        None => SampleImage::NotProvided,
-        Some(rel) => {
-            // `join` keeps an absolute path as it is.
-            let path = base_dir.join(rel);
-            if path.is_file() {
-                SampleImage::Present(path)
-            } else {
-                SampleImage::Missing(path)
-            }
-        }
-    }
+/// Why a sample has no usable screenshot, or `None` when it has one.
+pub fn missing_image(sample: &EvalSample, base_dir: &Path) -> Option<String> {
+    let Some(relative) = &sample.image_path else {
+        return Some("the dataset has no screenshot for it".into());
+    };
+    // `join` keeps an absolute path as it is.
+    let path = base_dir.join(relative);
+    (!path.is_file()).then(|| format!("{} is not there", path.display()))
 }
 
 /// Check one loaded dataset. With vision on, missing screenshots are an error unless the caller
@@ -71,23 +56,19 @@ pub fn check_dataset(dataset: &BenchmarkDataset, cfg: &EvalConfig) -> Result<()>
     if !cfg.use_vision {
         return Ok(());
     }
-    let missing: Vec<PathBuf> = dataset
+    let mut missing = dataset
         .samples
         .iter()
-        .filter_map(|s| match sample_image(s, &dataset.base_dir) {
-            SampleImage::Missing(p) => Some(p),
-            _ => None,
-        })
-        .collect();
-    if let Some(first) = missing.first() {
-        let (n, total) = (missing.len(), dataset.samples.len());
+        .filter_map(|s| Some((&s.sample_id, missing_image(s, &dataset.base_dir)?)));
+    if let Some((id, why)) = missing.next() {
         anyhow::ensure!(
             cfg.allow_missing_images,
-            "{name}: {n} of {total} screenshots are missing (first: {}). Download them again, or \
-             pass --allow-missing-images to leave these samples out of the score",
-            first.display()
+            "{name}: {} of {} samples have no screenshot (first: {id}, {why}). Evaluate from text \
+             alone with --no-vision, or leave these samples out of the score with \
+             --allow-missing-images",
+            missing.count() + 1,
+            dataset.samples.len()
         );
-        anyhow::ensure!(n < total, "{name}: all {total} screenshots are missing");
     }
     Ok(())
 }

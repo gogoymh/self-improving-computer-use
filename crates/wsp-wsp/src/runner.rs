@@ -47,6 +47,8 @@ pub struct WspConfig {
     pub holdout_tolerance_pct: f64,
     pub grounding_mode: GroundingMode,
     pub zoom_weight: f32,
+    /// Leave samples without a screenshot out of the score instead of refusing to run.
+    pub allow_missing_images: bool,
 }
 
 impl Default for WspConfig {
@@ -63,6 +65,7 @@ impl Default for WspConfig {
             holdout_tolerance_pct: 0.0,
             grounding_mode: GroundingMode::Standard,
             zoom_weight: 0.60,
+            allow_missing_images: false,
         }
     }
 }
@@ -126,7 +129,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Train),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
-            allow_missing_images: false,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let val_eval_cfg = EvalConfig {
             seed: cfg.seed,
@@ -137,7 +140,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Val),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
-            allow_missing_images: false,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let test_eval_cfg = EvalConfig {
             seed: cfg.seed,
@@ -148,7 +151,7 @@ impl WspRunner {
             eval_split: Some(DatasetSplit::Test),
             grounding_mode: cfg.grounding_mode,
             zoom_weight: cfg.zoom_weight,
-            allow_missing_images: false,
+            allow_missing_images: cfg.allow_missing_images,
         };
         let eng_opts = EngineOptions {
             device: cfg.device,

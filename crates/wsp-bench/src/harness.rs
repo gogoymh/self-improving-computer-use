@@ -1,4 +1,4 @@
-use crate::guards::{check_dataset, preflight, sample_image, SampleImage};
+use crate::guards::{check_dataset, missing_image, preflight};
 use crate::loader::{load_benchmark_split, BenchmarkDataset};
 use anyhow::Result;
 use chrono::Utc;
@@ -332,15 +332,9 @@ pub fn evaluate_benchmark(
     let mut traces = Vec::new();
 
     for sample in &dataset.samples {
-        if cfg.use_vision {
-            match sample_image(sample, &dataset.base_dir) {
-                SampleImage::Present(_) => {}
-                SampleImage::NotProvided => stats.text_only_count += 1,
-                SampleImage::Missing(_) => {
-                    stats.missing_image_count += 1;
-                    continue;
-                }
-            }
+        if cfg.use_vision && missing_image(sample, &dataset.base_dir).is_some() {
+            stats.missing_image_count += 1;
+            continue;
         }
         let out = match cfg.grounding_mode {
             GroundingMode::Standard => {
@@ -638,11 +632,12 @@ pub fn evaluate_all_benchmarks(
         )?;
         let (res, traces) = evaluate_benchmark(engine, &ds, cfg)?;
         eprintln!(
-            "[eval] {} ({:?}, {}): {:.2}% ({}/{}) avg_lat={:.0}ms",
+            "[eval] {} ({:?}, {}): {} ({}/{}) avg_lat={:.0}ms",
             id.slug(),
             cfg.eval_split,
             cfg.grounding_mode.as_str(),
-            res.accuracy_pct.unwrap_or(0.0),
+            res.accuracy_pct
+                .map_or("not scored".into(), |a| format!("{a:.2}%")),
             res.correct_count,
             res.sample_count,
             res.avg_latency_ms

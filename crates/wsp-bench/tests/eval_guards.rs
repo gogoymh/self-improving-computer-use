@@ -110,7 +110,15 @@ fn missing_screenshots_are_refused_then_counted_but_never_scored() {
     write_data(data.path(), &samples);
     let strict = EvalConfig::default();
     let error = check(data.path(), &strict).unwrap_err();
-    assert!(error.contains("1 of 4 screenshots are missing"), "{error}");
+    let text_only = EvalConfig {
+        use_vision: false,
+        ..strict.clone()
+    };
+    check(data.path(), &text_only).unwrap();
+    assert!(
+        error.contains("2 of 4 samples have no screenshot"),
+        "{error}"
+    );
 
     let model = tempfile::tempdir().unwrap();
     wsp_testkit::write_checkpoint(model.path(), 5).unwrap();
@@ -128,10 +136,13 @@ fn missing_screenshots_are_refused_then_counted_but_never_scored() {
         ..strict
     };
     let result = run(&lenient).unwrap().0.benchmarks.remove(0);
-    assert_eq!(result.sample_count, 3);
+    assert_eq!(result.sample_count, 2);
     let stats = result.stats.unwrap();
-    assert_eq!((stats.missing_image_count, stats.text_only_count), (1, 1));
-    assert!(stats.outcomes.iter().all(|o| o.sample_id != "s1"));
+    assert_eq!(stats.missing_image_count, 2);
+    assert!(stats
+        .outcomes
+        .iter()
+        .all(|o| ["s0", "s2"].contains(&o.sample_id.as_str())));
     let (low, high) = (
         stats.wilson_low_pct.unwrap(),
         stats.wilson_high_pct.unwrap(),

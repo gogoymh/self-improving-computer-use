@@ -8,6 +8,7 @@ members = [
     "crates/wsp-publish",
     "crates/wsp-cli",
     "crates/wsp-testkit",
+    "crates/wsp-mcp",
 ]
 
 [workspace.package]

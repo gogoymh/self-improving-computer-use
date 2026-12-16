@@ -55,7 +55,7 @@ enum Commands {
         /// Evaluate from text alone
         #[arg(long, conflicts_with = "use_vision")]
         no_vision: bool,
-        /// Leave samples whose screenshot file is missing out of the score instead of failing
+        /// Leave samples without a screenshot out of the score instead of failing
         #[arg(long)]
         allow_missing_images: bool,
         /// Comma-separated benchmark names (default: all 8)
@@ -101,6 +101,9 @@ enum Commands {
         max_samples: Option<usize>,
         #[arg(long, default_value_t = true)]
         use_vision: bool,
+        /// Leave samples without a screenshot out of the score instead of failing
+        #[arg(long)]
+        allow_missing_images: bool,
         #[arg(long, default_value = "standard")]
         grounding_mode: String,
         #[arg(long, default_value_t = 0.60)]
@@ -125,6 +128,13 @@ enum Commands {
         path: PathBuf,
         #[arg(long)]
         filter: Option<String>,
+    },
+
+    /// Serve decisions and computer-use tasks to an MCP client over stdio
+    #[command(name = "mcp_serve", alias = "mcp-serve")]
+    McpServe {
+        #[command(flatten)]
+        args: wsp_mcp::ServeArgs,
     },
 
     /// Probe Exploration 5 benchmarks only and save hidden-state traces + diagnostics for WSP root-cause analysis
@@ -292,6 +302,7 @@ fn main() -> Result<()> {
             max_iterations,
             max_samples,
             use_vision,
+            allow_missing_images,
             grounding_mode,
             zoom_weight,
         } => {
@@ -307,6 +318,7 @@ fn main() -> Result<()> {
                 holdout_tolerance_pct: 0.0,
                 grounding_mode: GroundingMode::from_str_name(&grounding_mode)?,
                 zoom_weight,
+                allow_missing_images,
             };
             let run = WspRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
 
@@ -443,6 +455,8 @@ fn main() -> Result<()> {
             let stats = inspect_safetensors(&path, filter.as_deref())?;
             println!("{}", serde_json::to_string_pretty(&stats)?);
         }
+
+        Commands::McpServe { args } => wsp_mcp::run_stdio(args)?,
 
         Commands::WspProbe {
             model_dir,

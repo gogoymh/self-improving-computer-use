@@ -55,10 +55,8 @@ pub struct SampleOutcome {
 pub struct ResultStats {
     pub wilson_low_pct: Option<f64>,
     pub wilson_high_pct: Option<f64>,
-    /// Samples that name a screenshot which does not exist. They are never part of the score.
+    /// Samples without a screenshot in a run with vision. They are never part of the score.
     pub missing_image_count: usize,
-    /// Samples the dataset ships without any screenshot; they were answered from text alone.
-    pub text_only_count: usize,
     pub outcomes: Vec<SampleOutcome>,
 }
 

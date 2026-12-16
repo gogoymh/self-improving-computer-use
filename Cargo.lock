@@ -2666,6 +2666,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
 name = "unicode-normalization-alignments"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3104,6 +3113,7 @@ dependencies = [
  "wsp-bench",
  "wsp-core",
  "wsp-engine",
+ "wsp-mcp",
  "wsp-publish",
  "wsp-wsp",
 ]
@@ -3141,6 +3151,29 @@ dependencies = [
  "tokenizers",
  "wsp-core",
  "wsp-testkit",
+]
+
+[[package]]
+name = "wsp-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "image",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "wsp-bench",
+ "wsp-core",
+ "wsp-engine",
+ "wsp-testkit",
+ "wsp-wsp",
 ]
 
 [[package]]
