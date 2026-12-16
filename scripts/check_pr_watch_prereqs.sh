@@ -2,8 +2,8 @@
 set -eu
 
 REPO_DIR="${1:-.}"
-EXPECTED_ORIGIN="git@github.com:gogoymh/free-computer-use.git"
-LEGACY_ORIGIN="git@github.com:gogoymh/wsp-cu-dm.git"
+EXPECTED_REPO="gogoymh/self-improving-computer-use"
+EXPECTED_ORIGIN="git@github.com:$EXPECTED_REPO.git"
 
 if [ ! -d "$REPO_DIR" ]; then
     echo "check_pr_watch_prereqs: directory not found: $REPO_DIR" >&2
@@ -12,13 +12,18 @@ fi
 
 REMOTE_URL="$(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)"
 if [ -z "$REMOTE_URL" ]; then
-    echo "check_pr_watch_prereqs: no git remote 'origin' configured in $REPO_DIR (expected $EXPECTED_ORIGIN or $LEGACY_ORIGIN)" >&2
+    echo "check_pr_watch_prereqs: no git remote 'origin' configured in $REPO_DIR (expected $EXPECTED_ORIGIN)" >&2
     exit 1
 fi
 
-if [ "$REMOTE_URL" != "$EXPECTED_ORIGIN" ] && [ "$REMOTE_URL" != "$LEGACY_ORIGIN" ]; then
-    echo "check_pr_watch_prereqs: unexpected origin '$REMOTE_URL' in $REPO_DIR (expected $EXPECTED_ORIGIN or $LEGACY_ORIGIN)" >&2
-    exit 1
+# Earlier names of the repository redirect to it on GitHub; ask GitHub instead of listing them.
+if [ "$REMOTE_URL" != "$EXPECTED_ORIGIN" ]; then
+    REMOTE_REPO="$(printf '%s\n' "$REMOTE_URL" | sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)##; s#\.git$##; s#/$##')"
+    RESOLVED_REPO="$(gh repo view "$REMOTE_REPO" --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
+    if [ "$RESOLVED_REPO" != "$EXPECTED_REPO" ]; then
+        echo "check_pr_watch_prereqs: origin '$REMOTE_URL' in $REPO_DIR is not $EXPECTED_REPO or an earlier name that redirects to it (GitHub answered '${RESOLVED_REPO:-nothing}')" >&2
+        exit 1
+    fi
 fi
 
 git -C "$REPO_DIR" fetch -q origin main

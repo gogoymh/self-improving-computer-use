@@ -1,0 +1,30 @@
+[package]
+name = "sicu-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sicu"
+path = "src/main.rs"
+
+[features]
+default = []
+metal = ["sicu-engine/metal"]
+cuda = ["sicu-engine/cuda"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+chrono.workspace = true
+image.workspace = true
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+sicu-bench = { path = "../sicu-bench" }
+sicu-tune = { path = "../sicu-tune" }
+sicu-mcp = { path = "../sicu-mcp" }
+sicu-publish = { path = "../sicu-publish" }

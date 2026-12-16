@@ -1,23 +1,19 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
-  <img src="assets/banner-light.svg" alt="Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
-</picture>
+<img src="assets/banner.svg" alt="Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try" width="100%" />
 
-<h1>Free Computer Use</h1>
+<h1>Self-Improving Computer Use</h1>
 
-**Weight-Space Programming for Computer-Use Decision Models**
+**Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**
 
-*Rust-native engine & CLI for local 2B UI action-selection models. Runs on macOS & Windows (even CPU-only), zero Python required, free and open under Apache 2.0.*
+*Rust-native engine & CLI for local 2B UI action-selection models. Fine-tunes when memory allows, programs the weights directly when it does not. Runs on macOS & Windows (even CPU-only), zero Python required, open source under Apache 2.0.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust: candle](https://img.shields.io/badge/Rust-candle-orange.svg)](https://github.com/huggingface/candle)
 [![Hugging Face: preconquer/computer-use-2b-v1](https://img.shields.io/badge/Hugging%20Face-preconquer%2Fcomputer--use--2b--v1-yellow.svg)](https://huggingface.co/preconquer/computer-use-2b-v1)
 [![Built for: Preconquer by Goyo Drive](https://img.shields.io/badge/Built%20for-Preconquer%20by%20Goyo%20Drive-black.svg)](https://goyodrive.com/product/preconquer/)
 
-[Why This Exists](#why-this-exists) · [Architecture](#architecture) · [Benchmark Results](#benchmark-results) · [30-Second Quickstart](#30-second-quickstart) · [MCP Server](#mcp-server) · [Performance](#performance) · [Limits](#limits) · [Roadmap](#roadmap-phase-2) · [Credits & License](#credits--license)
+[Why This Exists](#why-this-exists) · [Architecture](#architecture) · [Hybrid Tuning](#hybrid-tuning) · [Benchmark Results](#benchmark-results) · [30-Second Quickstart](#30-second-quickstart) · [MCP Server](#mcp-server) · [Performance](#performance) · [Limits](#limits) · [Roadmap](#roadmap-phase-2) · [Credits & License](#credits--license)
 
 </div>
 
@@ -35,7 +31,9 @@
 
 - **Single-forward-pass 2B local decision model**: Scores UI action candidates in one forward pass with zero autoregressive decoding, and zero KV cache bloat on Apple Silicon Metal, NVIDIA CUDA, or CPU-only machines.
 - **Acts when sure, hands back when not**: As an [MCP server](#mcp-server) it takes the many small choices off a coding agent. On 512 training samples, the decisions above its confidence gate (16% of all) were right 79 of 82 times; the rest go back to the caller with a reason.
-- **Native Weight-Space Programming without GPU clusters or gradients**: Built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/), our Rust Weight-Space Programming engine lets coding agents (Claude, Codex, Antigravity, or Grok) directly edit model weights via a declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback across 8 public Computer-Use benchmarks.
+- **Fine-tunes when memory allows, programs weights when it does not**: A memory planner reads your free RAM (or VRAM) and the checkpoint header, then picks the strongest mode that fits: full fine-tune, LoRA, readout-only, or Weight-Space Programming. Out of memory mid-run? It steps down a mode instead of crashing your laptop.
+- **One gate for every change**: Fine-tuned tensors and agent-written weight edits (`wsp-edit-ir/1`) go through the same `val` holdout gate, the same `NaN`/`Inf` guard, and the same copy-on-write `safetensors` writer. A change that does not beat the base on held-out data is rolled back. Built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/).
+- **No GPU cluster, no Python**: Training runs in pure Rust (`candle`) on one machine. Coding agents (Claude, Codex, Antigravity, or Grok) can still drive the WSP loop by inspecting and editing weights directly.
 - **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`).
 
 ---
@@ -45,24 +43,50 @@
 ```mermaid
 flowchart LR
     A["Screen & UI Candidates"] --> B["Rust Set-of-Marks & DPI Normalizer"]
-    B --> C["Rust candle Runtime (screen caches)"]
-    C --> D["8-Benchmark Harness (5 Exploration + 3 Holdout)"]
-    D <-->|"Failure traces & Weight-Edit IR"| E["WSP Agent (Claude / Codex / Antigravity / Grok)"]
-    E --> F["Copy-on-Write safetensors Writer"]
-    F --> G["Hugging Face (preconquer/computer-use-2b-v1)"]
+    B --> C["Rust candle Runtime"]
+    C --> D["8-Benchmark Harness (train / val / test)"]
+    M["Memory Planner (RAM, VRAM, checkpoint header)"] --> P{"Fits?"}
+    D -->|"train traces"| P
+    P -->|"yes"| FT["Fine-Tune: full > LoRA > head"]
+    P -->|"no, or OOM"| W["WSP: Weight-Edit IR (Claude / Codex / Antigravity / Grok)"]
+    FT -->|"then"| W
+    FT --> G["Holdout Gate on val + NaN/Inf Guard"]
+    W --> G
+    G -->|"adopt"| F["Copy-on-Write safetensors Writer"]
+    G -->|"reject"| R["Roll back"]
+    F --> H["Hugging Face"]
 ```
 
 ### Workspace Crates
 
 | Crate | Purpose |
 |---|---|
-| `crates/wsp-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker |
-| `crates/wsp-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, tensor-by-tensor loading, screen caches, injection-safe tokenization |
-| `crates/wsp-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
-| `crates/wsp-wsp` | Declarative Weight-Edit IR (`wsp-edit-ir/1`), mmap tensor inspector, copy-on-write streaming `safetensors` writer, `NaN`/`Inf` & schema integrity guard, and WSP tuning loop with automatic rollback |
-| `crates/wsp-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces |
-| `crates/wsp-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
-| `crates/wsp-cli` | Single binary `wsp-cu-dm` exposing `mcp_serve`, `perf_bench`, `bench_eval`, `wsp_run`, `wsp_apply`, `wsp_inspect`, `model_publish`, and `parity_check` |
+| `crates/sicu-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker, total & available system memory (macOS, Linux cgroups, Windows, NVIDIA VRAM) |
+| `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, tensor-by-tensor loading, screen caches, injection-safe tokenization |
+| `crates/sicu-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
+| `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (full / LoRA / head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
+| `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces, self-improvement on the same planner |
+| `crates/sicu-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
+| `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `model_publish`, and `parity_check` |
+| `crates/sicu-testkit` | Tiny random checkpoints for fast tests, plus the fine-tune smoke test |
+
+---
+
+## Hybrid Tuning
+
+Weight-Space Programming edits a handful of readable directions at a time. It needs almost no memory, but each hypothesis moves few parameters and must pass a full evaluation, so the gains it can reach are limited. Gradient fine-tuning moves many more parameters per pass, but training state can outgrow a 16 GB laptop. `sicu tune` uses both:
+
+1. **Plan.** Estimate the peak memory of every mode from the checkpoint header (no weights read) and compare it with available memory minus a safety margin (10% of total or 1 GiB, whichever is larger).
+2. **Fine-tune first.** Train the strongest mode that fits (`full` > `lora` > `head`) on `train` decision traces. Out of memory, over the budget, or a diverging loss steps down to the next mode.
+3. **WSP next.** Search weight-edit hypotheses on top of an adopted fine-tune, or alone when no fine-tune fits.
+4. **Gate everything.** Each candidate is written copy-on-write and adopted only if `val` improves without a holdout regression. `test` is scored once at the end.
+
+```bash
+# What would run on this machine? Prints every mode's estimated peak; reads no weights.
+./target/release/sicu tune --strategy auto --dry-run --base-model-dir /path/to/d3.1-nano
+```
+
+On an Apple M5 Max (36 GB, 15.5 GB free at the time) the planner chose `full` for `d3.1-nano` with an estimated peak of 6.92 GiB; with `--memory-budget-gb 6` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path.
 
 ---
 
@@ -70,6 +94,8 @@ flowchart LR
 
 > [!WARNING]
 > **Under re-evaluation.** `computer-use-2b-v1` was run with zoom verification, the baselines with a single pass. See the notice at the top of this page.
+
+These are **v1 results (WSP only)**. Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are no fine-tuning scores yet.
 
 All numbers below are **real measured outputs** from native Rust `candle` execution on the deterministic, leak-free `test` split ([`reports/split-manifest.json`](reports/split-manifest.json); WSP tuning uses `train` only, edit acceptance/rollback uses `val` only, and `test` is evaluated once) recorded in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json) and [`reports/vlx-baseline.json`](reports/vlx-baseline.json). No scores are estimated or fabricated.
 
@@ -100,7 +126,7 @@ Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each
 - **Shortlist verification**: it verifies candidates in first-pass order and stops once no unverified candidate can win. It uses 3.67 passes instead of 8.85, and 0.504× the latency of verifying every candidate. Against verifying every candidate it loses 3.62 pp (46 lost / 8 won, exact McNemar p < 0.0001). On `val` the same settings cost 0.9 pp, so the confirm split shows a larger loss than tuning predicted.
 - **Shortcut checks**: with instructions swapped between samples, v2 scores 21.1% against 21.4% for the base, so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
 - **What would close the gap**: the edit was fit on 1,942 train samples from 4 benchmarks. More public traces, or a gradient fine-tune of late layers, which is outside this project's scope, would be needed for +5 pp. A cheaper verifier, such as batched crops, would be needed to keep full-verification accuracy at half the latency.
-- **Reproduce**: the v2 edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun all arms with `wsp-cu-dm confirm_eval`.
+- **Reproduce**: the v2 edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun all arms with `sicu confirm_eval`.
 
 ### 8-Benchmark Test Comparison (`seed = 42`, `test` split)
 
@@ -163,14 +189,14 @@ cargo build --release --features cuda
 cargo test --workspace
 ```
 
-### 2. Run `bench_eval`, `wsp_run`, and `model_publish`
+### 2. Run `bench_eval`, `tune`, and `model_publish`
 
 ```bash
 # Prepare deterministic leak-free train/val/test splits (seed=42) and split-manifest.json
 python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-samples 64 --val-samples 64 --test-samples 64 --seed 42 --manifest-out reports/split-manifest.json
 
 # 1) Evaluate baseline separately on train/val/test across all 8 benchmarks (bench_eval)
-./target/release/wsp-cu-dm bench_eval \
+./target/release/sicu bench_eval \
   --model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
   --data-root data/benchmarks \
   --label "vllm-sr/d3.1-nano (baseline)" \
@@ -181,13 +207,14 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --allow-missing-images \
   --output reports/d3-baseline-splits.json
 
-# 2) Run the Weight-Space Programming tuning loop (train-only search, val-only selection, single-shot test eval)
-./target/release/wsp-cu-dm wsp_run \
+# 2) Hybrid tuning: fine-tune if memory allows, then WSP (train-only search, val-only selection, single-shot test eval)
+./target/release/sicu tune \
+  --strategy auto \
   --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
   --data-root data/benchmarks \
-  --out-dir artifacts/v1 \
-  --report-out reports/wsp-v1-report.json \
-  --recipe-out recipes/wsp-v1-recipe.json \
+  --out-dir artifacts/tune \
+  --report-out reports/tune-v2-report.json \
+  --recipe-out recipes/tune-v2-recipe.json \
   --vlx-report reports/vlx-baseline.json \
   --device auto \
   --image-profile fast-cpu \
@@ -199,16 +226,16 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --allow-missing-images
 
 # 3) Verify license lineage & publish to Hugging Face Hub (model_publish)
-./target/release/wsp-cu-dm model_publish \
-  --checkpoint-dir artifacts/v1 \
+./target/release/sicu model_publish \
+  --checkpoint-dir artifacts/tune \
   --base-model-dir "$HOME/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b" \
-  --repo-id preconquer/computer-use-2b-v1 \
+  --repo-id <your-name>/computer-use-2b-v2 \
   --license apache-2.0 \
-  --report reports/wsp-v1-report.json \
+  --report reports/tune-v2-report.json \
   --dry-run
 ```
 
-Omit `--dry-run` with `$HF_TOKEN` set to upload directly to [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
+Omit `--dry-run` with `$HF_TOKEN` set to upload. The published v1 is [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
 
 ### 3. Load the Published Model in Python (`transformers`)
 
@@ -226,7 +253,7 @@ model = AutoModel.from_pretrained(
 ## MCP Server
 
 ```bash
-claude mcp add wsp-cu-dm -- /path/to/wsp-cu-dm mcp_serve --model-dir /path/to/d3.1-nano
+claude mcp add sicu -- /path/to/sicu mcp_serve --model-dir /path/to/d3.1-nano
 ```
 
 Any other stdio MCP client takes the same command. `--demo` instead of `--model-dir` tries the tools without a download.
@@ -237,11 +264,12 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 | `cu_choose_action` | Next action and its target, without executing it |
 | `cu_run_task` | Observe, decide, act, verify, until done or handed back |
 | `cu_record_trace` `cu_trace_purge` `cu_status` | Local traces, local-handling rate, estimated saved tokens |
-| `wsp_inspect` `wsp_status` `wsp_apply` `wsp_rollback` `bench_eval` | Edit, serve, score, and roll back checkpoints |
+| `tune_plan` `tune_run` | Plan from free memory, then improve on local data: fine-tune, then WSP, gated on `val` |
+| `tune_status` `tune_apply` `tune_rollback` `wsp_inspect` `bench_eval` | Edit, serve, score, and roll back checkpoints |
 
 - **Hands back instead of guessing**: below probability 0.70 or margin 0.15, on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
-- **Local only**: stdio, no network. Writes stay in `~/.wsp-cu-dm` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
-- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`wsp-sim-driver`](crates/wsp-mcp/src/driver.rs) is a working example on a simulated screen. No macOS or Windows driver is included.
+- **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
+- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is a working example on a simulated screen. No macOS or Windows driver is included.
 
 ---
 
@@ -262,13 +290,18 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one choice between 2,550 candidates 38 s (27 passes).
 
 ```bash
-./target/release/wsp-cu-dm perf_bench --model-dir /path/to/d3.1-nano --device metal --check
+./target/release/sicu perf_bench --model-dir /path/to/d3.1-nano --device metal --check
 ```
 
 ---
 
 ## Limits
 
+- **Fine-tuning has not been run on the real benchmarks yet.** It is tested on tiny random models (loss falls, the gate adopts or rolls back, the guard catches `NaN`), not on `d3.1-nano` with real data. No fine-tuning score is claimed.
+- **Fine-tuning covers the decision tail only**: the last layer's MLP, the final norm, and the code readout. The vision encoder and earlier layers are not trained.
+- **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
+- **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
+- **Memory estimates are estimates.** On a 2B model inference dominates (about 6.9 GiB estimated with `full`), so every mode fits where inference fits; the in-run budget check and the OOM step-down cover what the estimate misses.
 - **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.
 - **64 samples per benchmark** give a 95% interval of about ±12 points for one score. New reports carry Wilson intervals and an exact McNemar test; the v1 report has neither.
 - **v1 gains include the two-stage zoom**, which the baselines ran without. They are not from the edited weights alone, and cost 5x the latency.
@@ -283,13 +316,15 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 ## Roadmap (Phase 2)
 
 - **Screen drivers** for macOS and Windows behind `cu_run_task`.
-- **Continuous local WSP**: Collect failed local UI traces and run offline Weight-Space Programming iterations with automatic holdout regression protection.
+- **A v2 run on real data**: hybrid tuning of `d3.1-nano` on the 8 benchmarks, reported next to v1 with the same split.
+- **Wider fine-tuning**: more layers through the engine's own backward pass, once a 2B run shows the tail is the limit.
+- **Continuous local self-improvement**: run `tune_run` on collected local traces on a schedule, with the same planner and holdout protection.
 
 ---
 
 ## Credits & License
 
-- **Weight-Space Programming Engine**: Original Rust-native WSP engine (`wsp-edit-ir/1`, failure-activation probing, copy-on-write layer-streaming `safetensors` edits, holdout-gated rollback) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/)
+- **Hybrid Tuning Engine**: Original Rust-native memory planner, `candle` fine-tuning path, and WSP engine (`wsp-edit-ir/1`, failure-activation probing, copy-on-write layer-streaming `safetensors` edits, holdout-gated rollback) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, built on `Qwen/Qwen3.5-2B`)
 - **Published Model**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (Apache 2.0)
 - **License**: [Apache 2.0](LICENSE)

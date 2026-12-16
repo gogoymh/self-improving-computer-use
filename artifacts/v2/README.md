@@ -14,25 +14,25 @@ tags:
 
 <div align="center">
 
-<img src="assets/banner-dark.svg" alt="Free Computer Use: sparse weight edits illuminate a path to a UI button and guide a cursor click" width="100%" />
+<img src="assets/banner.svg" alt="Self-Improving Computer Use: a cursor made of weight tiles misses a target, rewrites a few of its own tiles, and hits it on the third try" width="100%" />
 
-<h1>Free Computer Use</h1>
+<h1>Self-Improving Computer Use</h1>
 
-**Weight-Space Programming for Computer-Use Decision Models**
+**Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**
 
 **`preconquer/computer-use-2b-v2`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
 
 </div>
 
 - **License**: [Apache 2.0](LICENSE)
-- **GitHub**: [gogoymh/free-computer-use](https://github.com/gogoymh/free-computer-use)
+- **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
-- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, applied by the native Rust runtime (`wsp-cu-dm`). The bundled Python runtime ignores that file and answers like the base model.
+- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, applied by the native Rust runtime (`sicu`). The bundled Python runtime ignores that file and answers like the base model.
 
 ## Modification Notice
 
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Free Computer Use`, CLI `wsp-cu-dm`):
-- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[64, 2048]` `F32`, `gate`): a rank-64 bilinear option pointer added to the readout logits (`wsp-v2-recipe.json`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. The native Rust runtime (`wsp-cu-dm`) applies the pointer; the bundled Python runtime (`d3_runtime.py`) does not read it yet and gives base-model answers.
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):
+- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[64, 2048]` `F32`, `gate`): a rank-64 bilinear option pointer added to the readout logits (`wsp-v2-recipe.json`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. The native Rust runtime (`sicu`) applies the pointer; the bundled Python runtime (`d3_runtime.py`) does not read it yet and gives base-model answers.
 - **`model.safetensors`, `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.
 
 ## What the weight edit adds
@@ -71,9 +71,9 @@ Full per-benchmark results, iteration log, and v1 val ablation are in `reports/w
 The pointer is applied by the native Rust runtime:
 
 ```bash
-git clone https://github.com/gogoymh/free-computer-use && cd free-computer-use
+git clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use
 cargo build --release --features metal   # drop --features metal on CPU-only machines
-./target/release/wsp-cu-dm mcp_serve --model-dir <downloaded preconquer/computer-use-2b-v2>
+./target/release/sicu mcp_serve --model-dir <downloaded preconquer/computer-use-2b-v2>
 ```
 
 ## License

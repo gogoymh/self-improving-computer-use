@@ -1,0 +1,21 @@
+[package]
+name = "sicu-publish"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+sicu-core = { path = "../sicu-core" }
+sicu-engine = { path = "../sicu-engine" }
+sicu-tune = { path = "../sicu-tune" }
+
+[dev-dependencies]
+tempfile.workspace = true
+sicu-testkit = { path = "../sicu-testkit" }

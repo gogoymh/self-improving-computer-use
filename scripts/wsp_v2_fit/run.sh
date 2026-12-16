@@ -1,6 +1,6 @@
 #!/bin/sh
 # Reproduce the adopted v2 pointer (round 11 of reports/wsp-v2-report.json) from dumped activations.
-# 1. Dump train/val activations with `wsp-cu-dm dump_activations` into data/cache/wsp-v2/{opt,zoom}-<split>.jsonl
+# 1. Dump train/val activations with `sicu dump_activations` into data/cache/wsp-v2/{opt,zoom}-<split>.jsonl
 # 2. Then run this script from the repository root. Needs Python 3 with NumPy (BSD-3-Clause).
 set -e
 D=$(dirname "$0")

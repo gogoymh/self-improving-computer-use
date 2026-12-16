@@ -4,7 +4,7 @@
 The dump holds, per val sample, the Stage-1 logits of the full-screen question and the yes/no verify
 margin of every visual candidate (written by `bench_eval --grounding-mode zoom-verify
 --zoom-early-exit 1.01`). This script replays the Rust fusion of
-`crates/wsp-bench/src/harness.rs::evaluate_single_sample` for any (early exit, k, verify cap)
+`crates/sicu-bench/src/harness.rs::evaluate_single_sample` for any (early exit, k, verify cap)
 policy and reports macro accuracy and mean forward passes. Only val samples are read.
 
 Usage: tune_shortlist.py DUMP.jsonl [--out shortlist-tuning.json]

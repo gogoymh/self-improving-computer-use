@@ -1,7 +1,7 @@
 """Fit the v2 option pointer on frozen activations (round 11 in reports/wsp-v2-report.json).
 
 Reads opt-<split>.npz and zoom-<split>.npz from $WSP_V2_CACHE (default data/cache/wsp-v2/), made by
-to_npz.py from `wsp-cu-dm dump_activations` output. Fits a bilinear score h^T A o in a whitened PCA
+to_npz.py from `sicu dump_activations` output. Fits a bilinear score h^T A o in a whitened PCA
 space on the fit-role train samples only (UI-Vision, VenusBench-GD and OmniAct are never fitted),
 reports val, and saves the 2048x2048 matrix A. See run.sh for the adopted settings.
 """

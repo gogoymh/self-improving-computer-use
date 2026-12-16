@@ -53,7 +53,7 @@ def split_sort_key(seed: int, slug: str, key: str) -> str:
 def fetch_bytes(url: str, timeout: int = 45) -> bytes:
     import time
     import urllib.error
-    req = urllib.request.Request(url, headers={"User-Agent": "wsp-cu-dm/0.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "sicu/0.2"})
     for attempt in range(6):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:

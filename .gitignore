@@ -11,7 +11,7 @@ data/benchmarks_v2/
 artifacts/**/model.safetensors
 artifacts/**/readout.safetensors
 artifacts/**/pointer.safetensors
-artifacts/.wsp_staging/
+artifacts/.sicu_staging/
 artifacts/**/tokenizer.json
 artifacts/**/vocab.json
 artifacts/**/merges.txt
