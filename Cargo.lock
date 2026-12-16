@@ -3068,9 +3068,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "hex",
  "image",
  "serde",
  "serde_json",
+ "sha2",
  "wsp-core",
  "wsp-engine",
 ]

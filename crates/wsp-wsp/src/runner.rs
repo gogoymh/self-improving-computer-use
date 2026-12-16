@@ -8,8 +8,8 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use wsp_bench::{evaluate_all_benchmarks, EvalConfig, SampleTrace};
-use wsp_core::types::{BenchmarkId, ModelEvalSummary};
+use wsp_bench::{evaluate_all_benchmarks, EvalConfig, GroundingMode, SampleTrace};
+use wsp_core::types::{BenchmarkId, DatasetSplit, ModelEvalSummary};
 use wsp_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +45,8 @@ pub struct WspConfig {
     pub use_vision: bool,
     pub agent_backend: AgentBackend,
     pub holdout_tolerance_pct: f64,
+    pub grounding_mode: GroundingMode,
+    pub zoom_weight: f32,
 }
 
 impl Default for WspConfig {
@@ -59,6 +61,8 @@ impl Default for WspConfig {
             use_vision: true,
             agent_backend: AgentBackend::BuiltinWeightLoop,
             holdout_tolerance_pct: 0.0,
+            grounding_mode: GroundingMode::Standard,
+            zoom_weight: 0.60,
         }
     }
 }
@@ -85,7 +89,11 @@ pub struct WspIterationLog {
 pub struct WspRunOutput {
     pub final_checkpoint_dir: PathBuf,
     pub final_recipe: WeightEditRecipe,
+    pub baseline_train_summary: ModelEvalSummary,
+    pub baseline_val_summary: ModelEvalSummary,
     pub baseline_summary: ModelEvalSummary,
+    pub final_train_summary: ModelEvalSummary,
+    pub final_val_summary: ModelEvalSummary,
     pub final_summary: ModelEvalSummary,
     pub iterations: Vec<WspIterationLog>,
 }
@@ -93,20 +101,45 @@ pub struct WspRunOutput {
 pub struct WspRunner;
 
 impl WspRunner {
-    /// Run the WeightLoop / Scalpel-and-Brush WSP tuning pipeline on `base_model_dir`,
-    /// guided by the 5 Exploration benchmarks and verified on the 3 Holdout benchmarks.
+    /// Run the WeightLoop / Scalpel-and-Brush WSP tuning pipeline on `base_model_dir`:
+    /// - Hypothesis search uses ONLY `train` traces.
+    /// - Edit acceptance / rollback uses ONLY `val` accuracy (never `test`).
+    /// - `test` is evaluated ONCE at the very end after final selection.
     pub fn run(
         base_model_dir: &Path,
         data_root: &Path,
         out_v1_dir: &Path,
         cfg: &WspConfig,
     ) -> Result<WspRunOutput> {
-        let eval_cfg = EvalConfig {
+        let train_eval_cfg = EvalConfig {
             seed: cfg.seed,
             max_samples_per_benchmark: cfg.max_samples_per_benchmark,
             use_som_overlay: cfg.use_som_overlay,
             use_vision: cfg.use_vision,
             capture_traces: true,
+            eval_split: Some(DatasetSplit::Train),
+            grounding_mode: cfg.grounding_mode,
+            zoom_weight: cfg.zoom_weight,
+        };
+        let val_eval_cfg = EvalConfig {
+            seed: cfg.seed,
+            max_samples_per_benchmark: cfg.max_samples_per_benchmark,
+            use_som_overlay: cfg.use_som_overlay,
+            use_vision: cfg.use_vision,
+            capture_traces: false,
+            eval_split: Some(DatasetSplit::Val),
+            grounding_mode: cfg.grounding_mode,
+            zoom_weight: cfg.zoom_weight,
+        };
+        let test_eval_cfg = EvalConfig {
+            seed: cfg.seed,
+            max_samples_per_benchmark: cfg.max_samples_per_benchmark,
+            use_som_overlay: cfg.use_som_overlay,
+            use_vision: cfg.use_vision,
+            capture_traces: false,
+            eval_split: Some(DatasetSplit::Test),
+            grounding_mode: cfg.grounding_mode,
+            zoom_weight: cfg.zoom_weight,
         };
         let eng_opts = EngineOptions {
             device: cfg.device,
@@ -114,42 +147,47 @@ impl WspRunner {
             load_vision: cfg.use_vision,
         };
 
-        // 1. Evaluate baseline on all 8 benchmarks and capture hidden-state traces on Exploration 5
+        // 1. Evaluate baseline on TRAIN (capturing traces) and VAL (for selection gate).
+        //    TEST is NOT touched during search or selection.
         tracing::info!(
-            "WSP Step 1: Evaluating baseline checkpoint {}",
+            "WSP Step 1: Evaluating baseline checkpoint {} on train & val splits",
             base_model_dir.display()
         );
         let base_engine = DecisionEngine::load(base_model_dir, eng_opts.clone())?;
-        let (baseline_summary, all_traces) = evaluate_all_benchmarks(
+        let (baseline_train_summary, train_traces) = evaluate_all_benchmarks(
             &base_engine,
             data_root,
             &BenchmarkId::ALL,
-            &eval_cfg,
-            "vllm-sr/d3.1-nano (baseline)",
+            &train_eval_cfg,
+            "vllm-sr/d3.1-nano (baseline, train)",
+        )?;
+        let (baseline_val_summary, _) = evaluate_all_benchmarks(
+            &base_engine,
+            data_root,
+            &BenchmarkId::ALL,
+            &val_eval_cfg,
+            "vllm-sr/d3.1-nano (baseline, val)",
         )?;
         let hidden_size = base_engine.model.cfg.text_config.hidden_size;
         let base_temp = base_engine.decision_cfg.temperature;
         drop(base_engine);
 
-        let exp_traces: Vec<SampleTrace> = all_traces
-            .into_iter()
-            .filter(|t| t.benchmark.role() == wsp_core::types::BenchmarkRole::Exploration)
-            .collect();
-
-        let baseline_exp_pct = baseline_summary.exploration_avg_pct.unwrap_or(0.0);
-        let baseline_holdout_pct = baseline_summary.holdout_avg_pct;
-        let mut best_exp_pct = baseline_exp_pct;
-        let mut best_holdout_pct = baseline_holdout_pct;
-        let mut best_gt_prob = mean_exploration_gt_prob(&baseline_summary);
-        let mut best_summary = baseline_summary.clone();
+        let baseline_val_overall = baseline_val_summary
+            .overall_evaluated_avg_pct
+            .unwrap_or(0.0);
+        let baseline_val_holdout = baseline_val_summary.holdout_avg_pct;
+        let mut best_val_overall = baseline_val_overall;
+        let mut best_val_holdout = baseline_val_holdout;
+        let mut best_val_gt_prob = mean_overall_gt_prob(&baseline_val_summary);
+        let mut best_val_summary = baseline_val_summary.clone();
         let mut best_ops: Vec<WeightEditOp> = Vec::new();
         let mut adopted_any = false;
         let mut iterations = Vec::new();
 
-        // Load readout weights (strictly from base model, no holdout leakage) for geometric + channel probing
+        // Build WSP hypotheses strictly from TRAIN traces only (never val or test)
         let (readout_w, readout_rows, readout_cols) = load_readout_f32(base_model_dir)?;
         let candidates = build_deep_wsp_hypotheses(
-            &exp_traces,
+            &train_traces,
             &readout_w,
             readout_rows,
             readout_cols,
@@ -187,12 +225,12 @@ impl WspRunner {
                         timestamp_utc: Utc::now().to_rfc3339(),
                         hypothesis,
                         recipe_id,
-                        exploration_before_pct: best_exp_pct,
-                        exploration_after_pct: best_exp_pct,
-                        holdout_before_pct: best_holdout_pct,
-                        holdout_after_pct: best_holdout_pct,
-                        mean_gt_prob_before: best_gt_prob,
-                        mean_gt_prob_after: best_gt_prob,
+                        exploration_before_pct: best_val_overall,
+                        exploration_after_pct: best_val_overall,
+                        holdout_before_pct: best_val_holdout,
+                        holdout_after_pct: best_val_holdout,
+                        mean_gt_prob_before: best_val_gt_prob,
+                        mean_gt_prob_after: best_val_gt_prob,
                         schema_integrity_passed: false,
                         nan_inf_free: false,
                         decision: "rolled_back".to_string(),
@@ -203,135 +241,85 @@ impl WspRunner {
                 }
             };
 
-            // Evaluate candidate on Exploration 5 first
-            let eval_no_trace = EvalConfig {
-                capture_traces: false,
-                ..eval_cfg.clone()
-            };
+            // Evaluate candidate strictly on VAL split for acceptance/rollback
             let cand_engine = DecisionEngine::load(&stage_dir, eng_opts.clone())?;
-            let (exp_summary, _) = evaluate_all_benchmarks(
+            let (val_summary, _) = evaluate_all_benchmarks(
                 &cand_engine,
                 data_root,
-                &BenchmarkId::EXPLORATION,
-                &eval_no_trace,
-                &format!("d3.1-nano-wsp-iter-{iter_no}"),
-            )?;
-            let cand_exp_pct = exp_summary.exploration_avg_pct.unwrap_or(0.0);
-            let cand_gt_prob = mean_exploration_gt_prob(&exp_summary);
-
-            // Strict Top-1 Accuracy adoption gate:
-            // Must STRICTLY beat baseline Exploration Avg (5) Top-1 Accuracy (never adopt flat accuracy).
-            // Once above baseline, adopt if Exploration Avg strictly improves, or ties best_exp_pct
-            // with better mean GT calibration probability (while still > baseline_exp_pct).
-            let strictly_beats_baseline = cand_exp_pct > baseline_exp_pct + 1e-6;
-            let exp_improved = strictly_beats_baseline
-                && (cand_exp_pct > best_exp_pct + 1e-6
-                    || (adopted_any
-                        && (cand_exp_pct - best_exp_pct).abs() <= 1e-6
-                        && cand_gt_prob > best_gt_prob + 1e-4));
-
-            if !exp_improved {
-                drop(cand_engine);
-                let _ = fs::remove_dir_all(&stage_dir);
-                iterations.push(WspIterationLog {
-                    iteration: iter_no,
-                    timestamp_utc: Utc::now().to_rfc3339(),
-                    hypothesis,
-                    recipe_id,
-                    exploration_before_pct: best_exp_pct,
-                    exploration_after_pct: cand_exp_pct,
-                    holdout_before_pct: best_holdout_pct,
-                    holdout_after_pct: best_holdout_pct,
-                    mean_gt_prob_before: best_gt_prob,
-                    mean_gt_prob_after: cand_gt_prob,
-                    schema_integrity_passed: schema_res.passed,
-                    nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
-                    decision: "rolled_back".to_string(),
-                    reason: format!(
-                        "Exploration score did not improve ({cand_exp_pct:.2}% vs {best_exp_pct:.2}%)"
-                    ),
-                });
-                continue;
-            }
-
-            // Cross-check on Holdout 3 to prevent overfitting / catastrophic forgetting
-            // (reuse already-evaluated Exploration 5 results to avoid redundant forward passes)
-            let (holdout_summary, _) = evaluate_all_benchmarks(
-                &cand_engine,
-                data_root,
-                &BenchmarkId::HOLDOUT,
-                &eval_no_trace,
-                "d3.1-nano-wsp-v1",
+                &BenchmarkId::ALL,
+                &val_eval_cfg,
+                &format!("d3.1-nano-wsp-iter-{iter_no} (val)"),
             )?;
             drop(cand_engine);
 
-            let full_summary = combine_eval_summaries(exp_summary, holdout_summary, "d3.1-nano-wsp-v1");
+            let cand_val_overall = val_summary.overall_evaluated_avg_pct.unwrap_or(0.0);
+            let cand_val_holdout = val_summary.holdout_avg_pct;
+            let cand_val_gt_prob = mean_overall_gt_prob(&val_summary);
 
-            let cand_holdout_pct = full_summary.holdout_avg_pct;
-            // Strict Holdout Generalization Gate: must not regress below baseline Holdout Avg (3),
-            // and if already adopted a better checkpoint, must not regress below best_holdout_pct
-            // unless Exploration accuracy strictly increased while still >= baseline_holdout_pct.
-            let holdout_no_base_regression = match (baseline_holdout_pct, cand_holdout_pct) {
+            let strictly_beats_baseline = cand_val_overall > baseline_val_overall + 1e-6;
+            let val_improved = strictly_beats_baseline
+                && (cand_val_overall > best_val_overall + 1e-6
+                    || (adopted_any
+                        && (cand_val_overall - best_val_overall).abs() <= 1e-6
+                        && cand_val_gt_prob > best_val_gt_prob + 1e-4));
+
+            let holdout_ok = match (baseline_val_holdout, cand_val_holdout) {
                 (Some(base_h), Some(curr)) => curr + cfg.holdout_tolerance_pct >= base_h - 1e-6,
                 _ => true,
             };
-            let holdout_ok = holdout_no_base_regression
-                && match (best_holdout_pct, cand_holdout_pct) {
-                    (Some(prev), Some(curr)) => {
-                        if cand_exp_pct > best_exp_pct + 1e-6 {
-                            true
-                        } else {
-                            curr + cfg.holdout_tolerance_pct >= prev - 1e-6
-                        }
-                    }
-                    _ => true,
-                };
 
-            if holdout_ok {
+            if val_improved && holdout_ok {
                 iterations.push(WspIterationLog {
                     iteration: iter_no,
                     timestamp_utc: Utc::now().to_rfc3339(),
                     hypothesis,
                     recipe_id,
-                    exploration_before_pct: best_exp_pct,
-                    exploration_after_pct: cand_exp_pct,
-                    holdout_before_pct: best_holdout_pct,
-                    holdout_after_pct: cand_holdout_pct,
-                    mean_gt_prob_before: best_gt_prob,
-                    mean_gt_prob_after: cand_gt_prob,
+                    exploration_before_pct: best_val_overall,
+                    exploration_after_pct: cand_val_overall,
+                    holdout_before_pct: best_val_holdout,
+                    holdout_after_pct: cand_val_holdout,
+                    mean_gt_prob_before: best_val_gt_prob,
+                    mean_gt_prob_after: cand_val_gt_prob,
                     schema_integrity_passed: schema_res.passed,
                     nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
                     decision: "adopted".to_string(),
                     reason: format!(
-                        "Exploration {:.2}% -> {:.2}%, Holdout {:?} -> {:?} (no regression)",
-                        best_exp_pct, cand_exp_pct, best_holdout_pct, cand_holdout_pct
+                        "Val Overall {:.2}% -> {:.2}%, Val Holdout {:?} -> {:?} (adopted on val)",
+                        best_val_overall, cand_val_overall, best_val_holdout, cand_val_holdout
                     ),
                 });
                 adopted_any = true;
-                best_exp_pct = cand_exp_pct;
-                best_holdout_pct = cand_holdout_pct;
-                best_gt_prob = cand_gt_prob;
-                best_summary = full_summary;
+                best_val_overall = cand_val_overall;
+                best_val_holdout = cand_val_holdout;
+                best_val_gt_prob = cand_val_gt_prob;
+                best_val_summary = val_summary;
                 best_ops = ops;
             } else {
+                let reason = if !val_improved {
+                    format!(
+                        "Val Overall did not improve ({cand_val_overall:.2}% vs {best_val_overall:.2}%)"
+                    )
+                } else {
+                    format!(
+                        "Val Holdout regressed ({:?} -> {:?}); rolled back",
+                        baseline_val_holdout, cand_val_holdout
+                    )
+                };
                 iterations.push(WspIterationLog {
                     iteration: iter_no,
                     timestamp_utc: Utc::now().to_rfc3339(),
                     hypothesis,
                     recipe_id,
-                    exploration_before_pct: best_exp_pct,
-                    exploration_after_pct: cand_exp_pct,
-                    holdout_before_pct: best_holdout_pct,
-                    holdout_after_pct: cand_holdout_pct,
-                    mean_gt_prob_before: best_gt_prob,
-                    mean_gt_prob_after: cand_gt_prob,
+                    exploration_before_pct: best_val_overall,
+                    exploration_after_pct: cand_val_overall,
+                    holdout_before_pct: best_val_holdout,
+                    holdout_after_pct: cand_val_holdout,
+                    mean_gt_prob_before: best_val_gt_prob,
+                    mean_gt_prob_after: cand_val_gt_prob,
                     schema_integrity_passed: schema_res.passed,
                     nan_inf_free: schema_res.nan_inf_tensors.is_empty(),
                     decision: "rolled_back".to_string(),
-                    reason: format!(
-                        "Holdout regressed ({:?} -> {:?}); rolled back to prevent overfitting",
-                        best_holdout_pct, cand_holdout_pct
-                    ),
+                    reason,
                 });
             }
             let _ = fs::remove_dir_all(&stage_dir);
@@ -339,11 +327,11 @@ impl WspRunner {
 
         let _ = fs::remove_dir_all(&staging_root);
 
-        // Materialize final v1 checkpoint using the adopted best recipe
+        // Materialize final v1 checkpoint using the val-selected best recipe
         let final_recipe = WeightEditRecipe::new(
             "wsp-v1",
             "vllm-sr/d3.1-nano",
-            "Adopted WSP-v1 Weight-Edit IR recipe verified on exploration + holdout benchmarks",
+            "Adopted WSP-v1 Weight-Edit IR recipe tuned on train and selected on val",
             cfg.agent_backend.as_str(),
             best_ops,
         );
@@ -357,22 +345,63 @@ impl WspRunner {
             check
         );
 
-        // Double-check readout schema integrity explicitly
         let _ = verify_schema_integrity(
             &base_model_dir.join("readout.safetensors"),
             &out_v1_dir.join("readout.safetensors"),
         )?;
 
+        // Final single-shot evaluation on TEST split (never used for tuning or selection)
+        tracing::info!("WSP Final Step: Single-shot evaluation on TEST split");
+        let base_test_eval_cfg = EvalConfig {
+            grounding_mode: GroundingMode::Standard,
+            ..test_eval_cfg.clone()
+        };
+        let base_engine_test = DecisionEngine::load(base_model_dir, eng_opts.clone())?;
+        let (baseline_test_summary, _) = evaluate_all_benchmarks(
+            &base_engine_test,
+            data_root,
+            &BenchmarkId::ALL,
+            &base_test_eval_cfg,
+            "vllm-sr/d3.1-nano (baseline, test)",
+        )?;
+        drop(base_engine_test);
+
+        let final_engine = DecisionEngine::load(out_v1_dir, eng_opts)?;
+        let train_no_trace = EvalConfig {
+            capture_traces: false,
+            ..train_eval_cfg
+        };
+        let (final_train_summary, _) = evaluate_all_benchmarks(
+            &final_engine,
+            data_root,
+            &BenchmarkId::ALL,
+            &train_no_trace,
+            "preconquer/computer-use-2b-v1 (train)",
+        )?;
+        let (final_test_summary, _) = evaluate_all_benchmarks(
+            &final_engine,
+            data_root,
+            &BenchmarkId::ALL,
+            &test_eval_cfg,
+            "preconquer/computer-use-2b-v1 (test)",
+        )?;
+        drop(final_engine);
+
         Ok(WspRunOutput {
             final_checkpoint_dir: out_v1_dir.to_path_buf(),
             final_recipe,
-            baseline_summary,
-            final_summary: best_summary,
+            baseline_train_summary,
+            baseline_val_summary,
+            baseline_summary: baseline_test_summary,
+            final_train_summary,
+            final_val_summary: best_val_summary,
+            final_summary: final_test_summary,
             iterations,
         })
     }
 }
 
+#[allow(dead_code)]
 fn combine_eval_summaries(
     exp: ModelEvalSummary,
     holdout: ModelEvalSummary,
@@ -407,6 +436,7 @@ fn combine_eval_summaries(
         preprocessing_mode: holdout.preprocessing_mode,
         seed: holdout.seed,
         timestamp_utc: holdout.timestamp_utc,
+        dataset_split: holdout.dataset_split,
         exploration_avg_pct: exp.exploration_avg_pct,
         holdout_avg_pct: holdout.holdout_avg_pct,
         overall_evaluated_avg_pct,
@@ -416,11 +446,10 @@ fn combine_eval_summaries(
     }
 }
 
-fn mean_exploration_gt_prob(summary: &ModelEvalSummary) -> f64 {
+fn mean_overall_gt_prob(summary: &ModelEvalSummary) -> f64 {
     let vals: Vec<f64> = summary
         .benchmarks
         .iter()
-        .filter(|b| b.role == wsp_core::types::BenchmarkRole::Exploration)
         .filter_map(|b| b.mean_gt_prob)
         .collect();
     if vals.is_empty() {
@@ -490,7 +519,81 @@ fn build_deep_wsp_hypotheses(
     let svd_rank = 8usize;
     let (u_svd, v_svd) = truncated_svd(&row_grad, num_codes, hidden_size, svd_rank);
 
-    // Hypothesis 1: Zero-parameter geometric readout debiasing (rows 0..8, center=0.5, norm=1.0)
+    // Precompute Train-only option-index-invariant L2-regularized sparse RMSNorm channel scales
+    // (no RowNormalize — preserves base readout geometry while sharpening discriminative channels)
+    let diag_raw_lam40 =
+        fit_l2_diagonal_channel_scales(traces, readout_w, hidden_size, 40.0, 50, 0.05);
+    let sparse_top512 = sparsify_channel_scales(&diag_raw_lam40, 512, 0.15);
+    let sparse_top512_shift: Vec<f32> = sparse_top512.iter().map(|&g| g - 1.0).collect();
+
+    let diag_raw_lam80 =
+        fit_l2_diagonal_channel_scales(traces, readout_w, hidden_size, 80.0, 50, 0.05);
+    let sparse_top256 = sparsify_channel_scales(&diag_raw_lam80, 256, 0.10);
+    let sparse_top256_shift: Vec<f32> = sparse_top256.iter().map(|&g| g - 1.0).collect();
+
+    // Hypothesis 1: Train-fitted sparse backbone final RMSNorm channel scalpel (top_k=512, lam=40, clip=0.15)
+    // + temperature calibration (0.85).
+    out.push((
+        "Train-fitted sparse backbone final RMSNorm channel scalpel (top_k=512, lam=40, clip=0.15) + temp (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: sparse_top512.clone(),
+                shift: sparse_top512_shift.clone(),
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 2: Conservative sparse RMSNorm channel scalpel (top_k=256, lam=80, clip=0.10) + temp (0.85).
+    out.push((
+        "Conservative sparse backbone final RMSNorm channel scalpel (top_k=256, lam=80, clip=0.10) + temp (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: sparse_top256,
+                shift: sparse_top256_shift,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 3: Vision Merger gentle boost (1.08x) + sparse RMSNorm channel scalpel (top_k=512, lam=40) + temp (0.85).
+    out.push((
+        "Vision merger (1.08x) + sparse backbone final RMSNorm scalpel (top_k=512, lam=40) + temp (0.85)"
+            .to_string(),
+        vec![
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.weight".to_string(),
+                factor: 1.08,
+            },
+            WeightEditOp::Scale {
+                target_file: TargetFile::Model,
+                tensor: "visual.merger.linear_fc2.bias".to_string(),
+                factor: 1.08,
+            },
+            WeightEditOp::VectorAffine {
+                target_file: TargetFile::Model,
+                tensor: "language_model.norm.weight".to_string(),
+                scale: sparse_top512,
+                shift: sparse_top512_shift,
+            },
+            WeightEditOp::TemperatureSet {
+                temperature: cal_temp,
+            },
+        ],
+    ));
+
+    // Hypothesis 4: Zero-parameter geometric readout debiasing (rows 0..8, center=0.5, norm=1.0)
     // + temperature calibration (0.85). Zero fitted parameters, eliminates early-option bias.
     out.push((
         "Geometric readout debiasing (RowNormalize 0..8, center=0.5, norm=1.0) + temperature (0.85)"
@@ -699,6 +802,23 @@ fn build_deep_wsp_hypotheses(
     out.into_iter().take(max_iterations).collect()
 }
 
+/// Keep only the top-`top_k` channels with the largest `|scale - 1.0|` deviation,
+/// clamping deviations to `[-max_clip, +max_clip]` and setting all other channels to `1.0`.
+pub fn sparsify_channel_scales(scales: &[f32], top_k: usize, max_clip: f32) -> Vec<f32> {
+    let mut ranked: Vec<(usize, f32)> = scales
+        .iter()
+        .enumerate()
+        .map(|(i, &s)| (i, (s - 1.0).abs()))
+        .collect();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let mut out = vec![1.0f32; scales.len()];
+    for (idx, _) in ranked.into_iter().take(top_k) {
+        let delta = (scales[idx] - 1.0).clamp(-max_clip, max_clip);
+        out[idx] = 1.0 + delta;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -721,6 +841,7 @@ mod tests {
             peak_rss_mb: 100.0,
             note: String::new(),
             failure_samples: vec![],
+            dataset_split: Some(DatasetSplit::Test),
         }
     }
 
@@ -734,6 +855,7 @@ mod tests {
             preprocessing_mode: "som=true".into(),
             seed: 42,
             timestamp_utc: "t1".into(),
+            dataset_split: Some(DatasetSplit::Test),
             exploration_avg_pct: Some(60.0),
             holdout_avg_pct: None,
             overall_evaluated_avg_pct: Some(60.0),
@@ -752,6 +874,7 @@ mod tests {
             preprocessing_mode: "som=true".into(),
             seed: 42,
             timestamp_utc: "t2".into(),
+            dataset_split: Some(DatasetSplit::Test),
             exploration_avg_pct: None,
             holdout_avg_pct: Some(50.0),
             overall_evaluated_avg_pct: Some(50.0),
@@ -762,7 +885,10 @@ mod tests {
         let combined = combine_eval_summaries(exp, hold, "combined");
         assert_eq!(combined.model_name, "combined");
         assert_eq!(combined.benchmarks.len(), 3);
-        assert_eq!(combined.benchmarks[2].role, BenchmarkRole::HoldoutGeneralization);
+        assert_eq!(
+            combined.benchmarks[2].role,
+            BenchmarkRole::HoldoutGeneralization
+        );
         assert_eq!(combined.exploration_avg_pct, Some(60.0));
         assert_eq!(combined.holdout_avg_pct, Some(50.0));
         assert!((combined.overall_evaluated_avg_pct.unwrap() - (170.0 / 3.0)).abs() < 1e-6);

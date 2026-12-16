@@ -11,5 +11,7 @@ pub use probe::{
     compute_channel_margin_snr, fit_l2_diagonal_channel_scales, load_readout_f32, truncated_svd,
     ExplorationProbeSummary,
 };
-pub use runner::{AgentBackend, WspConfig, WspIterationLog, WspRunOutput, WspRunner};
+pub use runner::{
+    sparsify_channel_scales, AgentBackend, WspConfig, WspIterationLog, WspRunOutput, WspRunner,
+};
 pub use writer::{apply_recipe_cow, verify_no_nan_inf, verify_schema_integrity, SchemaCheckResult};

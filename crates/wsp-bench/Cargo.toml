@@ -10,5 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 image.workspace = true
 chrono.workspace = true
+sha2.workspace = true
+hex.workspace = true
 wsp-core = { path = "../wsp-core" }
 wsp-engine = { path = "../wsp-engine" }
