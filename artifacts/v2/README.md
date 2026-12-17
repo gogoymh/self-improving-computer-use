@@ -39,6 +39,8 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
 
 All scores below are measured on the fresh, image-disjoint confirmatory split (`reports/split-manifest-v2.json`, 1,050 samples across 7 vision benchmarks, interleaved on the same machine). Every task is multiple-choice candidate selection, not each benchmark's official metric.
 
+Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block.
+
 | Arm | Macro Avg | Micro Avg (95% Wilson CI) | Holdout (3) | Avg Passes | Avg Latency |
 |---|---:|---:|---:|---:|---:|
 | `base_single` | 55.71% | 55.71% [52.7%, 58.7%] | 48.89% | 1.00 | 514 ms |
@@ -48,6 +50,7 @@ All scores below are measured on the fresh, image-disjoint confirmatory split (`
 | `base_short` | 84.67% | 84.67% [82.4%, 86.7%] | 81.33% | 4.14 | 1166 ms |
 | `wsp_short` | 83.43% | 83.43% [81.1%, 85.6%] | 78.22% | 3.67 | 1073 ms |
 | `vlx_short` | 84.48% | 84.48% [82.2%, 86.5%] | 79.56% | 2.74 | 849 ms |
+| `base_full` | 86.57% | 86.57% [84.4%, 88.5%] | 82.89% | 8.85 | 2122 ms |
 | `v1_full` | 86.48% | 86.48% [84.3%, 88.4%] | 82.67% | 8.85 | 2112 ms |
 | `wsp_full` | 87.05% | 87.05% [84.9%, 88.9%] | 82.22% | 8.85 | 2130 ms |
 
@@ -56,13 +59,14 @@ All scores below are measured on the fresh, image-disjoint confirmatory split (`
 - **`v1_single` vs `base_single`**: `-0.10` pp macro (no statistically significant difference, exact McNemar `p = 1.0000`)
 - **`wsp_single` vs `vlx_single`**: `-10.00` pp macro (statistically significant regression, exact McNemar `p = 0.0000`)
 - **`wsp_short` vs `base_short`**: `-1.24` pp macro (no statistically significant difference, exact McNemar `p = 0.1299`)
-- **`wsp_short` vs `v1_full`**: `-3.05` pp macro (statistically significant regression, exact McNemar `p = 0.0004`)
-- **`wsp_short` vs `wsp_full`**: `-3.62` pp macro (statistically significant regression, exact McNemar `p = 0.0000`)
+- **`wsp_short` vs `wsp_full`** (same weights, shortlist cost): `-3.62` pp macro (statistically significant regression, exact McNemar `p = 0.0000`)
 - **`wsp_short` vs `vlx_short`**: `-1.05` pp macro (no statistically significant difference, exact McNemar `p = 0.4391`)
 - **`wsp_swapped` vs `base_swapped`**: `-0.29` pp macro (no statistically significant difference, exact McNemar `p = 0.8243`)
 - **`v1_full` vs `base_full`**: `-0.10` pp macro (no statistically significant difference, exact McNemar `p = 1.0000`)
 - **`wsp_full` vs `base_full`**: `+0.48` pp macro (no statistically significant difference, exact McNemar `p = 0.4869`)
 - **`wsp_full` vs `v1_full`**: `+0.57` pp macro (no statistically significant difference, exact McNemar `p = 0.3915`)
+
+Weight effect within each procedure (v2 weights against d3.1-nano): one pass `+3.14` pp (significant), shortlist `-1.24` pp (not significant), every candidate verified `+0.48` pp (not significant). The gain holds only on one-pass selection and disappears once verification is on.
 
 Full per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.
 
