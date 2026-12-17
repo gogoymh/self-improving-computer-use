@@ -10,3 +10,4 @@
 10. 결과 표는 논문 형식으로 쓴다. 비교 모델을 위에, 우리 모델을 맨 아래에 굵은 `computer-use-2b-v1 (ours)`로 두고 Δ 행은 두지 않는다(비교는 표 아래 문장에 pp와 p 값으로 쓴다). 내부 arm 이름(base/wsp/vlx/v1_*)은 공개 문서에 쓰지 않는다.
 11. 비교 모델은 표의 모든 절차에서 측정한다. 빈 칸을 두지 않는다. `scripts/check_readme_comparisons.py`는 표의 모델×절차 칸마다 리포트에 arm이 있는지 보고 `–` 칸이면 실패한다. arm을 추가할 때는 `sicu confirm_eval`이 빠진 arm만 이어서 돌리고(기존 예측은 바이트 그대로), `scripts/build_v2_report.py --refresh-from reports/wsp-v2-report.json`로 리포트를 다시 만든다.
 12. 결과에는 평균 표와 함께 벤치마크별 표를 항상 둔다. README와 모델 카드의 벤치마크별 표는 주 결과 표 아래에 절차별 묶음(One pass, Shortlist verification, Every candidate verified)으로 두고, 각 묶음은 VLX-Decide-2B, d3.1-nano (base), computer-use-2b-v1 (ours) 순서다. `scripts/check_readme_comparisons.py`가 수치, 행 순서, 빈 칸을 검사한다.
+13. 파인튜닝(LoRA 포함)은 Rust로 처음부터 끝까지 직접 구현하고 Metal 전용이 아니라 Mac·Windows·Linux에서 모두 돌아가야 하며, M5 GPU 행렬 가속 같은 최신 칩 기능도 쓸 수 있게 한다(2026-12-17 사용자 지시).
