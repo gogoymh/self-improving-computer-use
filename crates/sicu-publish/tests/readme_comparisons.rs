@@ -149,6 +149,93 @@ fn matrix_layout_is_enforced() {
     assert!(blank.contains("`VLX-Decide-2B` full cell is blank"));
 }
 
+/// The per-benchmark table under the score table (WCD-62): cells equal the report at one decimal,
+/// each procedure group lists VLX-Decide-2B, the base, then ours, and no cell is blank.
+#[test]
+fn benchmark_table_is_enforced() {
+    let root = root();
+    let dir = tempfile::tempdir().unwrap();
+    let header = sicu_publish::benchmark_header();
+    for f in ["README.md", "artifacts/v1/README.md"] {
+        let text = fs::read_to_string(root.join(f)).unwrap();
+        assert_eq!(
+            text.matches(&header).count(),
+            1,
+            "{f} keeps one per-benchmark table"
+        );
+        assert!(text.contains("n = 150 per benchmark"), "{f} states n");
+        assert!(text.contains("GUI-360°, in the earlier `test` split, is not in the confirm split"));
+    }
+    let card = fs::read_to_string(root.join("artifacts/v1/README.md")).unwrap();
+    let check = |name: &str, edited: String| -> String {
+        assert_ne!(edited, card, "{name}: the card moved; update this test");
+        let bad = dir.path().join(format!("{name}.md"));
+        fs::write(&bad, edited).unwrap();
+        let out = run_check(&[&bad]);
+        assert!(!out.status.success(), "{name} passed: {}", text(&out));
+        text(&out)
+    };
+    // Rows of the One pass group, the first after the per-benchmark header.
+    let lines: Vec<&str> = card.lines().collect();
+    let at = lines.iter().position(|l| *l == header).unwrap();
+    assert_eq!(lines[at + 2], "| **One pass** | | | | | | | | |");
+    let (vlx, base, ours) = (lines[at + 3], lines[at + 4], lines[at + 5]);
+    assert!(
+        ours.starts_with("| **computer-use-2b-v1 (ours)** | 69.3 |"),
+        "{ours}"
+    );
+
+    // A cell that drifts from reports/wsp-v2-report.json fails.
+    let drift = check(
+        "bench-drift",
+        card.replacen(ours, &ours.replacen("| 69.3 |", "| 69.4 |", 1), 1),
+    );
+    assert!(
+        drift.contains("One pass ScreenSpot-v2 cell is '69.4', report says '69.3'"),
+        "{drift}"
+    );
+
+    // Ours last: swapping it above the base fails.
+    let order = check(
+        "bench-order",
+        card.replacen(&format!("{base}\n{ours}"), &format!("{ours}\n{base}"), 1),
+    );
+    assert!(
+        order.contains("per-benchmark row in One pass must start with `| d3.1-nano (base) |`"),
+        "{order}"
+    );
+
+    // A blank cell fails.
+    let blank = check(
+        "bench-blank",
+        card.replacen(vlx, &vlx.replacen("| **80.0** |", "| – |", 1), 1),
+    );
+    assert!(
+        blank.contains("per-benchmark row has a blank cell"),
+        "{blank}"
+    );
+
+    // Every group needs its bold separator row.
+    let group = check(
+        "bench-group",
+        card.replacen("| **Shortlist verification** | | | | | | | | |\n", "", 1),
+    );
+    assert!(
+        group.contains("separator row must be `| **Shortlist verification** |`"),
+        "{group}"
+    );
+
+    // The GUI-360° line stays under the table.
+    let gui = check(
+        "bench-gui360",
+        card.replacen("GUI-360°, in the earlier `test` split", "GUI-360° was", 1),
+    );
+    assert!(
+        gui.contains("GUI-360° is not in the confirm split"),
+        "{gui}"
+    );
+}
+
 /// The committed report holds an arm for every model × procedure cell of the tables.
 #[test]
 fn report_has_every_table_arm() {
