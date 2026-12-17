@@ -50,9 +50,12 @@ impl Backend for Scripted {
         let mut probabilities = vec![0.0; n];
         probabilities[(at + 1) % n] = self.second;
         probabilities[at] = self.top1;
+        let logits = probabilities.iter().map(|p: &f32| p.ln()).collect();
         Ok(Answer {
             probabilities,
+            logits,
             input_tokens: 100,
+            latency_ms: 0.0,
         })
     }
 
@@ -60,6 +63,15 @@ impl Backend for Scripted {
 
     fn status(&self) -> Value {
         json!({})
+    }
+
+    fn image_profile(&self) -> sicu_engine::ImageProfile {
+        sicu_engine::ImageProfile::FastCpu
+    }
+
+    /// A gate at the old single-pass thresholds, which these tests probe at their edges.
+    fn gate(&mut self, procedure: &str) -> sicu_mcp::gate::Gate {
+        sicu_mcp::gate::Gate::legacy(procedure)
     }
 }
 

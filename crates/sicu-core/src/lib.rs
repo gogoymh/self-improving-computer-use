@@ -1,6 +1,7 @@
 pub mod coords;
 pub mod memory;
 pub mod prompt;
+pub mod screen;
 pub mod som;
 pub mod stats;
 pub mod types;

@@ -47,6 +47,10 @@ pub struct ServeArgs {
     /// Match words instead of running a model, to try the tools without a download
     #[arg(long, conflicts_with = "model_dir")]
     pub demo: bool,
+    /// Gate calibrations (sicu-gate-calibration/1) in addition to the bundled ones; default:
+    /// gate-calibration.json in the state directory, if it exists
+    #[arg(long)]
+    pub gate_calibration: Option<PathBuf>,
 }
 
 fn driver_command(text: &str) -> Result<Vec<String>> {
@@ -64,16 +68,22 @@ pub fn run_stdio(args: ServeArgs) -> Result<()> {
         load_vision: true,
     };
     let device = options.device;
+    let state = StateDir::new(args.state_dir)?;
+    let extra = args.gate_calibration.clone().or_else(|| {
+        let own = state.root().join("gate-calibration.json");
+        own.is_file().then_some(own)
+    });
+    let gates = crate::gate::Book::load(extra.as_deref())?;
+    tracing::info!("gate calibration: {} entries", gates.entries.len());
     let backend: Box<dyn Backend> = if args.demo {
         Box::<KeywordBackend>::default()
     } else {
-        Box::new(EngineBackend::new(args.model_dir.clone(), options))
+        Box::new(EngineBackend::new(args.model_dir.clone(), options, gates))
     };
     let command = match &args.driver_cmd {
         Some(text) => driver_command(text)?,
         None => Vec::new(),
     };
-    let state = StateDir::new(args.state_dir)?;
     let mut tools = Tools::new(backend, state, args.model_dir, args.data_root, command)?;
     tools.set_device(device);
     tracing::info!("MCP server ready on stdio");

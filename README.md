@@ -260,16 +260,34 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 
 | Tools | What they do |
 |---|---|
-| `cu_decide` `cu_decide_batch` `cu_rank` `cu_verify` | Choose, rank, or check on one screen; up to 20,000 candidates |
+| `cu_decide` `cu_decide_batch` `cu_rank` `cu_verify` | Choose, rank, or check on one screen; up to 20,000 candidates, zoom-verified when a screenshot has boxes |
+| `cu_locate` | Click point from a screenshot and an instruction alone, no candidate boxes needed |
 | `cu_choose_action` | Next action and its target, without executing it |
 | `cu_run_task` | Observe, decide, act, verify, until done or handed back |
 | `cu_record_trace` `cu_trace_purge` `cu_status` | Local traces, local-handling rate, estimated saved tokens |
 | `tune_plan` `tune_run` | Plan from free memory, then improve on local data: fine-tune, then WSP, gated on `val` |
 | `tune_status` `tune_apply` `tune_rollback` `wsp_inspect` `bench_eval` | Edit, serve, score, and roll back checkpoints |
 
-- **Hands back instead of guessing**: below probability 0.70 or margin 0.15, on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
+- **Hands back instead of guessing**: below the gate calibrated for the procedure and checkpoint in use (see [Limits](#limits)), on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
+- **Rejects bad input with a reason**: boxes that are `NaN`, infinite, inverted, of zero area or outside 0–1000, and screenshots smaller than 8×8, wider or taller than 65,535 pixels, or over 128 M pixels.
 - **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
 - **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is a working example on a simulated screen. No macOS or Windows driver is included.
+
+### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
+
+The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), d3.1-nano + the v2 pointer, Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).
+
+| Confirm split | Before: single pass | Now: shortlist verification |
+|---|---:|---:|
+| Accuracy (macro, 7 benchmarks) | 58.8% | **83.4%** |
+| Forward passes / latency | 1.00 / 0.45 s | 3.67 / 0.94 s |
+| Gate thresholds (top-1 / margin) | 0.70 / 0.15 | 0.44 / 0.31 |
+| Decisions the gate lets the server act on | 28.4% | **76.7%** |
+| Precision of those decisions | 90.3% | 92.3% |
+
+- The verified gate reached 95.0% precision on `val` (76.3% coverage) but **92.3% on confirm**: below the 95% target. The same verifier in the harness scores 88.4% on `val` and 83.4% on confirm, so the confirm split is harder than `val` for this checkpoint.
+- The verifier is one function (`sicu_engine::verify`) that the harness and the server both call; a test asserts bit-identical probabilities between `cu_decide` and the harness on the same sample.
+- **`cu_locate`** on ScreenSpot-v2 (official point-in-box metric, 200 val-side samples: 64 `val` + 136 never-used mobile): **45.5%** (95% Wilson 38.8–52.4%), 6.9 passes, 1.95 s on average. Its confidence never cleared the conservative gate, so every point went back to the caller. Peak memory of all runs: 4,320 MB, one model resident.
 
 ---
 
@@ -302,6 +320,9 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
 - **Memory estimates are estimates.** On a 2B model inference dominates (about 6.9 GiB estimated with `full`), so every mode fits where inference fits; the in-run budget check and the OOM step-down cover what the estimate misses.
+- **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); plain d3.1-nano runs with the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
+- **Verification costs passes.** A verified decision takes several forward passes instead of one (averages in [`reports/mcp-v3-report.json`](reports/mcp-v3-report.json)). With more candidates than the model has answer codes, only the final round between group winners is verified. `verify: "off"` restores the single pass.
+- **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
 - **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.
 - **64 samples per benchmark** give a 95% interval of about ±12 points for one score. New reports carry Wilson intervals and an exact McNemar test; the v1 report has neither.
 - **v1 gains include the two-stage zoom**, which the baselines ran without. They are not from the edited weights alone, and cost 5x the latency.

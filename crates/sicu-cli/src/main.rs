@@ -1,4 +1,5 @@
 mod dump;
+mod mcp_measure;
 mod perf_bench;
 
 use anyhow::{Context, Result};
@@ -177,6 +178,61 @@ enum Commands {
         path: PathBuf,
         #[arg(long)]
         filter: Option<String>,
+    },
+
+    /// Score the MCP decision path (cu_decide) single pass against zoom verification, per sample,
+    /// for gate calibration (val) and the report (confirm)
+    #[command(name = "mcp_measure", alias = "mcp-measure")]
+    McpMeasure {
+        #[arg(long)]
+        model_dir: PathBuf,
+        #[arg(long, default_value = "data/benchmarks_v2")]
+        data_root: PathBuf,
+        #[arg(
+            long,
+            default_value = "screenspot-v2,screenspot-pro,osworld-g,multimodal-mind2web,ui-vision,venusbench-gd,omniact"
+        )]
+        benchmarks: String,
+        /// val or confirm
+        #[arg(long, default_value = "val")]
+        split: String,
+        #[arg(long, default_value = "auto")]
+        device: String,
+        #[arg(long, default_value = "fast-cpu")]
+        image_profile: String,
+        #[arg(long)]
+        max_samples: Option<usize>,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
+
+    /// A click point from a screenshot and an instruction, without candidate boxes (cu_locate);
+    /// with --samples, the point-in-box score over a sample file
+    #[command(name = "locate")]
+    Locate {
+        #[arg(long)]
+        model_dir: Option<PathBuf>,
+        /// Word matching instead of a model
+        #[arg(long, conflicts_with = "model_dir")]
+        demo: bool,
+        #[arg(long)]
+        image: Option<PathBuf>,
+        #[arg(long)]
+        instruction: Option<String>,
+        /// JSON lines with sample_id, instruction, image_path (relative to the file) and target_bbox
+        #[arg(long)]
+        samples: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// off, shortlist or full
+        #[arg(long, default_value = "shortlist")]
+        verify: String,
+        #[arg(long, default_value = "auto")]
+        device: String,
+        #[arg(long, default_value = "fast-cpu")]
+        image_profile: String,
     },
 
     /// Serve decisions and computer-use tasks to an MCP client over stdio
@@ -541,6 +597,52 @@ fn main() -> Result<()> {
         sicu_engine::threads::set_thread_cap(n)?;
     }
     match cli.command {
+        Commands::McpMeasure {
+            model_dir,
+            data_root,
+            benchmarks,
+            split,
+            device,
+            image_profile,
+            max_samples,
+            seed,
+            out,
+        } => {
+            mcp_measure::mcp_measure(
+                &model_dir,
+                &data_root,
+                &benchmarks,
+                &split,
+                &device,
+                &image_profile,
+                max_samples,
+                seed,
+                &out,
+            )?;
+        }
+        Commands::Locate {
+            model_dir,
+            demo,
+            image,
+            instruction,
+            samples,
+            out,
+            verify,
+            device,
+            image_profile,
+        } => {
+            mcp_measure::locate_cmd(
+                model_dir.as_deref(),
+                demo,
+                &device,
+                &image_profile,
+                &verify,
+                image.as_deref(),
+                instruction.as_deref(),
+                samples.as_deref(),
+                out.as_deref(),
+            )?;
+        }
         Commands::BenchEval {
             model_dir,
             data_root,

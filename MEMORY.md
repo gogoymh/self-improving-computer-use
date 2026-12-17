@@ -5,3 +5,4 @@
 5. 배너(`assets/banner.svg`, `artifacts/v1/assets/banner.svg`)의 글자는 Archivo 윤곽 경로라 텍스트 검색으로 보이지 않는다. `crates/sicu-publish/tests/banner.rs`가 두 파일이 같은지, "F"·"ree" 윤곽이 없는지, 두 줄(윤곽 20개·15개)인지 검사하므로 배너 문구를 바꾸면 이 테스트도 함께 고친다.
 6. 모델 점수는 같은 추론 절차(`preprocessing_mode`가 같은 요약)끼리만 비교한다. v1의 +11.52%p는 확대 검증(문항당 최대 9회 실행) 효과였고, 같은 절차로 재면 v1 가중치 효과는 val에서 −0.2%p였다.
 7. WSP 개선 목표는 실제 효과로 평균 성능을 5%p 이상 올리는 것이며, 가중치 수정 방식은 자유롭게 고르되 train/val/test 분리로 치팅을 막는다.
+8. 판단 기준(게이트) 값은 추론 절차(`preprocessing_mode` 문자열)와 체크포인트 지문(`checkpoint_fingerprint`)에 묶어 `recipes/gate-calibration.json`에 두고 `val`에서만 정한다. 절차나 체크포인트가 바뀌면(`tune_apply`·`tune_rollback` 포함) 서버는 보수적 기준(0.90/0.30)과 `cu_status` 경고로 돌아가므로, 바꾼 뒤에는 `sicu mcp_measure --split val`과 `scripts/build_mcp_v3_report.py`로 다시 보정한다. 확대 검증 코드는 `sicu_engine::verify` 한 곳에만 둔다.
