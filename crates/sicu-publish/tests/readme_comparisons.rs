@@ -1,6 +1,7 @@
 //! README and model cards compare arms only within one inference procedure
-//! (MEMORY.md rule 6). The rule lives in `scripts/check_readme_comparisons.py`;
-//! these tests run it so `cargo test` fails on a mixed-procedure pair.
+//! (MEMORY.md rule 6) and lay results out as a weights × procedure matrix. The rules live in
+//! `scripts/check_readme_comparisons.py`; these tests run it so `cargo test` fails on a
+//! mixed-procedure pair, a row per arm, or a matrix cell that differs from the report.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,6 +53,63 @@ fn mixed_procedure_pair_fails_and_same_weights_pair_passes() {
     let out = run_check(&[&ok]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("2 arm pair(s)"));
+}
+
+#[test]
+fn matrix_layout_is_enforced() {
+    let root = root();
+    let dir = tempfile::tempdir().unwrap();
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    assert_eq!(
+        readme.matches(sicu_publish::MATRIX_HEADER).count(),
+        2,
+        "README.md keeps the score and holdout matrices"
+    );
+
+    // The old layout, one row per arm, fails.
+    let old = dir.path().join("old.md");
+    fs::write(
+        &old,
+        "### What the weight edit adds\n\n| Arm | Macro |\n|---|---:|\n| `wsp_single` | 58.9% |\n",
+    )
+    .unwrap();
+    let out = run_check(&[&old]);
+    assert!(
+        !out.status.success(),
+        "row-per-arm table passed: {}",
+        text(&out)
+    );
+    assert!(text(&out).contains("one row per arm"));
+    assert!(text(&out).contains("found 0"));
+
+    // A matrix cell that drifts from reports/wsp-v2-report.json fails.
+    let card = fs::read_to_string(root.join("artifacts/v1/README.md")).unwrap();
+    let edited = card.replacen(
+        "| `wsp` (this model) | 58.86%",
+        "| `wsp` (this model) | 59.86%",
+        1,
+    );
+    assert_ne!(
+        edited, card,
+        "the card's wsp_single cell moved; update this test"
+    );
+    let bad = dir.path().join("bad.md");
+    fs::write(&bad, edited).unwrap();
+    let out = run_check(&[&bad]);
+    assert!(!out.status.success(), "drifted cell passed: {}", text(&out));
+    assert!(text(&out).contains("`wsp_single` macro_overall_pct cell is"));
+
+    // Dropping a weights row fails.
+    let short = card.replacen("| `vlx` (VLX-Decide-2B, external) |", "| `other` |", 1);
+    let bad = dir.path().join("rows.md");
+    fs::write(&bad, short).unwrap();
+    let out = run_check(&[&bad]);
+    assert!(
+        !out.status.success(),
+        "missing vlx row passed: {}",
+        text(&out)
+    );
+    assert!(text(&out).contains("must start with `| `vlx` (VLX-Decide-2B, external) |`"));
 }
 
 /// The committed v1 card is what `generate_model_card_v2` writes from the
