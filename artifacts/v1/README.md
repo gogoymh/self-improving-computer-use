@@ -28,7 +28,7 @@ tags:
 - **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
 - **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.
-- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.
+- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history. The replaced weights scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
 
 ## Modification Notice
 
@@ -39,44 +39,46 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
 
 ## What the weight edit adds
 
-Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every arm run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.
+Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.
 
-Rows are weights, columns are inference procedures: compare down a column for the weight effect, across a row for the procedure effect. Each cell is Macro Avg (7) with its 95% Wilson CI in small type; bold is the best in its column, `–` was not measured.
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured.
 
-| Weights | One pass (`single`) | Shortlist verification (`short`) | Every candidate verified (`full`) |
+| Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| `base` (d3.1-nano, baseline) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
-| `wsp` (this model) | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
-| `v1` (replaced v1 weights) | 55.62% <sub>52.6–58.6</sub> | – | 86.48% <sub>84.3–88.4</sub> |
-| `vlx` (VLX-Decide-2B, external) | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
+| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
+| d3.1-nano (base) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
+| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
+| Δ vs. d3.1-nano | +3.14† | −1.24 | +0.48 |
 
-Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:
+† significant, exact McNemar p < 0.05 on the 1,050 paired questions.
 
-| Weights | One pass (`single`) | Shortlist verification (`short`) | Every candidate verified (`full`) |
+Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:
+
+| Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| `base` (d3.1-nano, baseline) | 48.89% | **81.33%** | **82.89%** |
-| `wsp` (this model) | 51.56% | 78.22% | 82.22% |
-| `v1` (replaced v1 weights) | 49.11% | – | 82.67% |
-| `vlx` (VLX-Decide-2B, external) | **63.33%** | 79.56% | – |
+| VLX-Decide-2B | **63.33%** | 79.56% | – |
+| d3.1-nano (base) | 48.89% | **81.33%** | **82.89%** |
+| **computer-use-2b-v1 (ours)** | 51.56% | 78.22% | 82.22% |
+| Δ vs. d3.1-nano | +2.67 | −3.11 | −0.67 |
 
-Cost per question, over the weights measured with each procedure:
+Cost per question, over the models measured with each procedure:
 
 | Procedure | Avg passes | Avg latency |
 |---|---:|---:|
-| One pass (`single`) | 1.00 | 509–517 ms |
-| Shortlist verification (`short`) | 2.74–4.14 | 849–1166 ms |
-| Every candidate verified (`full`) | 8.85 | 2112–2130 ms |
+| One pass | 1.00 | 509–515 ms |
+| Shortlist verification | 2.74–4.14 | 849–1166 ms |
+| Every candidate verified | 8.85 | 2122–2130 ms |
 
-With the same weights, shortlist verification scores `-3.62` pp against verifying every candidate (significant regression; `wsp_short` vs `wsp_full`, exact McNemar `p < 0.0001`).
+For computer-use-2b-v1, shortlist verification scores −3.62 pp against verifying every candidate (significant regression, exact McNemar p < 0.0001).
 
-Weight effect down each column, against `base`:
+computer-use-2b-v1 against d3.1-nano on the same questions:
 
-- **One pass**: `wsp_single` vs `base_single` `+3.14` pp, significant (exact McNemar `p = 0.0015`).
-- **Shortlist verification**: `wsp_short` vs `base_short` `-1.24` pp, not significant (exact McNemar `p = 0.1299`).
-- **Every candidate verified**: `wsp_full` vs `base_full` `+0.48` pp, not significant (exact McNemar `p = 0.4869`).
-- **Shortcut check**: with instructions swapped between samples, `wsp_swapped` vs `base_swapped` is `-0.29` pp (21.14% vs 21.43%), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.67% on any benchmark.
+- **One pass**: +3.14 pp, significant (exact McNemar p = 0.0015).
+- **Shortlist verification**: −1.24 pp, not significant (exact McNemar p = 0.1299).
+- **Every candidate verified**: +0.48 pp, not significant (exact McNemar p = 0.4869).
+- **Shortcut check**: with instructions swapped between samples, computer-use-2b-v1 scores 21.14% and d3.1-nano 21.43% (−0.29 pp), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.67% on any benchmark.
 
-Full per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.
+Full per-benchmark results, iteration log, and the replaced weights' val ablation are in `reports/wsp-v2-report.json`.
 
 ## Quickstart
 

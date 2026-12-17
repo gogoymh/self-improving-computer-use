@@ -17,13 +17,10 @@
 
 </div>
 
-> [!WARNING]
-> **🚧 Work in progress: benchmark results are under re-evaluation.**
-> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit. Measured like-for-like on the v2 confirm split, v1's weights alone change one-pass accuracy by -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000).
-> - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
-> - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
+> [!NOTE]
+> **The first v1 weights were replaced on 2026-12-17.** Their `+11.52` point margin mixed an extra zoom-verification step (up to 9 passes, 7.56 s average latency) with the weight edit; measured like-for-like on the v2 confirm split, those weights changed one-pass accuracy by −0.10 pp (exact McNemar p = 1.0000). Their tables are kept under History in [Benchmark Results](#benchmark-results).
 >
-> Like-for-like results are now in [What the weight edit adds](#what-the-weight-edit-adds). With the same procedure for every model, v1's weights add nothing, and the v2 edit adds +3.1 points on one-pass selection but no significant gain once verification is on. Since 2026-12-17 `preconquer/computer-use-2b-v1` carries the v2 edit in place of the first v1 weights.
+> [What the weight edit adds](#what-the-weight-edit-adds) compares every model under the same procedure: computer-use-2b-v1 adds +3.14 points on one-pass selection over d3.1-nano, and no significant gain once verification is on. Scores measure multiple-choice candidate selection, not each benchmark's official metric.
 
 ---
 
@@ -92,60 +89,66 @@ On an Apple M5 Max (36 GB, 15.5 GB free at the time) the planner chose `full` fo
 
 ## Benchmark Results
 
-> [!WARNING]
-> **Under re-evaluation.** `computer-use-2b-v1` was run with zoom verification, the baselines with a single pass. See the notice at the top of this page.
+Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are no fine-tuning scores yet.
 
-These are results of the **first v1 weights** (norm-channel edit, WSP only), which `preconquer/computer-use-2b-v1` carried until 2026-12-17. Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are no fine-tuning scores yet.
+### What the weight edit adds
+
+Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)), fixed before any score was seen and sharing no sample or screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every model ran once, interleaved on one machine (Apple M5 Max, Metal). Scores are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA. Per-sample outcomes: [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl); summaries and per-benchmark tables: [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
+
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured. computer-use-2b-v1 is d3.1-nano plus a rank-64 option pointer, the model `preconquer/computer-use-2b-v1` serves since 2026-12-17.
+
+| Model | One pass | Shortlist verification | Every candidate verified |
+|---|---:|---:|---:|
+| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
+| d3.1-nano (base) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
+| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
+| Δ vs. d3.1-nano | +3.14† | −1.24 | +0.48 |
+
+† significant, exact McNemar p < 0.05 on the 1,050 paired questions. The replaced v1 weights (norm-channel edit) scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
+
+Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:
+
+| Model | One pass | Shortlist verification | Every candidate verified |
+|---|---:|---:|---:|
+| VLX-Decide-2B | **63.33%** | 79.56% | – |
+| d3.1-nano (base) | 48.89% | **81.33%** | **82.89%** |
+| **computer-use-2b-v1 (ours)** | 51.56% | 78.22% | 82.22% |
+| Δ vs. d3.1-nano | +2.67 | −3.11 | −0.67 |
+
+Cost per question, over the models measured with each procedure. For computer-use-2b-v1, shortlist verification takes 0.504× the latency of verifying every candidate and scores −3.62 pp against it (46 lost / 8 won, exact McNemar p < 0.0001); on `val` the same settings cost 0.9 pp.
+
+| Procedure | Avg passes | Avg latency |
+|---|---:|---:|
+| One pass | 1.00 | 509–515 ms |
+| Shortlist verification | 2.74–4.14 | 849–1166 ms |
+| Every candidate verified | 8.85 | 2122–2130 ms |
+
+computer-use-2b-v1 against d3.1-nano on the same questions:
+
+- **One pass**: +3.14 pp (35 lost / 68 won, exact McNemar p = 0.0015), significant but below the +5 pp target. More public traces or a late-layer gradient fine-tune would be needed to reach it.
+- **Shortlist verification** (the MCP server default): −1.24 pp (38 lost / 25 won, p = 0.1299), not significant.
+- **Every candidate verified**: +0.48 pp (14 lost / 19 won, p = 0.4869), not significant.
+- **Shortcut checks**: with instructions swapped between samples, computer-use-2b-v1 scores 21.1% and d3.1-nano 21.4% (−0.29 pp), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
+- **Replaced v1 weights**: their old `+11.52` point margin came from zoom verification, not from the weights; 120 of the 512 edited norm channels did not survive BF16 saving.
+- **Reproduce**: the edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun every model with `sicu confirm_eval`.
+
+<details><summary>History: replaced v1 weights (2026-12-16, mixed procedure)</summary>
+
+> [!WARNING]
+> **Mixed procedure.** The replaced v1 weights were run with zoom verification, the baselines with a single pass, so these tables do not measure the weights alone.
+
+These are results of the **first v1 weights** (norm-channel edit, WSP only), which `preconquer/computer-use-2b-v1` carried until 2026-12-17.
 
 All numbers below are **real measured outputs** from native Rust `candle` execution on the deterministic, leak-free `test` split ([`reports/split-manifest.json`](reports/split-manifest.json); WSP tuning uses `train` only, edit acceptance/rollback uses `val` only, and `test` is evaluated once) recorded in [`reports/wsp-v1-report.json`](reports/wsp-v1-report.json) and [`reports/vlx-baseline.json`](reports/vlx-baseline.json). No scores are estimated or fabricated.
 
 - **Hardware & Toolchain**: Apple M5 Max (36 GB RAM), `macos (aarch64)`, `rustc 1.100.0`, Metal (`BF16`)
-- **Evaluation Settings**: `seed = 42`, disjoint `train` (512) / `val` (512) / `test` (512) splits (`64` per benchmark per split across 8 public benchmarks); baselines use `som=true,vision=true,profile=FastCpu`; `computer-use-2b-v1` uses `som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`
+- **Evaluation Settings**: `seed = 42`, disjoint `train` (512) / `val` (512) / `test` (512) splits (`64` per benchmark per split across 8 public benchmarks); baselines use `som=true,vision=true,profile=FastCpu`; the replaced v1 weights use `som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`
 - **CPU vs Metal Parity (`d3.1-nano`, `parity_check`, text only)**: CPU (`F32`) vs Metal (`BF16`) probability `max_abs_diff = 6.2e-5 < 1e-3` (both select `sign_in` at `99.17%`)
 - **Mixed-procedure margin vs. best single-pass baseline (`VLX-Decide-2B`)**: **`+11.52` percentage points** (`+20.8%` relative). This is the measured overall average 66.8% minus 55.3%. It mixes zoom verification (up to 9 passes) with the weight edit and is not the effect of the weights alone. Like-for-like numbers are in [What the weight edit adds](#what-the-weight-edit-adds).
 
-### What the weight edit adds
-
-Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)), fixed before any score was seen and sharing no sample or screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every arm ran once, interleaved on one machine (Apple M5 Max, Metal). Scores are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA. Per-sample outcomes: [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl); summaries and per-benchmark tables: [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
-
-Rows are weights, columns are inference procedures: compare down a column for the weight effect, across a row for the procedure effect. Each cell is Macro Avg (7) with its 95% Wilson CI in small type; bold is the best in its column, `–` was not measured. `wsp` is what `preconquer/computer-use-2b-v1` serves now; `v1` is the norm-channel edit it replaced on 2026-12-17.
-
-| Weights | One pass (`single`) | Shortlist verification (`short`) | Every candidate verified (`full`) |
-|---|---:|---:|---:|
-| `base` (d3.1-nano, baseline) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
-| `wsp` (this model) | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
-| `v1` (replaced v1 weights) | 55.62% <sub>52.6–58.6</sub> | – | 86.48% <sub>84.3–88.4</sub> |
-| `vlx` (VLX-Decide-2B, external) | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
-
-Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:
-
-| Weights | One pass (`single`) | Shortlist verification (`short`) | Every candidate verified (`full`) |
-|---|---:|---:|---:|
-| `base` (d3.1-nano, baseline) | 48.89% | **81.33%** | **82.89%** |
-| `wsp` (this model) | 51.56% | 78.22% | 82.22% |
-| `v1` (replaced v1 weights) | 49.11% | – | 82.67% |
-| `vlx` (VLX-Decide-2B, external) | **63.33%** | 79.56% | – |
-
-Cost per question, over the weights measured with each procedure. With the same weights, shortlist verification takes 0.504× the latency of verifying every candidate and scores -3.62 pp against it (`wsp_short` vs `wsp_full`, 46 lost / 8 won, exact McNemar p < 0.0001); on `val` the same settings cost 0.9 pp.
-
-| Procedure | Avg passes | Avg latency |
-|---|---:|---:|
-| One pass (`single`) | 1.00 | 509–517 ms |
-| Shortlist verification (`short`) | 2.74–4.14 | 849–1166 ms |
-| Every candidate verified (`full`) | 8.85 | 2112–2130 ms |
-
-Weight effect down each column, against `base`:
-
-- **One pass**: `wsp_single` vs `base_single` +3.14 pp (35 lost / 68 won, exact McNemar p = 0.0015), significant but below the +5 pp target. More public traces or a late-layer gradient fine-tune would be needed to reach it.
-- **Shortlist verification** (the MCP server default): `wsp_short` vs `base_short` -1.24 pp (38 lost / 25 won, p = 0.1299), not significant.
-- **Every candidate verified**: `wsp_full` vs `base_full` +0.48 pp (14 lost / 19 won, p = 0.4869), not significant.
-- **Replaced v1 weights**: `v1_single` vs `base_single` and `v1_full` vs `base_full` are both -0.10 pp (p = 1.0000). The old `+11.52` point margin came from zoom verification, not from the weights; 120 of the 512 edited norm channels did not survive BF16 saving.
-- **Shortcut checks**: with instructions swapped between samples, `wsp_swapped` vs `base_swapped` is -0.29 pp (21.1% vs 21.4%), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
-- **Reproduce**: the edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun all arms with `sicu confirm_eval`.
-
 ### 8-Benchmark Test Comparison (`seed = 42`, `test` split)
 
-| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
+| Benchmark | VLX-Decide-2B | d3.1-nano | replaced v1 (2026-12-16) |
 |---|---:|---:|---:|
 | **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | 95.3% |
 | **ScreenSpot-Pro** (`64`) | 37.5% | 28.1% | 53.1% |
@@ -168,7 +171,7 @@ Weight effect down each column, against `base`:
 
 ### Train / Val / Test Split Summary (`seed = 42`)
 
-| Split | Purpose | Samples | d3.1-nano | computer-use-2b-v1 |
+| Split | Purpose | Samples | d3.1-nano | replaced v1 (2026-12-16) |
 |---|---|---:|---:|---:|
 | **train** | WSP hypothesis search & activation probing | 512 | 50.0% | — |
 | **val** | Edit acceptance / rollback selection gate | 512 | 44.3% | 69.3% |
@@ -182,7 +185,9 @@ Weight effect down each column, against `base`:
 
 - **Split Manifest**: [`reports/split-manifest.json`](reports/split-manifest.json) (deterministic SHA-256 disjoint `train`/`val`/`test`, `seed = 42`)
 - **Reproducible Weight-Edit IR Recipe**: [`recipes/wsp-v1-recipe.json`](recipes/wsp-v1-recipe.json) (`schema_version: "wsp-edit-ir/1"`)
-- **Published Model**: [`https://huggingface.co/preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (`schema_integrity_passed: true`, `nan_inf_check_passed: true`)
+- **Published Model**: these weights were served as [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) until 2026-12-17 and remain in its commit history (`schema_integrity_passed: true`, `nan_inf_check_passed: true`)
+
+</details>
 
 ---
 
@@ -341,8 +346,8 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 - **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
 - **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.
 - **64 samples per benchmark** give a 95% interval of about ±12 points for one score. New reports carry Wilson intervals and an exact McNemar test; the v1 report has neither.
-- **v1 gains include the two-stage zoom**, which the baselines ran without. They are not from the edited weights alone, and cost 5x the latency.
-- **GUI-360° has no screenshots** in this dataset. Its scores above come from text alone; new runs leave it out of vision scores.
+- **The replaced v1 weights' history scores include the two-stage zoom**, which the baselines ran without. They are not from the edited weights alone, and cost 5x the latency.
+- **GUI-360° has no screenshots** in this dataset. Its history scores come from text alone; new runs leave it out of vision scores.
 - **CPU and Metal differ with a screenshot**: probabilities by up to about 0.04 (`F32` vs `BF16`).
 - **The word lists behind "irreversible" cannot be complete.** They cover common English, Korean, Japanese, Chinese, and a few words of other languages. Mark dangerous elements `sensitive` in your driver.
 - **Trace masking finds what has a form** (mail, phone, card, key, password), not names or street addresses.
