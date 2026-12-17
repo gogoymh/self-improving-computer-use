@@ -3,11 +3,13 @@
 //! Every mode is estimated for the loaded model, the strongest one that fits under the budget is
 //! tried first, and a mode that runs out of memory hands over to the next one instead of crashing:
 //!
-//! `full fine-tune > LoRA fine-tune > head fine-tune > WSP edit`
+//! `lora > lora_back > tail_full > tail_lora > head > WSP edit`
 //!
-//! The fine-tune modes train the decision tail (the last decoder layer's MLP block, the final norm
-//! and the readout) on features cached from one pass of the frozen backbone, so their peak is
-//! `max(inference, training)`: the backbone is dropped before training starts.
+//! `lora` trains low-rank adapters on the attention, Gated DeltaNet and MLP projections of every
+//! text layer end to end (the backbone stays loaded, layers are recomputed in the backward pass);
+//! `lora_back` does the same on the last quarter of the layers. The tail modes train only the last
+//! layer's MLP block, the final norm and the readout on features cached from one pass of the frozen
+//! backbone, so their peak is `max(inference, training)`: the backbone is dropped before training.
 
 use anyhow::{Context, Result};
 use memmap2::Mmap;
@@ -55,35 +57,102 @@ impl Strategy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TuneMode {
-    /// Every weight of the decision tail, at full rank.
-    FullFinetune,
-    /// Low-rank adapters on the tail's MLP and readout, merged back into the weights.
-    LoraFinetune,
+    /// Low-rank adapters on every text layer (attention, Gated DeltaNet and MLP projections),
+    /// trained end to end and merged into the weights.
+    Lora,
+    /// The same adapters on the last quarter of the text layers only.
+    LoraBack,
+    /// Every weight of the decision tail (last MLP block, final norm, readout), at full rank.
+    #[serde(alias = "full_finetune")]
+    TailFull,
+    /// Low-rank adapters on the tail's MLP and readout.
+    #[serde(alias = "lora_finetune")]
+    TailLora,
     /// The readout only.
-    HeadFinetune,
+    #[serde(alias = "head_finetune")]
+    Head,
     /// Training-free Weight-Edit IR (`wsp-edit-ir/1`) hypotheses.
     Wsp,
 }
 
 impl TuneMode {
-    pub const FINETUNE: [TuneMode; 3] = [
-        TuneMode::FullFinetune,
-        TuneMode::LoraFinetune,
-        TuneMode::HeadFinetune,
+    pub const FINETUNE: [TuneMode; 5] = [
+        TuneMode::Lora,
+        TuneMode::LoraBack,
+        TuneMode::TailFull,
+        TuneMode::TailLora,
+        TuneMode::Head,
+    ];
+
+    pub const ALL: [TuneMode; 6] = [
+        TuneMode::Lora,
+        TuneMode::LoraBack,
+        TuneMode::TailFull,
+        TuneMode::TailLora,
+        TuneMode::Head,
+        TuneMode::Wsp,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::FullFinetune => "full",
-            Self::LoraFinetune => "lora",
-            Self::HeadFinetune => "head",
+            Self::Lora => "lora",
+            Self::LoraBack => "lora_back",
+            Self::TailFull => "tail_full",
+            Self::TailLora => "tail_lora",
+            Self::Head => "head",
             Self::Wsp => "wsp",
         }
+    }
+
+    pub fn from_str_name(s: &str) -> Result<Self> {
+        let s = s.trim().to_ascii_lowercase().replace('-', "_");
+        Self::ALL
+            .into_iter()
+            .find(|m| m.as_str() == s)
+            .with_context(|| {
+                format!(
+                    "unknown mode '{s}' (expected {})",
+                    Self::ALL.map(|m| m.as_str()).join(", ")
+                )
+            })
     }
 
     pub fn is_finetune(self) -> bool {
         self != Self::Wsp
     }
+
+    /// Adapters on decoder layers, trained through the whole backbone.
+    pub fn is_layer_lora(self) -> bool {
+        matches!(self, Self::Lora | Self::LoraBack)
+    }
+
+    /// Trained on cached tail features without the backbone.
+    pub fn is_tail(self) -> bool {
+        matches!(self, Self::TailFull | Self::TailLora | Self::Head)
+    }
+
+    /// Decoder layers `[first, layers)` a layer-LoRA mode puts adapters on.
+    pub fn lora_layers(self, layers: u64) -> (u64, u64) {
+        match self {
+            Self::LoraBack => (layers - (layers / 4).max(1).min(layers), layers),
+            _ => (0, layers),
+        }
+    }
+}
+
+/// Text decoder dimensions the layer-LoRA estimate needs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TextShape {
+    pub full_attention_layers: Vec<bool>,
+    pub heads: u64,
+    pub kv_heads: u64,
+    pub head_dim: u64,
+    /// Query/key heads and value heads of the Gated DeltaNet layers.
+    pub lin_key_heads: u64,
+    pub lin_value_heads: u64,
+    pub lin_key_dim: u64,
+    pub lin_value_dim: u64,
+    pub attn_output_gate: bool,
 }
 
 /// What the planner needs to know about a checkpoint.
@@ -99,6 +168,8 @@ pub struct ModelFootprint {
     pub readout_rows: u64,
     /// A pointer readout (VLX-Decide) adds option-token scores the tail replica does not model.
     pub has_pointer: bool,
+    #[serde(default)]
+    pub text: TextShape,
 }
 
 impl ModelFootprint {
@@ -122,7 +193,24 @@ impl ModelFootprint {
             layers: field("num_hidden_layers")?,
             readout_rows: 0,
             has_pointer: dir.join("pointer.safetensors").is_file(),
+            text: TextShape::default(),
         };
+        if let Ok(mc) = sicu_engine::ModelConfig::from_dir(dir) {
+            let t = &mc.text_config;
+            fp.text = TextShape {
+                full_attention_layers: (0..t.num_hidden_layers)
+                    .map(|l| t.layer_types.get(l).is_some_and(|k| k == "full_attention"))
+                    .collect(),
+                heads: t.num_attention_heads as u64,
+                kv_heads: t.num_key_value_heads as u64,
+                head_dim: t.head_dim as u64,
+                lin_key_heads: t.linear_num_key_heads as u64,
+                lin_value_heads: t.linear_num_value_heads as u64,
+                lin_key_dim: t.linear_key_head_dim as u64,
+                lin_value_dim: t.linear_value_head_dim as u64,
+                attn_output_gate: t.attn_output_gate,
+            };
+        }
         for file in [
             "model.safetensors",
             "readout.safetensors",
@@ -161,15 +249,46 @@ impl ModelFootprint {
         3 * self.hidden * self.intermediate + 2 * self.hidden + self.readout_rows * self.hidden
     }
 
+    fn is_full_attention(&self, layer: u64) -> bool {
+        self.text
+            .full_attention_layers
+            .get(layer as usize)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// `(in, out)` of every projection an adapter goes on in `layer` (all modules).
+    pub fn lora_projections(&self, layer: u64) -> Vec<(u64, u64)> {
+        let (h, i, t) = (self.hidden, self.intermediate, &self.text);
+        let mut out = if self.is_full_attention(layer) {
+            let q = t.heads * t.head_dim * if t.attn_output_gate { 2 } else { 1 };
+            let kv = t.kv_heads * t.head_dim;
+            vec![(h, q), (h, kv), (h, kv), (t.heads * t.head_dim, h)]
+        } else {
+            let qkv = 2 * t.lin_key_heads * t.lin_key_dim + t.lin_value_heads * t.lin_value_dim;
+            let v = t.lin_value_heads * t.lin_value_dim;
+            vec![(h, qkv), (h, v), (v, h)]
+        };
+        out.extend([(h, i), (h, i), (i, h)]);
+        out
+    }
+
     /// Parameters a mode trains.
     pub fn trainable_params(&self, mode: TuneMode, lora_rank: u64) -> u64 {
         match mode {
-            TuneMode::FullFinetune => self.tail_params(),
-            TuneMode::LoraFinetune => {
+            TuneMode::Lora | TuneMode::LoraBack => {
+                let (first, end) = mode.lora_layers(self.layers);
+                (first..end)
+                    .flat_map(|l| self.lora_projections(l))
+                    .map(|(i, o)| lora_rank * (i + o))
+                    .sum()
+            }
+            TuneMode::TailFull => self.tail_params(),
+            TuneMode::TailLora => {
                 3 * lora_rank * (self.hidden + self.intermediate)
                     + lora_rank * (self.hidden + self.readout_rows)
             }
-            TuneMode::HeadFinetune => self.readout_rows * self.hidden,
+            TuneMode::Head => self.readout_rows * self.hidden,
             TuneMode::Wsp => 0,
         }
     }
@@ -186,6 +305,14 @@ pub struct TrainShape {
     /// Training samples whose features are cached.
     pub samples: u64,
     pub lora_rank: u64,
+    /// Tokens per chunk of the Gated DeltaNet backward pass (layer LoRA).
+    pub scan_chunk: u64,
+    /// Pixels of the largest raw screenshot a training example decodes (layer LoRA).
+    #[serde(default)]
+    pub max_image_pixels: u64,
+    /// Training runs on a GPU whose allocator pools buffers (candle Metal and CUDA).
+    #[serde(default)]
+    pub gpu_pool: bool,
 }
 
 impl Default for TrainShape {
@@ -196,6 +323,10 @@ impl Default for TrainShape {
             batch: 16,
             samples: 512,
             lora_rank: 16,
+            scan_chunk: 64,
+            // A 4K screen; training measures the real largest screenshot of its data.
+            max_image_pixels: 3840 * 2160,
+            gpu_pool: false,
         }
     }
 }
@@ -313,7 +444,7 @@ impl TunePlan {
                 String::new()
             };
             out += &format!(
-                "  {:<5} peak={}{gpu} trainable={} -> {state}\n",
+                "  {:<9} peak={}{gpu} trainable={} -> {state}\n",
                 e.mode.as_str(),
                 fmt_bytes(e.peak_bytes),
                 e.trainable_params
@@ -352,29 +483,40 @@ pub fn estimate_modes(fp: &ModelFootprint, shape: &TrainShape) -> Vec<ModeEstima
     let train_activations = shape.batch * (6 * h + 4 * i) * F32 * 3;
 
     let mut out = Vec::new();
-    for mode in [
-        TuneMode::FullFinetune,
-        TuneMode::LoraFinetune,
-        TuneMode::HeadFinetune,
-        TuneMode::Wsp,
-    ] {
+    for mode in TuneMode::ALL {
         let trainable = fp.trainable_params(mode, shape.lora_rank);
+        let unsupported = (mode.is_finetune() && fp.has_pointer).then(|| {
+            "the training path does not model a pointer readout (VLX-Decide); use WSP".to_string()
+        });
+        if mode.is_layer_lora() {
+            let parts = layer_lora_parts(fp, shape, mode, trainable, weights, activations, writer);
+            let total: u64 = parts.iter().map(|(_, b)| b).sum();
+            out.push(ModeEstimate {
+                mode,
+                // The backbone stays loaded while the adapters train: everything adds up.
+                peak_bytes: total,
+                gpu_peak_bytes: 0,
+                inference_bytes: inference,
+                train_bytes: total,
+                trainable_params: trainable,
+                parts,
+                fits: false,
+                unsupported,
+            });
+            continue;
+        }
         let mut train: Vec<(String, u64)> = Vec::new();
         if mode.is_finetune() {
             train.push(("cached features".into(), features));
             train.push(("tail weights (F32)".into(), tail_weights));
             // Adapters are tensors of their own; full and head train weights counted above.
-            let own = if mode == TuneMode::LoraFinetune {
-                F32
-            } else {
-                0
-            };
+            let own = if mode == TuneMode::TailLora { F32 } else { 0 };
             train.push((
                 "gradients + AdamW state".into(),
                 trainable * (own + 3 * F32),
             ));
             train.push(("activations".into(), train_activations));
-            if mode == TuneMode::LoraFinetune {
+            if mode == TuneMode::TailLora {
                 // Merging materializes one full MLP matrix next to the frozen one.
                 train.push(("merge buffer".into(), h * i * F32));
             }
@@ -390,9 +532,6 @@ pub fn estimate_modes(fp: &ModelFootprint, shape: &TrainShape) -> Vec<ModeEstima
             ("inference: runtime".into(), RUNTIME_BYTES),
         ];
         parts.extend(train.into_iter().map(|(n, b)| (format!("train: {n}"), b)));
-        let unsupported = (mode.is_finetune() && fp.has_pointer).then(|| {
-            "the tail replica does not model a pointer readout (VLX-Decide); use WSP".to_string()
-        });
         out.push(ModeEstimate {
             mode,
             // Training runs after the backbone is dropped, so the phases do not add up.
@@ -409,6 +548,109 @@ pub fn estimate_modes(fp: &ModelFootprint, shape: &TrainShape) -> Vec<ModeEstima
     out
 }
 
+/// Bytes the Gated DeltaNet backward pass keeps: one state per chunk plus one chunk of states.
+pub fn scan_chunk_state_bytes(fp: &ModelFootprint, shape: &TrainShape) -> u64 {
+    let t = &fp.text;
+    let chunk = shape.scan_chunk.max(1);
+    let chunks = shape.seq_len.div_ceil(chunk);
+    let state = t.lin_key_dim * t.lin_value_dim * 4;
+    t.lin_value_heads * (chunks + chunk + 2) * state
+}
+
+/// Parts of the layer-LoRA peak. Training keeps the backbone, the adapters with their gradients
+/// and AdamW moments (F32), the input of every adapted layer (gradient checkpointing), and the
+/// autograd graph of the one layer being recomputed. The graph terms count the tensors the
+/// training path creates per token: each adapted projection keeps its frozen output, the F32
+/// adapter path and the sum; norms, softmax and the scan run in F32.
+fn layer_lora_parts(
+    fp: &ModelFootprint,
+    shape: &TrainShape,
+    mode: TuneMode,
+    trainable: u64,
+    weights: u64,
+    activations: u64,
+    writer: u64,
+) -> Vec<(String, u64)> {
+    const F32: u64 = 4;
+    let (h, i, wb, seq) = (
+        fp.hidden,
+        fp.intermediate,
+        shape.weight_bytes,
+        shape.seq_len,
+    );
+    let t = &fp.text;
+    let (first, end) = mode.lora_layers(fp.layers);
+    // One adapted projection of width `o`: frozen output, F32 delta, scaled delta, cast, sum.
+    let proj = |o: u64| (3 * wb + 2 * F32) * o;
+    let norms = 2 * (4 * F32 + 2 * wb) * h;
+    let mlp = 2 * proj(i) + 2 * wb * i + 2 * F32 * i + proj(h);
+    let qkv = 2 * t.lin_key_heads * t.lin_key_dim + t.lin_value_heads * t.lin_value_dim;
+    let v = t.lin_value_heads * t.lin_value_dim;
+    // Convolution taps, SiLU, L2 norms, packing for the scan: about 16 F32 copies of `qkv`.
+    let gdn = proj(qkv) + 16 * F32 * qkv + proj(v) + 6 * F32 * v + proj(h);
+    let q = t.heads * t.head_dim * if t.attn_output_gate { 2 } else { 1 };
+    let kv = t.kv_heads * t.head_dim;
+    let attn_proj = proj(q) + 2 * proj(kv) + 8 * F32 * t.heads * t.head_dim + proj(h);
+    // Scores, mask, exp, probabilities in F32 plus the two casts of the model dtype.
+    let scores = t.heads * seq * seq * (4 * F32 + 2 * wb);
+    let per_token = |full: bool| norms + mlp + if full { attn_proj } else { gdn };
+    let full_layer = seq * per_token(true) + scores;
+    let gdn_layer = seq * per_token(false);
+    let any_full = (first..end).any(|l| fp.is_full_attention(l));
+    let any_gdn = (first..end).any(|l| !fp.is_full_attention(l));
+    let graph = [(any_full, full_layer), (any_gdn, gdn_layer)]
+        .into_iter()
+        .filter(|(present, _)| *present)
+        .map(|(_, b)| b)
+        .max()
+        .unwrap_or(0);
+    // Backward holds the gradients of the largest tensors next to the graph.
+    let graph = graph + graph / 2;
+    let saved_inputs = (end - first + 1) * seq * h * wb;
+    // candle's GPU pool rounds every buffer up to a power of two and frees nothing until the
+    // layer's sync, so the per-pass parts take more than their live bytes. Measured on an M5 Max
+    // (d3.1-nano, 691 tokens): 2.64 GiB above the steady state against 1.26 GiB of live bytes.
+    let pooled = |b: u64| {
+        if shape.gpu_pool {
+            b * GPU_POOL_NUM / GPU_POOL_DEN
+        } else {
+            b
+        }
+    };
+    let (activations, graph, saved_inputs) =
+        (pooled(activations), pooled(graph), pooled(saved_inputs));
+    let mut parts = vec![
+        ("backbone weights".to_string(), weights),
+        ("vision + prompt activations".into(), activations),
+        ("runtime".into(), RUNTIME_BYTES),
+        // Parameter, summed gradient, two AdamW moments and one layer's fresh gradient.
+        (
+            "lora adapters + gradients + AdamW (F32)".into(),
+            trainable * 5 * F32,
+        ),
+        ("checkpointed layer inputs".into(), saved_inputs),
+        ("one layer's autograd graph".into(), graph),
+    ];
+    if any_gdn {
+        parts.push((
+            "scan chunk states".into(),
+            pooled(scan_chunk_state_bytes(fp, shape)),
+        ));
+    }
+    // Decoding, marking and resizing one screenshot on the CPU: measured 0.86 GiB for a
+    // 2168x58079 page (126 Mpx), about 7 bytes per raw pixel; the allocator keeps it after.
+    parts.push((
+        "screenshot decode + marks".into(),
+        SCREENSHOT_BYTES_PER_PIXEL * shape.max_image_pixels,
+    ));
+    parts.push(("writer".into(), writer));
+    parts
+}
+
+const SCREENSHOT_BYTES_PER_PIXEL: u64 = 7;
+const GPU_POOL_NUM: u64 = 21;
+const GPU_POOL_DEN: u64 = 10;
+
 fn inference_activations(fp: &ModelFootprint, shape: &TrainShape) -> u64 {
     shape.seq_len * (12 * fp.hidden + 3 * fp.intermediate) * 4
         + shape.seq_len * shape.seq_len * 4 * 8
@@ -424,13 +666,36 @@ pub fn plan(
     shape: &TrainShape,
     budget: MemoryBudget,
 ) -> TunePlan {
+    plan_from(strategy, fp, shape, budget, None)
+}
+
+/// [`plan`], starting the fine-tune ladder at `start` (`--mode`) instead of the strongest mode.
+/// Weaker modes still follow it, so running out of memory degrades instead of failing.
+pub fn plan_from(
+    strategy: Strategy,
+    fp: &ModelFootprint,
+    shape: &TrainShape,
+    budget: MemoryBudget,
+    start: Option<TuneMode>,
+) -> TunePlan {
+    let strategy = if start == Some(TuneMode::Wsp) {
+        Strategy::Wsp
+    } else {
+        strategy
+    };
     let mut estimates = estimate_modes(fp, shape);
     let gpu = budget.usable_gpu_bytes().filter(|_| !budget.unified);
     for e in &mut estimates {
         if let Some(gpu_usable) = gpu {
-            e.gpu_peak_bytes =
-                fp.resident_params() * shape.weight_bytes + inference_activations(fp, shape);
-            e.peak_bytes = e.train_bytes.max(RUNTIME_BYTES);
+            if e.mode.is_layer_lora() {
+                // Weights, adapters and the graph all live on the GPU.
+                e.gpu_peak_bytes = e.train_bytes.saturating_sub(RUNTIME_BYTES);
+                e.peak_bytes = RUNTIME_BYTES;
+            } else {
+                e.gpu_peak_bytes =
+                    fp.resident_params() * shape.weight_bytes + inference_activations(fp, shape);
+                e.peak_bytes = e.train_bytes.max(RUNTIME_BYTES);
+            }
             e.fits = e.gpu_peak_bytes <= gpu_usable && e.peak_bytes <= budget.usable_bytes();
         } else {
             e.fits = e.peak_bytes <= budget.usable_bytes();
@@ -442,6 +707,7 @@ pub fn plan(
 
     let fitting: Vec<TuneMode> = TuneMode::FINETUNE
         .into_iter()
+        .filter(|m| start.is_none_or(|s| *m >= s))
         .filter(|m| estimates.iter().any(|e| e.mode == *m && e.fits))
         .collect();
     let wsp_fits = estimates.iter().any(|e| e.mode == TuneMode::Wsp && e.fits);
@@ -666,31 +932,87 @@ mod tests {
             layers: 24,
             readout_rows: 255,
             has_pointer: false,
+            text: TextShape {
+                full_attention_layers: (0..24).map(|l| l % 4 == 3).collect(),
+                heads: 8,
+                kv_heads: 2,
+                head_dim: 256,
+                lin_key_heads: 16,
+                lin_value_heads: 16,
+                lin_key_dim: 128,
+                lin_value_dim: 128,
+                attn_output_gate: true,
+            },
+        }
+    }
+
+    fn bf16() -> TrainShape {
+        TrainShape {
+            weight_bytes: 2,
+            ..TrainShape::default()
         }
     }
 
     #[test]
     fn planner_estimates_are_ordered_and_plausible() {
         let est = estimate_modes(&nano(), &TrainShape::default());
-        assert_eq!(est.len(), 4);
+        assert_eq!(est.len(), 6);
         // Inference dominates a 2B model: about 1.76 B resident F32 params = 7 GB.
-        for e in &est {
+        for e in est.iter().filter(|e| !e.mode.is_layer_lora()) {
             assert!(e.peak_bytes > 6 * GIB && e.peak_bytes < 9 * GIB, "{e:?}");
             assert_eq!(e.peak_bytes, e.inference_bytes.max(e.train_bytes));
         }
+        // Layer LoRA keeps the backbone while training: more than inference alone.
+        let peak = |m: TuneMode| est.iter().find(|e| e.mode == m).unwrap().peak_bytes;
+        assert!(peak(TuneMode::Lora) > peak(TuneMode::LoraBack));
+        assert!(peak(TuneMode::LoraBack) > peak(TuneMode::TailFull));
         let train = |m: TuneMode| est.iter().find(|e| e.mode == m).unwrap().train_bytes;
-        assert!(train(TuneMode::FullFinetune) > train(TuneMode::LoraFinetune));
-        assert!(train(TuneMode::LoraFinetune) > train(TuneMode::HeadFinetune));
-        assert!(train(TuneMode::HeadFinetune) > train(TuneMode::Wsp));
+        assert!(train(TuneMode::TailFull) > train(TuneMode::TailLora));
+        assert!(train(TuneMode::TailLora) > train(TuneMode::Head));
+        assert!(train(TuneMode::Head) > train(TuneMode::Wsp));
         // Full fine-tune of the 38 M tail params: weights + grads + AdamW = 16 bytes each.
         assert!(
-            train(TuneMode::FullFinetune) > 600 * MIB,
+            train(TuneMode::TailFull) > 600 * MIB,
             "{}",
-            train(TuneMode::FullFinetune)
+            train(TuneMode::TailFull)
         );
     }
 
     /// Shape where training, not inference, is the peak, so modes differ in memory.
+    #[test]
+    fn layer_lora_estimate_counts_the_gpu_pool_and_the_largest_screenshot() {
+        let part = |shape: &TrainShape, name: &str| -> u64 {
+            let e = estimate_modes(&nano(), shape)
+                .into_iter()
+                .find(|e| e.mode == TuneMode::Lora)
+                .unwrap();
+            e.parts.iter().find(|(n, _)| n == name).unwrap().1
+        };
+        let cpu = TrainShape {
+            max_image_pixels: 0,
+            ..bf16()
+        };
+        let gpu = TrainShape {
+            gpu_pool: true,
+            ..cpu
+        };
+        // The pool takes 2.1x the live bytes of one layer's graph; weights are not pooled.
+        let graph = "one layer's autograd graph";
+        assert_eq!(part(&gpu, graph), part(&cpu, graph) * 21 / 10);
+        assert_eq!(
+            part(&gpu, "backbone weights"),
+            part(&cpu, "backbone weights")
+        );
+        // A 2168x58079 page (the largest Multimodal-Mind2Web train screenshot) costs ~0.85 GiB.
+        let page = TrainShape {
+            max_image_pixels: 2168 * 58079,
+            ..cpu
+        };
+        let screenshot = part(&page, "screenshot decode + marks");
+        assert!((800 << 20..900 << 20).contains(&screenshot), "{screenshot}");
+        assert_eq!(part(&cpu, "screenshot decode + marks"), 0);
+    }
+
     fn training_bound() -> (ModelFootprint, TrainShape) {
         let fp = ModelFootprint {
             total_params: 250_000_000,
@@ -700,6 +1022,7 @@ mod tests {
             layers: 1,
             readout_rows: 255,
             has_pointer: false,
+            text: TextShape::default(),
         };
         let shape = TrainShape {
             weight_bytes: 2,
@@ -707,6 +1030,9 @@ mod tests {
             batch: 16,
             samples: 512,
             lora_rank: 16,
+            scan_chunk: 64,
+            max_image_pixels: 0,
+            gpu_pool: false,
         };
         (fp, shape)
     }
@@ -717,42 +1043,133 @@ mod tests {
         let est = estimate_modes(&fp, &shape);
         let p = |m: TuneMode| est.iter().find(|e| e.mode == m).unwrap().peak_bytes;
         let (full, lora, head, wsp) = (
-            p(TuneMode::FullFinetune),
-            p(TuneMode::LoraFinetune),
-            p(TuneMode::HeadFinetune),
+            p(TuneMode::TailFull),
+            p(TuneMode::TailLora),
+            p(TuneMode::Head),
             p(TuneMode::Wsp),
         );
         assert!(full > lora && lora > head && head > wsp, "{est:?}");
 
-        let cases = [
-            (
-                full + 1,
-                TuneMode::FullFinetune,
-                vec![
-                    TuneMode::FullFinetune,
-                    TuneMode::LoraFinetune,
-                    TuneMode::HeadFinetune,
-                ],
-            ),
-            (
-                full - 1,
-                TuneMode::LoraFinetune,
-                vec![TuneMode::LoraFinetune, TuneMode::HeadFinetune],
-            ),
-            (
-                lora - 1,
-                TuneMode::HeadFinetune,
-                vec![TuneMode::HeadFinetune],
-            ),
-            (head - 1, TuneMode::Wsp, vec![]),
-            (wsp - 1, TuneMode::Wsp, vec![]),
-        ];
-        for (budget, chosen, ladder) in cases {
+        for budget in [full + 1, full - 1, lora - 1, head - 1, wsp - 1] {
+            let ladder: Vec<TuneMode> = TuneMode::FINETUNE
+                .into_iter()
+                .filter(|m| p(*m) <= budget)
+                .collect();
             let plan = plan(Strategy::Auto, &fp, &shape, MemoryBudget::fixed(budget));
-            assert_eq!(plan.chosen, chosen, "budget {budget}: {}", plan.summary());
+            assert_eq!(
+                plan.chosen,
+                ladder.first().copied().unwrap_or(TuneMode::Wsp),
+                "budget {budget}: {}",
+                plan.summary()
+            );
             assert_eq!(plan.finetune_ladder, ladder, "budget {budget}");
             assert!(plan.run_wsp, "auto always ends with WSP");
         }
+        // The tail modes keep their order below the layer modes.
+        let tail = plan(Strategy::Auto, &fp, &shape, MemoryBudget::fixed(full - 1));
+        assert!(!tail.finetune_ladder.contains(&TuneMode::TailFull));
+        assert!(tail
+            .finetune_ladder
+            .ends_with(&[TuneMode::TailLora, TuneMode::Head]));
+    }
+
+    /// d3.1-nano with BF16 weights in 8 GiB: multi-layer LoRA first, then the back layers, then the
+    /// tail modes, then WSP; each mode that runs out of memory hands over to the next one.
+    #[test]
+    fn planner_degrades_lora_to_back_layers_tail_and_wsp_in_8_gib() {
+        let budget = MemoryBudget::fixed(8 * GIB);
+        let p = plan(Strategy::Auto, &nano(), &bf16(), budget);
+        assert_eq!(p.chosen, TuneMode::Lora, "{}", p.summary());
+        assert_eq!(
+            p.finetune_ladder,
+            TuneMode::FINETUNE.to_vec(),
+            "{}",
+            p.summary()
+        );
+        assert!(p.run_wsp);
+        let lora = p.estimate(TuneMode::Lora).unwrap();
+        assert!(
+            lora.peak_bytes > 5 * GIB && lora.peak_bytes < 8 * GIB,
+            "{}",
+            p.summary()
+        );
+        assert!(lora.trainable_params > 10_000_000 && lora.trainable_params < 20_000_000);
+
+        // Every mode runs out of memory in turn: the order is the ladder, then WSP.
+        let mut tried = Vec::new();
+        let (done, log) = run_ladder::<()>(&p.finetune_ladder, |mode| {
+            tried.push(mode);
+            BudgetGuard::with_probe(8 * GIB, || 9 * GIB).check(mode.as_str())?;
+            unreachable!()
+        })
+        .unwrap();
+        assert!(done.is_none(), "every mode failed, so WSP runs alone");
+        assert_eq!(
+            tried,
+            [
+                TuneMode::Lora,
+                TuneMode::LoraBack,
+                TuneMode::TailFull,
+                TuneMode::TailLora,
+                TuneMode::Head
+            ]
+        );
+        assert!(log.iter().all(|a| !a.ok));
+
+        // A budget between the two LoRA modes starts at the back layers.
+        let back = p.estimate(TuneMode::LoraBack).unwrap().peak_bytes;
+        let tight = plan(
+            Strategy::Auto,
+            &nano(),
+            &bf16(),
+            MemoryBudget::fixed((back + lora.peak_bytes) / 2),
+        );
+        assert_eq!(tight.chosen, TuneMode::LoraBack, "{}", tight.summary());
+        // The same machine on the CPU (F32 weights) cannot hold LoRA: the tail is next.
+        let cpu = plan(Strategy::Auto, &nano(), &TrainShape::default(), budget);
+        assert_eq!(cpu.chosen, TuneMode::TailFull, "{}", cpu.summary());
+    }
+
+    #[test]
+    fn planner_mode_names_and_pinned_start() {
+        for m in TuneMode::ALL {
+            assert_eq!(TuneMode::from_str_name(m.as_str()).unwrap(), m);
+            let json = serde_json::to_string(&m).unwrap();
+            assert_eq!(json, format!("\"{}\"", m.as_str()));
+        }
+        // Reports written before the rename still parse.
+        for (old, new) in [
+            ("full_finetune", TuneMode::TailFull),
+            ("lora_finetune", TuneMode::TailLora),
+            ("head_finetune", TuneMode::Head),
+        ] {
+            let m: TuneMode = serde_json::from_str(&format!("\"{old}\"")).unwrap();
+            assert_eq!(m, new);
+        }
+        assert!(TuneMode::from_str_name("full").is_err());
+        let rich = MemoryBudget::fixed(64 * GIB);
+        let p = plan_from(
+            Strategy::Finetune,
+            &nano(),
+            &bf16(),
+            rich,
+            Some(TuneMode::TailLora),
+        );
+        assert_eq!(p.finetune_ladder, [TuneMode::TailLora, TuneMode::Head]);
+        let p = plan_from(
+            Strategy::Finetune,
+            &nano(),
+            &bf16(),
+            rich,
+            Some(TuneMode::Lora),
+        );
+        assert_eq!(p.chosen, TuneMode::Lora);
+        assert!(!p.run_wsp);
+        let p = plan_from(Strategy::Auto, &nano(), &bf16(), rich, Some(TuneMode::Wsp));
+        assert_eq!((p.chosen, p.run_wsp), (TuneMode::Wsp, true));
+        // LoRA on the back quarter: d3.1-nano layers 18..24.
+        assert_eq!(TuneMode::LoraBack.lora_layers(24), (18, 24));
+        assert_eq!(TuneMode::LoraBack.lora_layers(4), (3, 4));
     }
 
     #[test]
@@ -765,7 +1182,7 @@ mod tests {
             (TuneMode::Wsp, 0, true)
         );
         let ft = plan(Strategy::Finetune, &fp, &shape, rich);
-        assert_eq!(ft.chosen, TuneMode::FullFinetune);
+        assert_eq!(ft.chosen, TuneMode::Lora);
         assert!(!ft.run_wsp);
         let starved = plan(Strategy::Finetune, &fp, &shape, MemoryBudget::fixed(MIB));
         assert!(starved.finetune_ladder.is_empty(), "{}", starved.summary());
@@ -775,16 +1192,16 @@ mod tests {
     #[test]
     fn planner_keeps_a_safety_margin() {
         let (fp, shape) = training_bound();
-        let full = peak_of(&fp, &shape, TuneMode::FullFinetune);
-        let mut budget = MemoryBudget::fixed(full + GIB / 2);
+        let top = peak_of(&fp, &shape, TuneMode::Lora);
+        let mut budget = MemoryBudget::fixed(top + GIB / 2);
         assert_eq!(
             plan(Strategy::Auto, &fp, &shape, budget).chosen,
-            TuneMode::FullFinetune
+            TuneMode::Lora
         );
         budget.safety_margin_bytes = GIB;
         assert_ne!(
             plan(Strategy::Auto, &fp, &shape, budget).chosen,
-            TuneMode::FullFinetune
+            TuneMode::Lora
         );
         let sys = sicu_core::SystemMemory {
             total_bytes: 32 * GIB,
@@ -828,8 +1245,11 @@ mod tests {
             ..budget
         };
         let p = plan(Strategy::Auto, &nano(), &shape, roomy);
-        assert_eq!(p.chosen, TuneMode::FullFinetune, "{}", p.summary());
-        assert!(p.estimate(TuneMode::FullFinetune).unwrap().gpu_peak_bytes > 3 * GIB);
+        assert_eq!(p.chosen, TuneMode::Lora, "{}", p.summary());
+        // Layer LoRA keeps the backbone and the graph on the GPU.
+        let lora = p.estimate(TuneMode::Lora).unwrap();
+        assert!(lora.gpu_peak_bytes > p.estimate(TuneMode::TailFull).unwrap().gpu_peak_bytes);
+        assert!(p.estimate(TuneMode::TailFull).unwrap().gpu_peak_bytes > 3 * GIB);
     }
 
     #[test]
@@ -846,7 +1266,7 @@ mod tests {
         );
         assert_eq!(p.chosen, TuneMode::Wsp);
         assert!(p
-            .estimate(TuneMode::FullFinetune)
+            .estimate(TuneMode::TailFull)
             .unwrap()
             .unsupported
             .is_some());
@@ -855,17 +1275,13 @@ mod tests {
 
     #[test]
     fn planner_degrades_to_the_next_mode_on_out_of_memory() {
-        let ladder = [
-            TuneMode::FullFinetune,
-            TuneMode::LoraFinetune,
-            TuneMode::HeadFinetune,
-        ];
+        let ladder = [TuneMode::TailFull, TuneMode::TailLora, TuneMode::Head];
         let mut tried = Vec::new();
         let (done, log) = run_ladder(&ladder, |mode| {
             tried.push(mode);
             match mode {
-                TuneMode::FullFinetune => anyhow::bail!("Metal error: failed to allocate buffer"),
-                TuneMode::LoraFinetune => {
+                TuneMode::TailFull => anyhow::bail!("Metal error: failed to allocate buffer"),
+                TuneMode::TailLora => {
                     BudgetGuard::with_probe(100, || 200).check("lora step 3")?;
                     unreachable!()
                 }
@@ -873,7 +1289,7 @@ mod tests {
             }
         })
         .unwrap();
-        assert_eq!(done.map(|d| d.0), Some(TuneMode::HeadFinetune));
+        assert_eq!(done.map(|d| d.0), Some(TuneMode::Head));
         assert_eq!(tried, ladder);
         assert_eq!(log.len(), 3);
         assert!(!log[0].ok && !log[1].ok && log[2].ok);
@@ -885,9 +1301,9 @@ mod tests {
 
     #[test]
     fn planner_degrades_on_panic_and_returns_none_when_all_fail() {
-        let ladder = [TuneMode::LoraFinetune, TuneMode::HeadFinetune];
+        let ladder = [TuneMode::TailLora, TuneMode::Head];
         let (done, log) = run_ladder::<()>(&ladder, |mode| match mode {
-            TuneMode::LoraFinetune => panic!("capacity overflow"),
+            TuneMode::TailLora => panic!("capacity overflow"),
             _ => Err(AttemptFailure::Diverged("loss is NaN".into()).into()),
         })
         .unwrap();
@@ -897,7 +1313,7 @@ mod tests {
 
     #[test]
     fn planner_does_not_hide_real_errors() {
-        let err = run_ladder::<()>(&[TuneMode::FullFinetune, TuneMode::HeadFinetune], |_| {
+        let err = run_ladder::<()>(&[TuneMode::TailFull, TuneMode::Head], |_| {
             anyhow::bail!("readout.safetensors has no tensor 'weight'")
         })
         .unwrap_err();
@@ -919,6 +1335,9 @@ mod tests {
             &TrainShape::default(),
             MemoryBudget::fixed(8 * GIB),
         );
-        assert_eq!(p.chosen, TuneMode::FullFinetune, "{}", p.summary());
+        assert_eq!(p.chosen, TuneMode::Lora, "{}", p.summary());
+        // The testkit model: 4 layers, layers 1 and 3 full attention.
+        assert_eq!(fp.text.full_attention_layers, [false, true, false, true]);
+        assert_eq!(fp.text.lin_value_heads, 2);
     }
 }

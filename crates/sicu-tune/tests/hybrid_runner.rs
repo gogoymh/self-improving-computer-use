@@ -75,6 +75,7 @@ fn config(strategy: Strategy, budget_gib: f64, edit_id: &str) -> TuneConfig {
             lora_rank: 4,
             lora_alpha: 8.0,
             seed: 3,
+            ..FinetuneConfig::default()
         },
         memory_budget_bytes: Some((budget_gib * 1024.0 * 1024.0 * 1024.0) as u64),
         edit_id: edit_id.into(),
@@ -93,10 +94,15 @@ fn hybrid_runner_fine_tunes_then_runs_wsp_and_gates_everything() {
     }
 
     let out = tmp.path().join("tuned");
-    let run = TuneRunner::run(&base, &data, &out, &config(Strategy::Auto, 8.0, "hybrid")).unwrap();
+    // The tail path: start the ladder at `tail_full` (layer LoRA has its own test).
+    let cfg = TuneConfig {
+        finetune_mode: Some(TuneMode::TailFull),
+        ..config(Strategy::Auto, 8.0, "hybrid")
+    };
+    let run = TuneRunner::run(&base, &data, &out, &cfg).unwrap();
     assert_eq!(
         run.plan.chosen,
-        TuneMode::FullFinetune,
+        TuneMode::TailFull,
         "{}",
         run.plan.summary()
     );
@@ -108,7 +114,7 @@ fn hybrid_runner_fine_tunes_then_runs_wsp_and_gates_everything() {
     let methods: Vec<&str> = run.iterations.iter().map(|it| it.method.as_str()).collect();
     assert_eq!(
         methods,
-        ["finetune:full", "wsp", "wsp"],
+        ["finetune:tail_full", "wsp", "wsp"],
         "{:#?}",
         run.iterations
     );
@@ -119,6 +125,10 @@ fn hybrid_runner_fine_tunes_then_runs_wsp_and_gates_everything() {
     assert!(run.final_check.passed);
     assert_eq!(sicu_tune::identify_checkpoint(&out).unwrap(), "hybrid");
     assert!(run.final_summary.is_some() && run.baseline_summary.is_some());
+    assert!(
+        run.baseline_train_summary.is_some(),
+        "the tail trains on train traces"
+    );
     // Nothing of the run is left next to the output.
     let leftovers: Vec<_> = std::fs::read_dir(tmp.path())
         .unwrap()

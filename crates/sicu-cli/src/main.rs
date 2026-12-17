@@ -18,7 +18,7 @@ use sicu_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 use sicu_publish::{publish_checkpoint, PublishOptions};
 use sicu_tune::{
     apply_recipe_cow, inspect_safetensors, plan_for, AgentBackend, FinetuneConfig, Strategy,
-    TuneConfig, TuneRunner, WeightEditRecipe,
+    TuneConfig, TuneMode, TuneRunner, WeightEditRecipe,
 };
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
@@ -98,16 +98,27 @@ enum Commands {
     Tune {
         #[arg(long)]
         base_model_dir: PathBuf,
-        /// auto: strongest fitting fine-tune (full > LoRA > head), then WSP; WSP alone when no
-        /// fine-tune fits. finetune: fine-tune only. wsp: WSP only
+        /// auto: strongest fitting fine-tune (lora > lora_back > tail_full > tail_lora > head),
+        /// then WSP; WSP alone when no fine-tune fits. finetune: fine-tune only. wsp: WSP only
         #[arg(long, default_value = "auto", value_parser = ["auto", "finetune", "wsp"])]
         strategy: String,
+        /// Start the fine-tune ladder at this mode: lora (adapters on every text layer),
+        /// lora_back (last quarter of the layers), tail_full, tail_lora, head, or wsp. Weaker
+        /// modes still follow when it runs out of memory
+        #[arg(long)]
+        mode: Option<String>,
         /// Print the chosen mode and the memory estimate of every mode, then stop (no data, no training)
         #[arg(long, alias = "plan")]
         dry_run: bool,
         /// Plan as if this many GiB were available instead of measuring free memory
         #[arg(long)]
         memory_budget_gb: Option<f64>,
+        /// Plan for prompts of this many tokens (default 1536)
+        #[arg(long)]
+        plan_seq_len: Option<u64>,
+        /// Plan for screenshots of this many pixels (default: a 4K screen)
+        #[arg(long)]
+        plan_max_image_pixels: Option<u64>,
         #[arg(long, default_value = "data/benchmarks")]
         data_root: PathBuf,
         #[arg(long, default_value = "artifacts/tune")]
@@ -145,16 +156,45 @@ enum Commands {
         zoom_shortlist_k: usize,
         #[arg(long, default_value_t = 0.90)]
         zoom_early_exit: f32,
-        /// Fine-tune epochs over the train split
+        /// `zoom-shortlist`: stop verifying once no unverified candidate could win with this margin
+        #[arg(long, default_value_t = f32::INFINITY)]
+        zoom_verify_cap: f32,
+        /// Fine-tune epochs over the train split (every epoch of layer LoRA is a val candidate)
         #[arg(long, default_value_t = 3)]
         epochs: usize,
+        /// Examples per optimizer step (layer LoRA accumulates gradients over them)
         #[arg(long, default_value_t = 16)]
         batch_size: usize,
-        /// Fine-tune step size (default per mode: full 1e-5, LoRA 1e-4, head 1e-3)
+        /// Fine-tune step size (default per mode: lora 5e-5, tail_full 1e-5, tail_lora 1e-4,
+        /// head 1e-3)
         #[arg(long)]
         learning_rate: Option<f64>,
         #[arg(long, default_value_t = 16)]
         lora_rank: usize,
+        /// LoRA scale numerator (default: the rank, so the scale is 1)
+        #[arg(long)]
+        lora_alpha: Option<f32>,
+        /// Layer LoRA: decoder layers `first..end` with adapters (default: the mode's range)
+        #[arg(long)]
+        lora_layers: Option<String>,
+        /// Layer LoRA: comma-separated projections with adapters (default: all)
+        #[arg(long)]
+        lora_modules: Option<String>,
+        /// Layer LoRA: weight of the zoom-verify yes/no loss next to the decision loss
+        #[arg(long, default_value_t = 1.0)]
+        verify_weight: f32,
+        /// Layer LoRA: train only on samples whose role is `fit` in this split manifest
+        #[arg(long)]
+        split_manifest: Option<PathBuf>,
+        /// Layer LoRA: train samples per benchmark (default: all)
+        #[arg(long)]
+        max_train_samples: Option<usize>,
+        /// Layer LoRA: also write every epoch's adapters to DIR/epoch-N.json (a `tune_apply` recipe)
+        #[arg(long)]
+        lora_save_epochs: Option<PathBuf>,
+        /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
+        #[arg(long)]
+        no_test: bool,
         /// Comma-separated benchmark names to tune and select on (default: all 8)
         #[arg(long)]
         benchmarks: Option<String>,
@@ -279,13 +319,19 @@ enum Commands {
     #[command(name = "confirm_eval", alias = "confirm-eval")]
     ConfirmEval {
         #[arg(long)]
-        base_model_dir: PathBuf,
+        base_model_dir: Option<PathBuf>,
         #[arg(long)]
-        v1_model_dir: PathBuf,
+        v1_model_dir: Option<PathBuf>,
         #[arg(long)]
-        wsp_model_dir: PathBuf,
+        wsp_model_dir: Option<PathBuf>,
         #[arg(long)]
-        vlx_model_dir: PathBuf,
+        vlx_model_dir: Option<PathBuf>,
+        /// Layer-LoRA checkpoint (arms `lora_*`)
+        #[arg(long)]
+        lora_model_dir: Option<PathBuf>,
+        /// Arm groups to run: heur, base, v1, wsp, vlx, lora. Each model group needs its directory.
+        #[arg(long, default_value = "heur,base,v1,wsp,vlx")]
+        models: String,
         #[arg(long, default_value = "data/benchmarks_v2")]
         data_root: PathBuf,
         #[arg(long)]
@@ -431,6 +477,7 @@ enum Commands {
 
 /// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present;
 /// a sample missing some arms (an arm added later, or a run stopped mid-chunk) runs only those arms.
+#[cfg(test)]
 const CONFIRM_ARMS: &[&str] = &[
     "heur_smallest",
     "heur_largest",
@@ -447,6 +494,10 @@ const CONFIRM_ARMS: &[&str] = &[
     "vlx_single",
     "vlx_short",
     "vlx_full",
+    "lora_single",
+    "lora_short",
+    "lora_full",
+    "lora_swapped",
 ];
 
 /// Inference procedure of one confirmatory model arm.
@@ -495,7 +546,35 @@ const CONFIRM_MODEL_ARMS: &[(&str, &[(&str, ConfirmProc)])] = &[
             ("vlx_full", ConfirmProc::Full),
         ],
     ),
+    (
+        "lora",
+        &[
+            ("lora_single", ConfirmProc::Single),
+            ("lora_short", ConfirmProc::Short),
+            ("lora_full", ConfirmProc::Full),
+            ("lora_swapped", ConfirmProc::Swapped),
+        ],
+    ),
 ];
+
+/// Arms of the groups named in `models` (`heur` and the models of [`CONFIRM_MODEL_ARMS`]).
+fn confirm_arms_for(models: &[&str]) -> Result<Vec<&'static str>> {
+    let mut arms = Vec::new();
+    for m in models {
+        if *m == "heur" {
+            arms.extend(["heur_smallest", "heur_largest"]);
+            continue;
+        }
+        let (_, model_arms) = CONFIRM_MODEL_ARMS
+            .iter()
+            .find(|(name, _)| name == m)
+            .with_context(|| {
+                format!("unknown --models entry '{m}' (heur, base, v1, wsp, vlx, lora)")
+            })?;
+        arms.extend(model_arms.iter().map(|(arm, _)| *arm));
+    }
+    Ok(arms)
+}
 
 /// Load `wsp_probe` output, either the final JSON object or the resumable JSONL journal.
 fn load_probe_traces(
@@ -560,7 +639,7 @@ type ConfirmDone =
 /// Read the arms already in `path` and open it for appending the (sample, arm) pairs still to run.
 /// Lines are kept in their order; the file is rewritten only to drop an unreadable tail or a repeated
 /// (sample, arm), so adding an arm leaves every recorded prediction byte-identical.
-fn open_confirm_predictions(path: &Path) -> Result<(ConfirmDone, File)> {
+fn open_confirm_predictions(path: &Path, arms: &[&str]) -> Result<(ConfirmDone, File)> {
     use std::io::{BufRead, Write};
 
     if let Some(parent) = path.parent() {
@@ -631,12 +710,12 @@ fn open_confirm_predictions(path: &Path) -> Result<(ConfirmDone, File)> {
         .open(path)?;
     let complete = done
         .values()
-        .filter(|arms| CONFIRM_ARMS.iter().all(|a| arms.contains(*a)))
+        .filter(|done_arms| arms.iter().all(|a| done_arms.contains(*a)))
         .count();
     eprintln!(
         "[confirm_eval] resume: {} samples already have all {} arms, {} predictions kept, {} dropped in {}",
         complete,
-        CONFIRM_ARMS.len(),
+        arms.len(),
         kept.len(),
         dropped,
         path.display()
@@ -790,6 +869,8 @@ fn main() -> Result<()> {
             strategy,
             dry_run,
             memory_budget_gb,
+            plan_seq_len,
+            plan_max_image_pixels,
             data_root,
             out_dir,
             report_out,
@@ -807,12 +888,42 @@ fn main() -> Result<()> {
             zoom_weight,
             zoom_shortlist_k,
             zoom_early_exit,
+            zoom_verify_cap,
+            mode,
             epochs,
             batch_size,
             learning_rate,
             lora_rank,
+            lora_alpha,
+            lora_layers,
+            lora_modules,
+            verify_weight,
+            split_manifest,
+            max_train_samples,
+            lora_save_epochs,
+            no_test,
             benchmarks,
         } => {
+            let layers = lora_layers
+                .as_deref()
+                .map(|spec| -> Result<(usize, usize)> {
+                    let (a, b) = spec
+                        .split_once("..")
+                        .context("--lora-layers takes first..end, e.g. 12..24")?;
+                    Ok((a.trim().parse()?, b.trim().parse()?))
+                })
+                .transpose()?;
+            let mut layer = sicu_tune::lora::LayerLoraSettings {
+                layers,
+                verify_weight,
+                split_manifest,
+                max_samples_per_benchmark: max_train_samples,
+                save_epochs_dir: lora_save_epochs,
+                ..Default::default()
+            };
+            if let Some(m) = lora_modules {
+                layer.modules = m.split(',').map(|s| s.trim().to_string()).collect();
+            }
             let cfg = TuneConfig {
                 strategy: Strategy::from_str_name(&strategy)?,
                 seed,
@@ -828,19 +939,24 @@ fn main() -> Result<()> {
                 zoom_weight,
                 zoom_shortlist_k,
                 zoom_early_exit,
+                zoom_verify_cap,
+                finetune_mode: mode.as_deref().map(TuneMode::from_str_name).transpose()?,
+                plan_seq_len,
+                plan_max_image_pixels,
                 allow_missing_images,
                 finetune: FinetuneConfig {
                     epochs,
                     batch_size,
                     learning_rate,
                     lora_rank,
-                    lora_alpha: lora_rank as f32,
+                    lora_alpha: lora_alpha.unwrap_or(lora_rank as f32),
                     seed,
+                    layer,
                 },
                 memory_budget_bytes: memory_budget_gb
                     .map(|gb| (gb.max(0.0) * 1024.0 * 1024.0 * 1024.0) as u64),
                 edit_id,
-                evaluate_test: true,
+                evaluate_test: !no_test,
                 benchmarks: match &benchmarks {
                     Some(spec) => parse_benchmark_list(spec)?,
                     None => BenchmarkId::ALL.to_vec(),
@@ -853,14 +969,6 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             let run = TuneRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
-            let final_summary = run
-                .final_summary
-                .clone()
-                .context("the run did not evaluate test")?;
-            let baseline_summary = run
-                .baseline_summary
-                .clone()
-                .context("the run did not evaluate the baseline on test")?;
 
             for path in [&recipe_out, &report_out] {
                 if let Some(p) = path.parent() {
@@ -884,34 +992,43 @@ fn main() -> Result<()> {
                 holdout_avg_acc: m.holdout_avg_pct.unwrap_or(0.0),
                 overall_avg_acc: m.overall_evaluated_avg_pct.unwrap_or(0.0),
             };
-            let total_samples: usize = final_summary
-                .benchmarks
-                .iter()
-                .map(|b| b.sample_count)
-                .sum();
+            let final_summary = run.final_summary.clone();
+            let baseline_summary = run.baseline_summary.clone();
+            let total_samples: Option<usize> = final_summary
+                .as_ref()
+                .map(|f| f.benchmarks.iter().map(|b| b.sample_count).sum());
 
             let vlx_overall = vlx_summary
                 .as_ref()
                 .and_then(|v: &sicu_core::types::ModelEvalSummary| v.overall_evaluated_avg_pct);
-            let d3_overall = baseline_summary.overall_evaluated_avg_pct;
+            let d3_overall = baseline_summary
+                .as_ref()
+                .and_then(|b| b.overall_evaluated_avg_pct);
             let best_base = match (vlx_overall, d3_overall) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
             };
-            let (margin_pp, rel_margin_pct) =
-                match (final_summary.overall_evaluated_avg_pct, best_base) {
-                    (Some(v), Some(bb)) if bb > 1e-6 => {
-                        let pp = v - bb;
-                        (Some(pp), Some((pp / bb) * 100.0))
-                    }
-                    _ => (None, None),
-                };
+            let (margin_pp, rel_margin_pct) = match (
+                final_summary
+                    .as_ref()
+                    .and_then(|f| f.overall_evaluated_avg_pct),
+                best_base,
+            ) {
+                (Some(v), Some(bb)) if bb > 1e-6 => {
+                    let pp = v - bb;
+                    (Some(pp), Some((pp / bb) * 100.0))
+                }
+                _ => (None, None),
+            };
 
-            let test_paired_comparisons = [vlx_summary.as_ref(), Some(&baseline_summary)]
-                .into_iter()
-                .flatten()
-                .filter_map(|m| m.compare_with(&final_summary))
-                .collect::<Vec<_>>();
+            let test_paired_comparisons = match &final_summary {
+                Some(f) => [vlx_summary.as_ref(), baseline_summary.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|m| m.compare_with(f))
+                    .collect::<Vec<_>>(),
+                None => Vec::new(),
+            };
             for c in &test_paired_comparisons {
                 println!(
                     "test vs {}: {} (McNemar p={:.4}, n={})",
@@ -937,6 +1054,8 @@ fn main() -> Result<()> {
                 "finetune_adopted": run.finetune_adopted,
                 "finetune_config": cfg.finetune,
                 "finetune_tensors": updated_tensors,
+                "layer_lora": run.layer_lora,
+                "layer_lora_epoch": run.layer_lora_epoch,
             });
             let report = TuneReport {
                 schema_version: TUNE_REPORT_SCHEMA.to_string(),
@@ -944,13 +1063,13 @@ fn main() -> Result<()> {
                 hardware: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
                 rustc_version: sicu_core::RUSTC_VERSION.to_string(),
                 seed,
-                total_samples: Some(total_samples),
-                baseline: Some(gate(&baseline_summary)),
-                best: Some(gate(&final_summary)),
+                total_samples,
+                baseline: baseline_summary.as_ref().map(gate),
+                best: final_summary.as_ref().map(gate),
                 vlx_baseline: vlx_summary,
-                d3_baseline: Some(baseline_summary),
-                tuned: Some(final_summary),
-                d3_baseline_train: Some(run.baseline_train_summary),
+                d3_baseline: baseline_summary,
+                tuned: final_summary,
+                d3_baseline_train: run.baseline_train_summary,
                 d3_baseline_val: Some(run.baseline_val_summary),
                 tuned_train: run.final_train_summary,
                 tuned_val: Some(run.final_val_summary),
@@ -1250,6 +1369,8 @@ fn main() -> Result<()> {
             v1_model_dir,
             wsp_model_dir,
             vlx_model_dir,
+            lora_model_dir,
+            models,
             data_root,
             benchmarks,
             eval_split,
@@ -1270,6 +1391,27 @@ fn main() -> Result<()> {
             let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
                 format!("invalid --eval-split: {eval_split} (expected train|val|test|confirm)")
             })?;
+            let groups: Vec<&str> = models
+                .split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .collect();
+            let confirm_arms = confirm_arms_for(&groups)?;
+            let model_dirs: Vec<(&str, &PathBuf)> = groups
+                .iter()
+                .filter(|m| **m != "heur")
+                .map(|m| {
+                    let dir = match *m {
+                        "base" => base_model_dir.as_ref(),
+                        "v1" => v1_model_dir.as_ref(),
+                        "wsp" => wsp_model_dir.as_ref(),
+                        "vlx" => vlx_model_dir.as_ref(),
+                        _ => lora_model_dir.as_ref(),
+                    };
+                    dir.map(|d| (*m, d))
+                        .with_context(|| format!("--models {m} needs --{m}-model-dir"))
+                })
+                .collect::<Result<_>>()?;
             let dev_choice = DeviceChoice::from_str_name(&device)?;
             let img_prof = ImageProfile::from_str_name(&image_profile)?;
             let eng_opts = EngineOptions {
@@ -1325,18 +1467,18 @@ fn main() -> Result<()> {
                 "[confirm_eval] Loaded {} samples across {} benchmarks. {} arms interleaved (chunk_size={}).",
                 items.len(),
                 datasets.len(),
-                CONFIRM_ARMS.len(),
+                confirm_arms.len(),
                 chunk_size
             );
 
-            let (done, out_file) = open_confirm_predictions(&predictions_out)?;
+            let (done, out_file) = open_confirm_predictions(&predictions_out, &confirm_arms)?;
             let before = items.len();
             items.retain(|(_, sample, _)| {
-                CONFIRM_ARMS
+                confirm_arms
                     .iter()
                     .any(|arm| confirm_missing(&done, sample, arm))
             });
-            for arm in CONFIRM_ARMS {
+            for arm in &confirm_arms {
                 let missing = items
                     .iter()
                     .filter(|(_, s, _)| confirm_missing(&done, s, arm))
@@ -1365,7 +1507,7 @@ fn main() -> Result<()> {
                     ("heur_smallest", BoxHeuristic::Smallest),
                     ("heur_largest", BoxHeuristic::Largest),
                 ] {
-                    if !confirm_missing(&done, sample, arm) {
+                    if !confirm_arms.contains(&arm) || !confirm_missing(&done, sample, arm) {
                         continue;
                     }
                     let rec = PredictionRecord {
@@ -1393,18 +1535,15 @@ fn main() -> Result<()> {
                     chunk.len()
                 );
                 for (model, arms) in CONFIRM_MODEL_ARMS {
+                    let Some((_, model_dir)) = model_dirs.iter().find(|(m, _)| m == model) else {
+                        continue;
+                    };
                     let needed = chunk.iter().any(|(_, s, _)| {
                         arms.iter().any(|(arm, _)| confirm_missing(&done, s, arm))
                     });
                     if !needed {
                         continue;
                     }
-                    let model_dir = match *model {
-                        "base" => &base_model_dir,
-                        "v1" => &v1_model_dir,
-                        "wsp" => &wsp_model_dir,
-                        _ => &vlx_model_dir,
-                    };
                     eprintln!(
                         "[confirm_eval] loading {model} from {}",
                         model_dir.display()
@@ -1839,6 +1978,17 @@ mod confirm_tests {
     }
 
     #[test]
+    fn models_select_their_arms_and_reject_unknown_groups() {
+        assert_eq!(
+            confirm_arms_for(&["lora"]).unwrap(),
+            ["lora_single", "lora_short", "lora_full", "lora_swapped"]
+        );
+        let all = confirm_arms_for(&["heur", "base", "v1", "wsp", "vlx", "lora"]).unwrap();
+        assert_eq!(all.len(), CONFIRM_ARMS.len());
+        assert!(confirm_arms_for(&["v2"]).is_err());
+    }
+
+    #[test]
     fn every_table_model_runs_every_table_procedure() {
         // README rows: VLX-Decide-2B, d3.1-nano (base), computer-use-2b-v1 (ours); no blank cell.
         for model in ["vlx", "base", "wsp"] {
@@ -1869,7 +2019,7 @@ mod confirm_tests {
         }
         fs::write(&path, &body).unwrap();
 
-        let (done, mut file) = open_confirm_predictions(&path).unwrap();
+        let (done, mut file) = open_confirm_predictions(&path, CONFIRM_ARMS).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             body,
@@ -1881,7 +2031,7 @@ mod confirm_tests {
 
         writeln!(file, "{{\"benchmark\":\"ScreenSpotV2\",\"sample_id\":\"s1\",\"arm\":\"vlx_full\",\"correct\":false,\"forward_passes\":9,\"latency_ms\":2.0}}").unwrap();
         drop(file);
-        let (done, _) = open_confirm_predictions(&path).unwrap();
+        let (done, _) = open_confirm_predictions(&path, CONFIRM_ARMS).unwrap();
         assert!(CONFIRM_ARMS
             .iter()
             .all(|a| done[&(BenchmarkId::ScreenSpotV2, "s1".to_string())].contains(*a)));

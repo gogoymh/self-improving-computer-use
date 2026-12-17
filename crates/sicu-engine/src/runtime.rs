@@ -34,39 +34,231 @@ impl DeviceChoice {
         })
     }
 
+    /// The device and weight dtype to run on, with a CPU fallback: see [`select_device`].
     pub fn resolve(self) -> Result<(Device, DType, &'static str)> {
-        match self {
-            DeviceChoice::Cpu => Ok((Device::Cpu, DType::F32, "cpu")),
-            DeviceChoice::Metal => {
-                #[cfg(feature = "metal")]
-                {
-                    let dev = Device::new_metal(0)?;
-                    return Ok((dev, DType::BF16, "metal"));
-                }
-                #[cfg(not(feature = "metal"))]
-                anyhow::bail!("metal feature not enabled; rebuild with --features metal")
-            }
-            DeviceChoice::Cuda => {
-                #[cfg(feature = "cuda")]
-                {
-                    let dev = Device::new_cuda(0)?;
-                    return Ok((dev, DType::BF16, "cuda"));
-                }
-                #[cfg(not(feature = "cuda"))]
-                anyhow::bail!("cuda feature not enabled; rebuild with --features cuda")
-            }
-            DeviceChoice::Auto => {
-                #[cfg(feature = "metal")]
-                if let Ok(dev) = Device::new_metal(0) {
-                    return Ok((dev, DType::BF16, "metal"));
-                }
-                #[cfg(feature = "cuda")]
-                if let Ok(dev) = Device::new_cuda(0) {
-                    return Ok((dev, DType::BF16, "cuda"));
-                }
-                Ok((Device::Cpu, DType::F32, "cpu"))
+        let s = self.select()?;
+        Ok((s.device, s.dtype, s.name))
+    }
+
+    /// Probe this machine and pick a device for `self`. Logs the choice and why.
+    pub fn select(self) -> Result<DeviceSelection> {
+        static LOGGED: std::sync::Mutex<Vec<(DeviceChoice, &'static str, DType)>> =
+            std::sync::Mutex::new(Vec::new());
+        let probe = DeviceProbe::detect(self);
+        let plan = select_device(self, &probe);
+        let device = match plan.kind {
+            DeviceKind::Cpu => Device::Cpu,
+            #[cfg(all(feature = "metal", target_os = "macos"))]
+            DeviceKind::Metal => Device::new_metal(0)?,
+            #[cfg(feature = "cuda")]
+            DeviceKind::Cuda => Device::new_cuda(0)?,
+            #[allow(unreachable_patterns)]
+            other => anyhow::bail!("{other:?} was selected but is not compiled in"),
+        };
+        let name = plan.kind.name();
+        if let Ok(mut seen) = LOGGED.lock() {
+            if !seen.contains(&(self, name, plan.dtype)) {
+                seen.push((self, name, plan.dtype));
+                tracing::info!("device: {}", plan.reason);
             }
         }
+        Ok(DeviceSelection {
+            device,
+            dtype: plan.dtype,
+            name,
+            reason: plan.reason,
+        })
+    }
+}
+
+/// What [`DeviceChoice::select`] picked.
+#[derive(Debug, Clone)]
+pub struct DeviceSelection {
+    pub device: Device,
+    pub dtype: DType,
+    pub name: &'static str,
+    /// One English line: the device and why, e.g. `metal unavailable (no device), falling back to cpu`.
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKind {
+    Cpu,
+    Metal,
+    Cuda,
+}
+
+impl DeviceKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Metal => "metal",
+            Self::Cuda => "cuda",
+        }
+    }
+}
+
+/// What a backend can do on this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendStatus {
+    /// The binary was built without the feature.
+    NotCompiled,
+    /// Compiled in, but the machine cannot run it (no GPU, an Intel Mac, a VM without GPU access).
+    Unavailable(String),
+    /// Runs; `bf16` when BF16 kernels work too.
+    Ready { bf16: bool },
+}
+
+/// Backend status of this machine, the input of [`select_device`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceProbe {
+    pub metal: BackendStatus,
+    pub cuda: BackendStatus,
+}
+
+/// The pure decision of [`DeviceChoice::select`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevicePlan {
+    pub kind: DeviceKind,
+    pub dtype: DType,
+    pub reason: String,
+}
+
+impl DeviceProbe {
+    /// Probe only what `choice` may use (an explicit `cpu` touches no GPU), once per process.
+    pub fn detect(choice: DeviceChoice) -> Self {
+        let wants = |k: DeviceChoice| choice == k || choice == DeviceChoice::Auto;
+        Self {
+            metal: if wants(DeviceChoice::Metal) {
+                static METAL: OnceLock<BackendStatus> = OnceLock::new();
+                METAL.get_or_init(probe_metal).clone()
+            } else {
+                BackendStatus::NotCompiled
+            },
+            cuda: if wants(DeviceChoice::Cuda) {
+                static CUDA: OnceLock<BackendStatus> = OnceLock::new();
+                CUDA.get_or_init(probe_cuda).clone()
+            } else {
+                BackendStatus::NotCompiled
+            },
+        }
+    }
+}
+
+/// Run one tiny computation in `dtype` and read it back: a device that opens but cannot run the
+/// kernels (a VM's paravirtual GPU, an OS without BF16 Metal kernels) fails here, not mid-run.
+#[allow(dead_code)]
+fn smoke(device: &Device, dtype: DType) -> std::result::Result<(), String> {
+    let run = || -> candle_core::Result<f32> {
+        let a = Tensor::arange(0f32, 64., device)?
+            .reshape((8, 8))?
+            .to_dtype(dtype)?;
+        let y = a.matmul(&a.t()?)?.sum_all()?.to_dtype(DType::F32)?;
+        y.to_scalar::<f32>()
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(Ok(v)) if v.is_finite() && v > 0.0 => Ok(()),
+        Ok(Ok(v)) => Err(format!("{dtype:?} smoke test returned {v}")),
+        Ok(Err(e)) => Err(format!("{dtype:?} kernels failed: {e}")),
+        Err(_) => Err(format!("{dtype:?} kernels panicked")),
+    }
+}
+
+fn probe_metal() -> BackendStatus {
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    {
+        // candle's Metal kernels target Apple GPUs; Intel Macs run on the CPU.
+        if cfg!(not(target_arch = "aarch64")) {
+            return BackendStatus::Unavailable("intel mac".into());
+        }
+        let device = match std::panic::catch_unwind(|| Device::new_metal(0)) {
+            Ok(Ok(d)) => d,
+            Ok(Err(e)) => return BackendStatus::Unavailable(format!("no metal device: {e}")),
+            Err(_) => return BackendStatus::Unavailable("no metal device".into()),
+        };
+        if let Err(e) = smoke(&device, DType::F32) {
+            return BackendStatus::Unavailable(e);
+        }
+        BackendStatus::Ready {
+            bf16: smoke(&device, DType::BF16).is_ok(),
+        }
+    }
+    #[cfg(not(all(feature = "metal", target_os = "macos")))]
+    BackendStatus::NotCompiled
+}
+
+fn probe_cuda() -> BackendStatus {
+    #[cfg(feature = "cuda")]
+    {
+        let device = match std::panic::catch_unwind(|| Device::new_cuda(0)) {
+            Ok(Ok(d)) => d,
+            Ok(Err(e)) => return BackendStatus::Unavailable(format!("no nvidia gpu: {e}")),
+            Err(_) => return BackendStatus::Unavailable("no nvidia gpu".into()),
+        };
+        if let Err(e) = smoke(&device, DType::F32) {
+            return BackendStatus::Unavailable(e);
+        }
+        BackendStatus::Ready {
+            bf16: smoke(&device, DType::BF16).is_ok(),
+        }
+    }
+    #[cfg(not(feature = "cuda"))]
+    BackendStatus::NotCompiled
+}
+
+/// Pick a device from what the machine offers. A GPU runs BF16 weights when its BF16 kernels work
+/// and F32 otherwise; with no usable GPU (an Intel Mac, a VM without GPU access, a build without the
+/// feature, no NVIDIA GPU) training and inference run on the CPU in F32. `auto` prefers Metal, then
+/// CUDA.
+pub fn select_device(choice: DeviceChoice, probe: &DeviceProbe) -> DevicePlan {
+    let gpu =
+        |kind: DeviceKind, status: &BackendStatus| -> std::result::Result<DevicePlan, String> {
+            let name = kind.name();
+            match status {
+                BackendStatus::Ready { bf16: true } => Ok(DevicePlan {
+                    kind,
+                    dtype: DType::BF16,
+                    reason: format!("{name} (bf16)"),
+                }),
+                BackendStatus::Ready { bf16: false } => Ok(DevicePlan {
+                    kind,
+                    dtype: DType::F32,
+                    reason: format!("{name} without bf16 support, running {name} in f32"),
+                }),
+                BackendStatus::Unavailable(why) => Err(format!("{name} unavailable ({why})")),
+                BackendStatus::NotCompiled => Err(format!(
+                    "{name} unavailable (built without the {name} feature)"
+                )),
+            }
+        };
+    let cpu = |why: String| DevicePlan {
+        kind: DeviceKind::Cpu,
+        dtype: DType::F32,
+        reason: format!("{why}, falling back to cpu"),
+    };
+    match choice {
+        DeviceChoice::Cpu => DevicePlan {
+            kind: DeviceKind::Cpu,
+            dtype: DType::F32,
+            reason: "cpu (requested)".into(),
+        },
+        DeviceChoice::Metal => gpu(DeviceKind::Metal, &probe.metal).unwrap_or_else(cpu),
+        DeviceChoice::Cuda => gpu(DeviceKind::Cuda, &probe.cuda).unwrap_or_else(cpu),
+        DeviceChoice::Auto => match gpu(DeviceKind::Metal, &probe.metal) {
+            Ok(plan) => plan,
+            Err(metal) => match gpu(DeviceKind::Cuda, &probe.cuda) {
+                Ok(plan) => plan,
+                Err(cuda) => {
+                    // Name only what this platform could have used.
+                    let why = if cfg!(target_os = "macos") {
+                        metal
+                    } else {
+                        cuda
+                    };
+                    cpu(why)
+                }
+            },
+        },
     }
 }
 
@@ -329,6 +521,27 @@ impl DecisionEngine {
             positions,
             state_len,
             added,
+        })
+    }
+
+    /// Token ids, positions and vision features of one prompt for the training path
+    /// ([`crate::LoraModel`]). Nothing is cached: training prompts are seen once per epoch.
+    pub fn prepare_train_input(
+        &self,
+        question: &DecisionQuestion,
+        image: Option<&DynamicImage>,
+    ) -> Result<crate::TrainInput> {
+        let num_options = question.options.len();
+        anyhow::ensure!(
+            num_options >= 1 && num_options <= self.decision_cfg.codes.len(),
+            "invalid option count: {num_options}"
+        );
+        let p = self.prepare(question, image, false, false)?;
+        Ok(crate::TrainInput {
+            ids: p.ids,
+            positions: p.positions,
+            state_len: p.state_len,
+            vision: p.vision.map(|v| v.features),
         })
     }
 

@@ -721,15 +721,15 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
                 v.len(),
                 cols * r
             );
-            for i in 0..rows {
-                for j in 0..cols {
-                    let mut dot = 0.0f32;
-                    for k in 0..r {
-                        dot += u[i * r + k] * v[j * r + k];
-                    }
-                    buf[i * cols + j] += (*scale) * dot;
+            use rayon::prelude::*;
+            buf.par_chunks_mut(cols).enumerate().for_each(|(i, row)| {
+                let ui = &u[i * r..(i + 1) * r];
+                for (j, w) in row.iter_mut().enumerate() {
+                    let vj = &v[j * r..(j + 1) * r];
+                    let dot: f32 = ui.iter().zip(vj).map(|(a, b)| a * b).sum();
+                    *w += (*scale) * dot;
                 }
-            }
+            });
         }
         WeightEditOp::PruneMagnitude { threshold, .. } => {
             let th = threshold.abs();

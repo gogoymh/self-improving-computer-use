@@ -1,0 +1,6344 @@
+{
+ "schema_version": "sicu-lora-report/1",
+ "generated_at_utc": "2026-12-17T20:05:00Z",
+ "task": "multiple-choice UI candidate selection on the confirm split (150 items x 7 benchmarks)",
+ "predictions_path": "reports/lora-v1-predictions.jsonl",
+ "reference_predictions_path": "reports/wsp-v2-predictions.jsonl",
+ "recipe_path": null,
+ "procedures": {
+  "single": "one forward pass over the Set-of-Marks screenshot",
+  "short": "shortlist verification: candidates verified in Stage-1 order until none can win with a verify margin of 0.75, at most 8, fused with zoom_w=0.70",
+  "full": "every visual candidate verified (one yes/no pass each), fused with zoom_w=0.75",
+  "swapped": "single pass with another sample's instruction of the same benchmark (shortcut probe)"
+ },
+ "training": {
+  "mode": "lora",
+  "layers": [
+   0,
+   24
+  ],
+  "modules": [
+   "q_proj",
+   "k_proj",
+   "v_proj",
+   "o_proj",
+   "in_proj_qkv",
+   "in_proj_z",
+   "out_proj",
+   "gate_proj",
+   "up_proj",
+   "down_proj"
+  ],
+  "rank": 16,
+  "alpha": 16.0,
+  "trainable_params": 15630336,
+  "adapters": 150,
+  "learning_rate": 0.0001,
+  "batch_size": 16,
+  "train_samples": 1942,
+  "train_samples_per_benchmark": [
+   [
+    "ScreenSpotV2",
+    454
+   ],
+   [
+    "ScreenSpotPro",
+    600
+   ],
+   [
+    "OSWorldG",
+    288
+   ],
+   [
+    "MultimodalMind2Web",
+    600
+   ]
+  ],
+  "examples_per_epoch": 5826,
+  "mean_seq_len": 391.6237555784415,
+  "seconds": 14456.568436167,
+  "epochs": [
+   {
+    "decision_accuracy_pct": 74.51081359423274,
+    "decision_examples": 1942,
+    "epoch": 1,
+    "mean_loss": 0.36460329698851934,
+    "seconds": 14455.530735166,
+    "steps": 365,
+    "verify_accuracy_pct": 93.02265705458291,
+    "verify_examples": 3884
+   }
+  ],
+  "adopted_epoch": null,
+  "data": "fit-role train samples of reports/split-manifest-v2.json; UI-Vision, VenusBench-GD and OmniAct never trained on",
+  "losses": "cross-entropy over the options of the shortlist decision prompt (and the single-pass prompt), plus cross-entropy of yes/no on the zoom-verify prompt for one positive and one negative crop per sample",
+  "selection": "every epoch scored on val with the shortlist procedure; adopted only if val improves without a holdout regression",
+  "val_baseline": {
+   "model_name": "vllm-sr/d3.1-nano (baseline, val)",
+   "model_path": "~/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b",
+   "checkpoint_sha256": "61eefd011793633ad0431f6dfbd48cac893e7b85cc03c7f487c7b3928628f254",
+   "device": "metal",
+   "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+   "seed": 42,
+   "timestamp_utc": "2026-12-17T14:08:18.975519+00:00",
+   "dataset_split": "val",
+   "exploration_avg_pct": 89.453125,
+   "holdout_avg_pct": 85.9375,
+   "overall_evaluated_avg_pct": 87.94642857142857,
+   "peak_rss_mb": 3975.3125,
+   "avg_latency_ms": 1205.8998530870538,
+   "benchmarks": [
+    {
+     "benchmark": "ScreenSpotV2",
+     "display_name": "ScreenSpot-v2",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "OS-Copilot/ScreenSpot-v2",
+     "split": "desktop_v2+web_v2",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 59,
+     "accuracy_pct": 92.1875,
+     "mean_gt_prob": 0.6051503692287952,
+     "avg_latency_ms": 823.8806432812501,
+     "peak_rss_mb": 3487.875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=454)",
+     "failure_samples": [
+      {
+       "sample_id": "ssv2_v2_desktop_121_pc_5377c04c-",
+       "instruction": "Click the element to: switch to documents",
+       "predicted_index": 5,
+       "ground_truth_index": 0,
+       "top1_prob": 0.56542623,
+       "gt_prob": 0.10372657,
+       "margin": 0.44253454
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_293_pc_141ec1f5-",
+       "instruction": "Click the element to: check the google chrome app",
+       "predicted_index": 5,
+       "ground_truth_index": 3,
+       "top1_prob": 0.42386264,
+       "gt_prob": 0.05501534,
+       "margin": 0.13178647
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_280_pc_7656e3c5-",
+       "instruction": "Click the element to: check python interpreter",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.5728181,
+       "gt_prob": 0.068133004,
+       "margin": 0.47265875
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_151_pc_1f6ac92f-",
+       "instruction": "Click the element to: check microphone permissions",
+       "predicted_index": 3,
+       "ground_truth_index": 1,
+       "top1_prob": 0.5381785,
+       "gt_prob": 0.042374566,
+       "margin": 0.32890627
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_235_pc_63a274e4-",
+       "instruction": "Click the element to: add a recipient",
+       "predicted_index": 0,
+       "ground_truth_index": 7,
+       "top1_prob": 0.6381635,
+       "gt_prob": 0.26277012,
+       "margin": 0.3753934
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 82.9804626458371,
+      "wilson_high_pct": 96.61688230914494,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "ssv2_v2_desktop_22_pc_133ac2cd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_196_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_195_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_197_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_122_pc_5377c04c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_120_pc_5377c04c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_121_pc_5377c04c-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_62_pc_ecf34119-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_88_pc_79eaf625-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_76_pc_733fbb76-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_32_pc_61beef4d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_325_pc_st4s1n.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_292_pc_141ec1f5-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_293_pc_141ec1f5-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_128_pc_3b7dab65-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_127_pc_3b7dab65-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_140_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_142_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_141_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_319_pc_odcu20.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_65_pc_09e2a811-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_283_pc_8c77197f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_282_pc_8c77197f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_86_pc_c00e575a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_272_pc_71e8f8bd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_5_pc_f0122b91-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_280_pc_7656e3c5-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_281_pc_7656e3c5-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_279_pc_45480159-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_7_pc_d6b09201-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_3_pc_b072d03a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_297_pc_dc199113-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_296_pc_dc199113-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_209_pc_afcc8160-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_208_pc_afcc8160-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_179_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_180_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_181_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_178_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_243_pc_1d6fb8dc-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_242_pc_1d6fb8dc-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_48_pc_ac6779f8-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_25_pc_2b40c066-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_291_pc_c69e46cd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_95_pc_bb73a431-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_72_pc_8fc42b3c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_311_pc_dzpr8m.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_151_pc_1f6ac92f-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_152_pc_1f6ac92f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_305_pc_97ce9c11-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_304_pc_97ce9c11-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_105_pc_471e7c2d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_224_pc_6ca110ef-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_223_pc_6ca110ef-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_236_pc_63a274e4-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_234_pc_63a274e4-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_235_pc_63a274e4-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_220_pc_ed2173e7-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_107_pc_daa34642-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_263_pc_0205fe68-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_262_pc_0205fe68-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_257_pc_bf63137d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_256_pc_bf63137d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_275_pc_38236247-",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "ScreenSpotPro",
+     "display_name": "ScreenSpot-Pro",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "TIGER-Lab/ScreenSpot-Pro",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 56,
+     "accuracy_pct": 87.5,
+     "mean_gt_prob": 0.4578067767433822,
+     "avg_latency_ms": 1557.50761,
+     "peak_rss_mb": 3586.21875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=600)",
+     "failure_samples": [
+      {
+       "sample_id": "quartus_windows_3",
+       "instruction": "Click the UI element for: Tcl Scripts",
+       "predicted_index": 0,
+       "ground_truth_index": 1,
+       "top1_prob": 0.61854935,
+       "gt_prob": 0.03436798,
+       "margin": 0.4306245
+      },
+      {
+       "sample_id": "quartus_windows_4",
+       "instruction": "Click the UI element for: Paste",
+       "predicted_index": 5,
+       "ground_truth_index": 2,
+       "top1_prob": 0.23684755,
+       "gt_prob": 0.23183408,
+       "margin": 0.005013466
+      },
+      {
+       "sample_id": "quartus_windows_44",
+       "instruction": "Click the UI element for: Save",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.18926944,
+       "gt_prob": 0.17705199,
+       "margin": 0.012217447
+      },
+      {
+       "sample_id": "quartus_windows_24",
+       "instruction": "Click the UI element for: Assignment Editor",
+       "predicted_index": 3,
+       "ground_truth_index": 1,
+       "top1_prob": 0.23559572,
+       "gt_prob": 0.12409296,
+       "margin": 0.11150276
+      },
+      {
+       "sample_id": "origin_windows_30",
+       "instruction": "Click the UI element for: plot a box plot",
+       "predicted_index": 1,
+       "ground_truth_index": 3,
+       "top1_prob": 0.14449023,
+       "gt_prob": 0.13403878,
+       "margin": 0.010451451
+      },
+      {
+       "sample_id": "origin_windows_56",
+       "instruction": "Click the UI element for: plot a dual y-axis chart",
+       "predicted_index": 2,
+       "ground_truth_index": 0,
+       "top1_prob": 0.2368018,
+       "gt_prob": 0.15558861,
+       "margin": 0.08121319
+      },
+      {
+       "sample_id": "premiere_windows_22",
+       "instruction": "Click the UI element for: solo A1",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.25197563,
+       "gt_prob": 0.101828285,
+       "margin": 0.067464575
+      },
+      {
+       "sample_id": "premiere_windows_30",
+       "instruction": "Click the UI element for: drag to edit transition on A1",
+       "predicted_index": 6,
+       "ground_truth_index": 7,
+       "top1_prob": 0.20766312,
+       "gt_prob": 0.18497096,
+       "margin": 0.022692159
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 77.22543817887006,
+      "wilson_high_pct": 93.52775733666954,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "quartus_windows_26",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_9",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_28",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_31",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_8",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_22",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_10",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_35",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_32",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_19",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_37",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_21",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_3",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_1",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_33",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_18",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_0",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_4",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_41",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_44",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_30",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_42",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_20",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_24",
+        "correct": false
+       },
+       {
+        "sample_id": "excel_macos_10",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_41",
+        "correct": true
+       },
+       {
+        "sample_id": "unreal_engine_windows_14",
+        "correct": true
+       },
+       {
+        "sample_id": "inventor_windows_25",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_52",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_33",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_48",
+        "correct": true
+       },
+       {
+        "sample_id": "origin_windows_30",
+        "correct": false
+       },
+       {
+        "sample_id": "origin_windows_56",
+        "correct": false
+       },
+       {
+        "sample_id": "solidworks_windows_75",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_22",
+        "correct": false
+       },
+       {
+        "sample_id": "premiere_windows_30",
+        "correct": false
+       },
+       {
+        "sample_id": "davinci_macos_31",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_22",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_37",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_2",
+        "correct": true
+       },
+       {
+        "sample_id": "blender_windows_22",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_49",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_7",
+        "correct": true
+       },
+       {
+        "sample_id": "stata_windows_38",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_41",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_44",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_68",
+        "correct": true
+       },
+       {
+        "sample_id": "fruitloops_windows_31",
+        "correct": true
+       },
+       {
+        "sample_id": "pycharm_macos_34",
+        "correct": true
+       },
+       {
+        "sample_id": "solidworks_windows_6",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_42",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_33",
+        "correct": true
+       },
+       {
+        "sample_id": "solidworks_windows_48",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_58",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_26",
+        "correct": true
+       },
+       {
+        "sample_id": "macos_common_macos_18",
+        "correct": true
+       },
+       {
+        "sample_id": "blender_windows_11",
+        "correct": true
+       },
+       {
+        "sample_id": "powerpoint_windows_39",
+        "correct": true
+       },
+       {
+        "sample_id": "illustrator_windows_18",
+        "correct": true
+       },
+       {
+        "sample_id": "stata_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "macos_common_macos_13",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_29",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "OSWorldG",
+     "display_name": "OSWorld-G",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "MMInstruction/OSWorld-G",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 58,
+     "accuracy_pct": 90.625,
+     "mean_gt_prob": 0.5720502758340444,
+     "avg_latency_ms": 1039.0636945781248,
+     "peak_rss_mb": 3586.21875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=288)",
+     "failure_samples": [
+      {
+       "sample_id": "B6XOOLSCJF-2",
+       "instruction": "Locate and click: Drag the horizontal scroll bar to center the image in the viewing area",
+       "predicted_index": 7,
+       "ground_truth_index": 3,
+       "top1_prob": 0.3512512,
+       "gt_prob": 0.13259242,
+       "margin": 0.1923001
+      },
+      {
+       "sample_id": "l8sf22rM6n-0",
+       "instruction": "Locate and click: Place the text cursor immediately after the colon in the heading",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.73369914,
+       "gt_prob": 0.07634156,
+       "margin": 0.6573576
+      },
+      {
+       "sample_id": "BMGIW3PGTY-3",
+       "instruction": "Locate and click: Check if there is any problems in the current file",
+       "predicted_index": 7,
+       "ground_truth_index": 1,
+       "top1_prob": 0.49535996,
+       "gt_prob": 0.1479298,
+       "margin": 0.34743017
+      },
+      {
+       "sample_id": "5TLJMXTVRF-4",
+       "instruction": "Locate and click: Select \"AutoFilter\" option",
+       "predicted_index": 5,
+       "ground_truth_index": 1,
+       "top1_prob": 0.6935091,
+       "gt_prob": 0.02085319,
+       "margin": 0.5825226
+      },
+      {
+       "sample_id": "5TLJMXTVRF-0",
+       "instruction": "Locate and click: Select the blank area at C4",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.32429358,
+       "gt_prob": 0.1855533,
+       "margin": 0.120860144
+      },
+      {
+       "sample_id": "B8IYUU0NND-4",
+       "instruction": "Locate and click: Save this file by clicking.",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.5275297,
+       "gt_prob": 0.2158555,
+       "margin": 0.31167424
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 81.01712040035441,
+      "wilson_high_pct": 95.63217474148017,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "B6XOOLSCJF-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B6XOOLSCJF-1",
+        "correct": true
+       },
+       {
+        "sample_id": "B6XOOLSCJF-2",
+        "correct": false
+       },
+       {
+        "sample_id": "yXbCraFIDT-0",
+        "correct": true
+       },
+       {
+        "sample_id": "2giG7oqQXU-0",
+        "correct": true
+       },
+       {
+        "sample_id": "l8sf22rM6n-1",
+        "correct": true
+       },
+       {
+        "sample_id": "l8sf22rM6n-0",
+        "correct": false
+       },
+       {
+        "sample_id": "HWUIMK7pKL-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Iw8DGT7qH2-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Iw8DGT7qH2-1",
+        "correct": true
+       },
+       {
+        "sample_id": "rHzYUQ44fB-0",
+        "correct": true
+       },
+       {
+        "sample_id": "dy9PDLqz8E-0",
+        "correct": true
+       },
+       {
+        "sample_id": "6fWi5QcVFq-0",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-2",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-0",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-3",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-1",
+        "correct": true
+       },
+       {
+        "sample_id": "bC5RG16JsK-0",
+        "correct": true
+       },
+       {
+        "sample_id": "bC5RG16JsK-1",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-2",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-3",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-0",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-1",
+        "correct": true
+       },
+       {
+        "sample_id": "wWpMG3bpUD-0",
+        "correct": true
+       },
+       {
+        "sample_id": "wWpMG3bpUD-1",
+        "correct": true
+       },
+       {
+        "sample_id": "M0KqB4heNx-0",
+        "correct": true
+       },
+       {
+        "sample_id": "LApQBqioDJ-0",
+        "correct": true
+       },
+       {
+        "sample_id": "s8szzBS40r-0",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-0",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-2",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-3",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-1",
+        "correct": true
+       },
+       {
+        "sample_id": "Cf4yF5Buvk-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Cf4yF5Buvk-1",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-3",
+        "correct": false
+       },
+       {
+        "sample_id": "BMGIW3PGTY-1",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-0",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-2",
+        "correct": true
+       },
+       {
+        "sample_id": "3x9KMOC3hE-1",
+        "correct": true
+       },
+       {
+        "sample_id": "3x9KMOC3hE-0",
+        "correct": true
+       },
+       {
+        "sample_id": "auZZYGZtqe-1",
+        "correct": true
+       },
+       {
+        "sample_id": "auZZYGZtqe-0",
+        "correct": true
+       },
+       {
+        "sample_id": "TmPFYxFR9u-0",
+        "correct": true
+       },
+       {
+        "sample_id": "A7ZEJm25hP-0",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-4",
+        "correct": false
+       },
+       {
+        "sample_id": "5TLJMXTVRF-0",
+        "correct": false
+       },
+       {
+        "sample_id": "5TLJMXTVRF-3",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-2",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-7",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-8",
+        "correct": true
+       },
+       {
+        "sample_id": "YGnsHWemJN-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-3",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-1",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-9",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-2",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-11",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-4",
+        "correct": false
+       },
+       {
+        "sample_id": "B8IYUU0NND-5",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-6",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-5",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-1",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-10",
+        "correct": true
+       },
+       {
+        "sample_id": "IyG0dOsYle-0",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "MultimodalMind2Web",
+     "display_name": "Multimodal-Mind2Web",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "osunlp/Multimodal-Mind2Web",
+     "split": "test_task+train",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 56,
+     "accuracy_pct": 87.5,
+     "mean_gt_prob": 0.5376717343460768,
+     "avg_latency_ms": 1202.86712253125,
+     "peak_rss_mb": 3873.078125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=600)",
+     "failure_samples": [
+      {
+       "sample_id": "929b4ff6-98b3-4d12-80aa-f3afa65fb253",
+       "instruction": "Task: Add a set of queen-sized bed sheets with at least a 4-star rating to the cart. (Target action: [link]  bed sheets queen -> CLICK)",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.6952969,
+       "gt_prob": 0.04205694,
+       "margin": 0.63933426
+      },
+      {
+       "sample_id": "1dedd05c-e63d-414c-9bcb-629850ad59bc",
+       "instruction": "Task: Find a large car with lowest price from Mar 28 to Apr 1 in Zurich. (Target action: [label]  Price (lowest first) -> CLICK)",
+       "predicted_index": 3,
+       "ground_truth_index": 6,
+       "top1_prob": 0.30837068,
+       "gt_prob": 0.2637046,
+       "margin": 0.04466608
+      },
+      {
+       "sample_id": "246bf62a-0781-41ff-a49e-c6bd7c25714d",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [select]  Midnight -> SELECT: 11:00 AM)",
+       "predicted_index": 7,
+       "ground_truth_index": 6,
+       "top1_prob": 0.43504325,
+       "gt_prob": 0.43168065,
+       "margin": 0.003362596
+      },
+      {
+       "sample_id": "71a144f3-f000-4d8b-9ed4-ed6067ec494a",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [div]  Detroit, MI -> CLICK)",
+       "predicted_index": 0,
+       "ground_truth_index": 5,
+       "top1_prob": 0.4801492,
+       "gt_prob": 0.31475747,
+       "margin": 0.16539174
+      },
+      {
+       "sample_id": "edf8132b-c2a9-474e-a857-d5d7d726071b",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [checkbox]  3 April 2023 -> CLICK)",
+       "predicted_index": 3,
+       "ground_truth_index": 5,
+       "top1_prob": 0.419577,
+       "gt_prob": 0.2382825,
+       "margin": 0.1812945
+      },
+      {
+       "sample_id": "d32c1068-ff96-4671-9429-a70090cb53f6",
+       "instruction": "Task: Find a large car with lowest price from Mar 28 to Apr 1 in Zurich. (Target action: [div]  View deal -> CLICK)",
+       "predicted_index": 4,
+       "ground_truth_index": 0,
+       "top1_prob": 0.49918836,
+       "gt_prob": 0.112277515,
+       "margin": 0.38691086
+      },
+      {
+       "sample_id": "29375e57-2e90-44c8-b388-ffeb2d5d86c3",
+       "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [span]   -> CLICK)",
+       "predicted_index": 4,
+       "ground_truth_index": 0,
+       "top1_prob": 0.26315168,
+       "gt_prob": 0.12879343,
+       "margin": 0.03060259
+      },
+      {
+       "sample_id": "95f2b26f-3e27-4048-b632-cacdeb5a0607",
+       "instruction": "Task: Check the availability of 2 adult and 2 child tickets for most popular FamilyFriendly Event in Denmark on 25th march. (Target action: [div]   -> CLICK)",
+       "predicted_index": 0,
+       "ground_truth_index": 7,
+       "top1_prob": 0.4102556,
+       "gt_prob": 0.093467295,
+       "margin": 0.31281573
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 77.22543817887006,
+      "wilson_high_pct": 93.52775733666954,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "99887aeb-0485-4cf1-a2b9-fcef9b631f2d",
+        "correct": true
+       },
+       {
+        "sample_id": "ace6d8c8-4740-469c-afdc-fd47a9b27e4a",
+        "correct": true
+       },
+       {
+        "sample_id": "090a16ad-7fab-4953-bccb-56d061284099",
+        "correct": true
+       },
+       {
+        "sample_id": "e8c52962-cf22-4f98-b136-5b0958069318",
+        "correct": true
+       },
+       {
+        "sample_id": "80dc736e-9109-4e6e-a9f0-604d692d9574",
+        "correct": true
+       },
+       {
+        "sample_id": "8b7e7a66-95da-4fac-9caa-a7bf2f8c632c",
+        "correct": true
+       },
+       {
+        "sample_id": "a1c624c5-60d1-4861-9f4c-455e7da6d6d0",
+        "correct": true
+       },
+       {
+        "sample_id": "9de2a156-ab54-45df-9eb0-01b9e5396789",
+        "correct": true
+       },
+       {
+        "sample_id": "633c26b4-9aaf-4b2b-a433-c242ddb74066",
+        "correct": true
+       },
+       {
+        "sample_id": "3588f153-fdc1-4261-afde-5de4ca2a4367",
+        "correct": true
+       },
+       {
+        "sample_id": "b378480d-ecf4-4242-b99e-07e9aeeaf49f",
+        "correct": true
+       },
+       {
+        "sample_id": "f452edaa-e7e8-4979-baff-5ffe044fcf66",
+        "correct": true
+       },
+       {
+        "sample_id": "f49fb4af-e52c-4631-9385-2ea79b9a2354",
+        "correct": true
+       },
+       {
+        "sample_id": "929b4ff6-98b3-4d12-80aa-f3afa65fb253",
+        "correct": false
+       },
+       {
+        "sample_id": "6822e6c6-3570-4876-b013-839b103542b6",
+        "correct": true
+       },
+       {
+        "sample_id": "c288bae8-6801-4015-a71d-9d8026031802",
+        "correct": true
+       },
+       {
+        "sample_id": "ccb9b355-fc38-471c-8ee2-cb3e4b66613a",
+        "correct": true
+       },
+       {
+        "sample_id": "959c6af6-48e0-4571-a7e2-a020f8ecebc5",
+        "correct": true
+       },
+       {
+        "sample_id": "82b734b3-f2a8-4c56-ae03-c1e104b6823c",
+        "correct": true
+       },
+       {
+        "sample_id": "64685535-4149-48b7-970d-fe266890c5c9",
+        "correct": true
+       },
+       {
+        "sample_id": "4a470593-fab1-48a8-95ae-e639a324d9a5",
+        "correct": true
+       },
+       {
+        "sample_id": "e0147fa3-265f-4977-b1dc-952e12b1cbb6",
+        "correct": true
+       },
+       {
+        "sample_id": "1b165594-1c26-4e83-9095-da21461249f1",
+        "correct": true
+       },
+       {
+        "sample_id": "1dedd05c-e63d-414c-9bcb-629850ad59bc",
+        "correct": false
+       },
+       {
+        "sample_id": "246bf62a-0781-41ff-a49e-c6bd7c25714d",
+        "correct": false
+       },
+       {
+        "sample_id": "71a144f3-f000-4d8b-9ed4-ed6067ec494a",
+        "correct": false
+       },
+       {
+        "sample_id": "1c08cd7a-87df-4287-baa1-d7cc98b70355",
+        "correct": true
+       },
+       {
+        "sample_id": "731a24d9-cdea-4199-8bb2-a6a5aca60cc2",
+        "correct": true
+       },
+       {
+        "sample_id": "ee29c290-3bc2-44ee-85dd-3059d29149d5",
+        "correct": true
+       },
+       {
+        "sample_id": "f491dce5-0a90-483a-a376-ae328f339e7a",
+        "correct": true
+       },
+       {
+        "sample_id": "04de21c1-ff5a-4912-be89-5ff9aa99347c",
+        "correct": true
+       },
+       {
+        "sample_id": "edf8132b-c2a9-474e-a857-d5d7d726071b",
+        "correct": false
+       },
+       {
+        "sample_id": "d94a7399-da6f-479d-9030-18aa84156168",
+        "correct": true
+       },
+       {
+        "sample_id": "d32c1068-ff96-4671-9429-a70090cb53f6",
+        "correct": false
+       },
+       {
+        "sample_id": "dcc72f30-c45d-4fd4-9ded-118e915780b2",
+        "correct": true
+       },
+       {
+        "sample_id": "beb687f5-742e-4d5b-830c-14279e7c53b1",
+        "correct": true
+       },
+       {
+        "sample_id": "81018fa0-7b44-44cd-827e-481c2425b509",
+        "correct": true
+       },
+       {
+        "sample_id": "29375e57-2e90-44c8-b388-ffeb2d5d86c3",
+        "correct": false
+       },
+       {
+        "sample_id": "4d173857-882d-4042-9119-67fab9268753",
+        "correct": true
+       },
+       {
+        "sample_id": "b50247a8-890b-41e1-b342-764b4409daf3",
+        "correct": true
+       },
+       {
+        "sample_id": "ef82de9b-cfe6-4256-aad9-87ed73c44c59",
+        "correct": true
+       },
+       {
+        "sample_id": "9c937f32-8723-4ad4-ad10-8c18fb099e9d",
+        "correct": true
+       },
+       {
+        "sample_id": "433aedb2-1431-4a82-abf3-5c191ca54bfc",
+        "correct": true
+       },
+       {
+        "sample_id": "5fe64770-2e9c-4a72-9f8b-cc3f1fe2114d",
+        "correct": true
+       },
+       {
+        "sample_id": "250a4a20-8f80-40a4-bc05-3a15c6911a67",
+        "correct": true
+       },
+       {
+        "sample_id": "8e10d907-934e-4aa4-b1c0-2a514c8d69e9",
+        "correct": true
+       },
+       {
+        "sample_id": "613200d5-f8a7-4835-a2a6-831735f4540b",
+        "correct": true
+       },
+       {
+        "sample_id": "013a7b60-0d5b-4ef6-8682-2517a8c91713",
+        "correct": true
+       },
+       {
+        "sample_id": "6f8439e0-79a8-4a76-b282-0bea1f6bd665",
+        "correct": true
+       },
+       {
+        "sample_id": "182dc21e-05a6-4b13-97ee-d0392458dbc9",
+        "correct": true
+       },
+       {
+        "sample_id": "4d806711-d5d8-4b4b-964e-c7bdfa74e785",
+        "correct": true
+       },
+       {
+        "sample_id": "abd4fa54-0a74-4fbb-b11d-b1228b830883",
+        "correct": true
+       },
+       {
+        "sample_id": "7ff6ffa7-8b33-45a5-8aea-ae3872763aa8",
+        "correct": true
+       },
+       {
+        "sample_id": "c9e1d756-37eb-4dc7-b25c-a222698a22bc",
+        "correct": true
+       },
+       {
+        "sample_id": "8589faa8-3b93-458c-9a23-56ae310599f4",
+        "correct": true
+       },
+       {
+        "sample_id": "969d6245-a3ae-4535-8c3f-d5d4d677e0a0",
+        "correct": true
+       },
+       {
+        "sample_id": "844ef6eb-4dfc-4a67-84a9-b400b3634125",
+        "correct": true
+       },
+       {
+        "sample_id": "3480b3da-f517-4b6f-99ee-95f9bcd69e73",
+        "correct": true
+       },
+       {
+        "sample_id": "b72cb16c-abce-43c9-ae75-2ee191ed5e1e",
+        "correct": true
+       },
+       {
+        "sample_id": "5ab3e413-34e4-4fb7-910a-bfbf2da3fd59",
+        "correct": true
+       },
+       {
+        "sample_id": "6fed9613-14b2-4f3a-ba50-96ec289ef6b9",
+        "correct": true
+       },
+       {
+        "sample_id": "c35cdc76-cc6d-4527-bdfc-19f497d491ba",
+        "correct": true
+       },
+       {
+        "sample_id": "db0b7ab2-cf49-4fd8-aa48-d70c0db21922",
+        "correct": true
+       },
+       {
+        "sample_id": "95f2b26f-3e27-4048-b632-cacdeb5a0607",
+        "correct": false
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "UiVision",
+     "display_name": "UI-Vision",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "ServiceNow/ui-vision",
+     "split": "element_grounding_basic",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 51,
+     "accuracy_pct": 79.6875,
+     "mean_gt_prob": 0.4403597163181985,
+     "avg_latency_ms": 1486.714987859375,
+     "peak_rss_mb": 3895.203125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "uivision_v2_553",
+       "instruction": "Click the UI element: Envelop tool",
+       "predicted_index": 5,
+       "ground_truth_index": 6,
+       "top1_prob": 0.24110638,
+       "gt_prob": 0.20986362,
+       "margin": 0.031179652
+      },
+      {
+       "sample_id": "uivision_v2_1460",
+       "instruction": "Click the UI element: flowchart: off page connector",
+       "predicted_index": 5,
+       "ground_truth_index": 6,
+       "top1_prob": 0.40211195,
+       "gt_prob": 0.009374478,
+       "margin": 0.22503465
+      },
+      {
+       "sample_id": "uivision_v2_725",
+       "instruction": "Click the UI element: Intersect with the current selection",
+       "predicted_index": 1,
+       "ground_truth_index": 0,
+       "top1_prob": 0.4953622,
+       "gt_prob": 0.01684808,
+       "margin": 0.30612984
+      },
+      {
+       "sample_id": "uivision_v2_568",
+       "instruction": "Click the UI element: Smudge/Blur/Sharpen/Dodge/Burn",
+       "predicted_index": 3,
+       "ground_truth_index": 7,
+       "top1_prob": 0.2307449,
+       "gt_prob": 0.1786199,
+       "margin": 0.014581397
+      },
+      {
+       "sample_id": "uivision_v2_1542",
+       "instruction": "Click the UI element: Landscape",
+       "predicted_index": 1,
+       "ground_truth_index": 2,
+       "top1_prob": 0.22248693,
+       "gt_prob": 0.1781025,
+       "margin": 0.044384435
+      },
+      {
+       "sample_id": "uivision_v2_608",
+       "instruction": "Click the UI element: Show interface in a smaller tab",
+       "predicted_index": 1,
+       "ground_truth_index": 3,
+       "top1_prob": 0.43029854,
+       "gt_prob": 0.09696,
+       "margin": 0.33333853
+      },
+      {
+       "sample_id": "uivision_v2_1644",
+       "instruction": "Click the UI element: accept change ",
+       "predicted_index": 6,
+       "ground_truth_index": 0,
+       "top1_prob": 0.17759497,
+       "gt_prob": 0.15981285,
+       "margin": 0.017782122
+      },
+      {
+       "sample_id": "uivision_v2_719",
+       "instruction": "Click the UI element: combo box",
+       "predicted_index": 2,
+       "ground_truth_index": 4,
+       "top1_prob": 0.26668432,
+       "gt_prob": 0.19694938,
+       "margin": 0.069734946
+      },
+      {
+       "sample_id": "uivision_v2_348",
+       "instruction": "Click the UI element: display name",
+       "predicted_index": 2,
+       "ground_truth_index": 6,
+       "top1_prob": 0.5185633,
+       "gt_prob": 0.12769297,
+       "margin": 0.3908703
+      },
+      {
+       "sample_id": "uivision_v2_1605",
+       "instruction": "Click the UI element: Enable/disable properties widget",
+       "predicted_index": 5,
+       "ground_truth_index": 0,
+       "top1_prob": 0.2794524,
+       "gt_prob": 0.2737373,
+       "margin": 0.005715102
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 68.28636426898584,
+      "wilson_high_pct": 87.72658218081635,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "uivision_v2_884",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_586",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_553",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1460",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_22",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_78",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_502",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_725",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_970",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_981",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_906",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_568",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_178",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_340",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_595",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1542",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_628",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1049",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_608",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_96",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1644",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1681",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_705",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_541",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1368",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1313",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1480",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1297",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_719",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_672",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_620",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1096",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1212",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1166",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1318",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_348",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1315",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_638",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_897",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1605",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_995",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_941",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_267",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_354",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_587",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1342",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1680",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_124",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1134",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_290",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1679",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_816",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1757",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_604",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1548",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1333",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1167",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1081",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1335",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1716",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_770",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_569",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1463",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_946",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "VenusBenchGd",
+     "display_name": "VenusBench-GD",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "inclusionAI/VenusBench-GD",
+     "split": "element_grounding_desktop",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 53,
+     "accuracy_pct": 82.8125,
+     "mean_gt_prob": 0.5374368722841609,
+     "avg_latency_ms": 1204.3251171562501,
+     "peak_rss_mb": 3959.171875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "venus_v2_188",
+       "instruction": "Find the dropdown menu item for 'AuOperationDll_gnHost_0720' in the Explorer panel.",
+       "predicted_index": 4,
+       "ground_truth_index": 2,
+       "top1_prob": 0.40664408,
+       "gt_prob": 0.34363857,
+       "margin": 0.06300551
+      },
+      {
+       "sample_id": "venus_v2_720",
+       "instruction": "Select the \"Services\" menu item from the drop-down menu.",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.27353406,
+       "gt_prob": 0.1096957,
+       "margin": 0.027535409
+      },
+      {
+       "sample_id": "venus_v2_7",
+       "instruction": "Find the menu item for 'plot_leida.py'.",
+       "predicted_index": 4,
+       "ground_truth_index": 5,
+       "top1_prob": 0.23589891,
+       "gt_prob": 0.22881037,
+       "margin": 0.007088542
+      },
+      {
+       "sample_id": "venus_v2_639",
+       "instruction": "Find the text input box for \"Filter your repositories\".",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.2625766,
+       "gt_prob": 0.19125487,
+       "margin": 0.029786468
+      },
+      {
+       "sample_id": "venus_v2_560",
+       "instruction": "Find the plus icon in the sidebar.",
+       "predicted_index": 4,
+       "ground_truth_index": 5,
+       "top1_prob": 0.4173125,
+       "gt_prob": 0.10078688,
+       "margin": 0.31652564
+      },
+      {
+       "sample_id": "venus_v2_34",
+       "instruction": "Find \"Preferences.\"",
+       "predicted_index": 2,
+       "ground_truth_index": 7,
+       "top1_prob": 0.20946962,
+       "gt_prob": 0.1499926,
+       "margin": 0.056280524
+      },
+      {
+       "sample_id": "venus_v2_284",
+       "instruction": "Find the text \"Preferences\" in the settings dialog box.",
+       "predicted_index": 3,
+       "ground_truth_index": 2,
+       "top1_prob": 0.15106641,
+       "gt_prob": 0.14990076,
+       "margin": 0.0011656433
+      },
+      {
+       "sample_id": "venus_v2_329",
+       "instruction": "Find the text \"Preferences\" in the settings dialog box.",
+       "predicted_index": 5,
+       "ground_truth_index": 3,
+       "top1_prob": 0.24642125,
+       "gt_prob": 0.20877928,
+       "margin": 0.037641972
+      },
+      {
+       "sample_id": "venus_v2_80",
+       "instruction": "Locate the text \"Plug-ins and Scratch Disks\" within the Preferences menu hierarchy.",
+       "predicted_index": 2,
+       "ground_truth_index": 0,
+       "top1_prob": 0.40177253,
+       "gt_prob": 0.028842323,
+       "margin": 0.07604039
+      },
+      {
+       "sample_id": "venus_v2_108",
+       "instruction": "Find \"Preferences\" in the settings dialog box.",
+       "predicted_index": 2,
+       "ground_truth_index": 6,
+       "top1_prob": 0.19105966,
+       "gt_prob": 0.16515245,
+       "margin": 0.025907218
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 71.7867883773418,
+      "wilson_high_pct": 90.12225769875536,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "venus_v2_536",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_431",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_493",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_715",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_179",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_188",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_270",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_533",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_59",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_307",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_334",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_714",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_485",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_682",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_250",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_573",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_720",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_182",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_620",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_467",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_707",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_141",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_476",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_7",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_639",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_67",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_296",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_560",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_5",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_232",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_507",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_313",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_322",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_34",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_318",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_523",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_594",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_23",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_87",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_284",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_330",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_99",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_541",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_329",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_283",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_80",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_325",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_686",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_460",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_108",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_326",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_546",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_103",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_305",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_292",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_698",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_442",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_291",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_441",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_531",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_132",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_559",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_161",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_131",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "OmniAct",
+     "display_name": "OmniAct",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "Writer/omniact",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 61,
+     "accuracy_pct": 95.3125,
+     "mean_gt_prob": 0.6150814412976615,
+     "avg_latency_ms": 1126.939796203125,
+     "peak_rss_mb": 3975.3125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "omniact_1354",
+       "instruction": "Move to the second tab in the terminal",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.22325496,
+       "gt_prob": 0.18072672,
+       "margin": 0.030922368
+      },
+      {
+       "sample_id": "omniact_1009",
+       "instruction": "Access further details by selecting the \"more\" option.",
+       "predicted_index": 1,
+       "ground_truth_index": 0,
+       "top1_prob": 0.41736773,
+       "gt_prob": 0.09047478,
+       "margin": 0.31603682
+      },
+      {
+       "sample_id": "omniact_1667",
+       "instruction": "Change word font to bold",
+       "predicted_index": 1,
+       "ground_truth_index": 4,
+       "top1_prob": 0.759362,
+       "gt_prob": 0.04416414,
+       "margin": 0.6965374
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 87.10034625990632,
+      "wilson_high_pct": 98.3930983213707,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "omniact_1355",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1353",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1352",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1354",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1540",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1522",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1529",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1546",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1535",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1528",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1530",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1543",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1521",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1538",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1523",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1539",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1534",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1545",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1542",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1547",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1533",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1544",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1536",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1537",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1532",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1531",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1520",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1541",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_989",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1014",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_997",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1015",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_991",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1001",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1000",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_995",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_996",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1003",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_998",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_993",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_990",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1006",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1002",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_988",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1005",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_984",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_999",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1008",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1004",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_987",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_985",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1010",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_986",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1012",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1011",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1007",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_992",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_994",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1009",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1013",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1668",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1667",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1677",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1672",
+        "correct": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "val_tuned": {
+   "model_name": "vllm-sr/d3.1-nano (baseline, val)",
+   "model_path": "~/.cache/huggingface/hub/models--vllm-sr--d3.1-nano/snapshots/2235850e24a41221d669e87578e87f845dd3388b",
+   "checkpoint_sha256": "61eefd011793633ad0431f6dfbd48cac893e7b85cc03c7f487c7b3928628f254",
+   "device": "metal",
+   "preprocessing_mode": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+   "seed": 42,
+   "timestamp_utc": "2026-12-17T14:08:18.975519+00:00",
+   "dataset_split": "val",
+   "exploration_avg_pct": 89.453125,
+   "holdout_avg_pct": 85.9375,
+   "overall_evaluated_avg_pct": 87.94642857142857,
+   "peak_rss_mb": 3975.3125,
+   "avg_latency_ms": 1205.8998530870538,
+   "benchmarks": [
+    {
+     "benchmark": "ScreenSpotV2",
+     "display_name": "ScreenSpot-v2",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "OS-Copilot/ScreenSpot-v2",
+     "split": "desktop_v2+web_v2",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 59,
+     "accuracy_pct": 92.1875,
+     "mean_gt_prob": 0.6051503692287952,
+     "avg_latency_ms": 823.8806432812501,
+     "peak_rss_mb": 3487.875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=454)",
+     "failure_samples": [
+      {
+       "sample_id": "ssv2_v2_desktop_121_pc_5377c04c-",
+       "instruction": "Click the element to: switch to documents",
+       "predicted_index": 5,
+       "ground_truth_index": 0,
+       "top1_prob": 0.56542623,
+       "gt_prob": 0.10372657,
+       "margin": 0.44253454
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_293_pc_141ec1f5-",
+       "instruction": "Click the element to: check the google chrome app",
+       "predicted_index": 5,
+       "ground_truth_index": 3,
+       "top1_prob": 0.42386264,
+       "gt_prob": 0.05501534,
+       "margin": 0.13178647
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_280_pc_7656e3c5-",
+       "instruction": "Click the element to: check python interpreter",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.5728181,
+       "gt_prob": 0.068133004,
+       "margin": 0.47265875
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_151_pc_1f6ac92f-",
+       "instruction": "Click the element to: check microphone permissions",
+       "predicted_index": 3,
+       "ground_truth_index": 1,
+       "top1_prob": 0.5381785,
+       "gt_prob": 0.042374566,
+       "margin": 0.32890627
+      },
+      {
+       "sample_id": "ssv2_v2_desktop_235_pc_63a274e4-",
+       "instruction": "Click the element to: add a recipient",
+       "predicted_index": 0,
+       "ground_truth_index": 7,
+       "top1_prob": 0.6381635,
+       "gt_prob": 0.26277012,
+       "margin": 0.3753934
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 82.9804626458371,
+      "wilson_high_pct": 96.61688230914494,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "ssv2_v2_desktop_22_pc_133ac2cd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_196_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_195_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_197_pc_e5c3f9ae-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_122_pc_5377c04c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_120_pc_5377c04c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_121_pc_5377c04c-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_62_pc_ecf34119-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_88_pc_79eaf625-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_76_pc_733fbb76-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_32_pc_61beef4d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_325_pc_st4s1n.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_292_pc_141ec1f5-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_293_pc_141ec1f5-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_128_pc_3b7dab65-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_127_pc_3b7dab65-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_140_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_142_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_141_pc_57bf0c6a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_319_pc_odcu20.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_65_pc_09e2a811-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_283_pc_8c77197f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_282_pc_8c77197f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_86_pc_c00e575a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_272_pc_71e8f8bd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_5_pc_f0122b91-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_280_pc_7656e3c5-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_281_pc_7656e3c5-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_279_pc_45480159-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_7_pc_d6b09201-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_3_pc_b072d03a-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_297_pc_dc199113-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_296_pc_dc199113-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_209_pc_afcc8160-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_208_pc_afcc8160-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_179_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_180_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_181_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_178_pc_15bd214f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_243_pc_1d6fb8dc-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_242_pc_1d6fb8dc-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_48_pc_ac6779f8-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_25_pc_2b40c066-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_291_pc_c69e46cd-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_95_pc_bb73a431-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_72_pc_8fc42b3c-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_311_pc_dzpr8m.pn",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_151_pc_1f6ac92f-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_152_pc_1f6ac92f-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_305_pc_97ce9c11-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_304_pc_97ce9c11-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_105_pc_471e7c2d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_224_pc_6ca110ef-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_223_pc_6ca110ef-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_236_pc_63a274e4-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_234_pc_63a274e4-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_235_pc_63a274e4-",
+        "correct": false
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_220_pc_ed2173e7-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_107_pc_daa34642-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_263_pc_0205fe68-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_262_pc_0205fe68-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_257_pc_bf63137d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_256_pc_bf63137d-",
+        "correct": true
+       },
+       {
+        "sample_id": "ssv2_v2_desktop_275_pc_38236247-",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "ScreenSpotPro",
+     "display_name": "ScreenSpot-Pro",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "TIGER-Lab/ScreenSpot-Pro",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 56,
+     "accuracy_pct": 87.5,
+     "mean_gt_prob": 0.4578067767433822,
+     "avg_latency_ms": 1557.50761,
+     "peak_rss_mb": 3586.21875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=600)",
+     "failure_samples": [
+      {
+       "sample_id": "quartus_windows_3",
+       "instruction": "Click the UI element for: Tcl Scripts",
+       "predicted_index": 0,
+       "ground_truth_index": 1,
+       "top1_prob": 0.61854935,
+       "gt_prob": 0.03436798,
+       "margin": 0.4306245
+      },
+      {
+       "sample_id": "quartus_windows_4",
+       "instruction": "Click the UI element for: Paste",
+       "predicted_index": 5,
+       "ground_truth_index": 2,
+       "top1_prob": 0.23684755,
+       "gt_prob": 0.23183408,
+       "margin": 0.005013466
+      },
+      {
+       "sample_id": "quartus_windows_44",
+       "instruction": "Click the UI element for: Save",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.18926944,
+       "gt_prob": 0.17705199,
+       "margin": 0.012217447
+      },
+      {
+       "sample_id": "quartus_windows_24",
+       "instruction": "Click the UI element for: Assignment Editor",
+       "predicted_index": 3,
+       "ground_truth_index": 1,
+       "top1_prob": 0.23559572,
+       "gt_prob": 0.12409296,
+       "margin": 0.11150276
+      },
+      {
+       "sample_id": "origin_windows_30",
+       "instruction": "Click the UI element for: plot a box plot",
+       "predicted_index": 1,
+       "ground_truth_index": 3,
+       "top1_prob": 0.14449023,
+       "gt_prob": 0.13403878,
+       "margin": 0.010451451
+      },
+      {
+       "sample_id": "origin_windows_56",
+       "instruction": "Click the UI element for: plot a dual y-axis chart",
+       "predicted_index": 2,
+       "ground_truth_index": 0,
+       "top1_prob": 0.2368018,
+       "gt_prob": 0.15558861,
+       "margin": 0.08121319
+      },
+      {
+       "sample_id": "premiere_windows_22",
+       "instruction": "Click the UI element for: solo A1",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.25197563,
+       "gt_prob": 0.101828285,
+       "margin": 0.067464575
+      },
+      {
+       "sample_id": "premiere_windows_30",
+       "instruction": "Click the UI element for: drag to edit transition on A1",
+       "predicted_index": 6,
+       "ground_truth_index": 7,
+       "top1_prob": 0.20766312,
+       "gt_prob": 0.18497096,
+       "margin": 0.022692159
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 77.22543817887006,
+      "wilson_high_pct": 93.52775733666954,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "quartus_windows_26",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_9",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_28",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_31",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_8",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_22",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_10",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_35",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_32",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_19",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_37",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_21",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_3",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_1",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_33",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_18",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_0",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_4",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_41",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_44",
+        "correct": false
+       },
+       {
+        "sample_id": "quartus_windows_30",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_42",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_20",
+        "correct": true
+       },
+       {
+        "sample_id": "quartus_windows_24",
+        "correct": false
+       },
+       {
+        "sample_id": "excel_macos_10",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_41",
+        "correct": true
+       },
+       {
+        "sample_id": "unreal_engine_windows_14",
+        "correct": true
+       },
+       {
+        "sample_id": "inventor_windows_25",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_52",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_33",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_48",
+        "correct": true
+       },
+       {
+        "sample_id": "origin_windows_30",
+        "correct": false
+       },
+       {
+        "sample_id": "origin_windows_56",
+        "correct": false
+       },
+       {
+        "sample_id": "solidworks_windows_75",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_22",
+        "correct": false
+       },
+       {
+        "sample_id": "premiere_windows_30",
+        "correct": false
+       },
+       {
+        "sample_id": "davinci_macos_31",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_22",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_37",
+        "correct": true
+       },
+       {
+        "sample_id": "davinci_macos_2",
+        "correct": true
+       },
+       {
+        "sample_id": "blender_windows_22",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_49",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_7",
+        "correct": true
+       },
+       {
+        "sample_id": "stata_windows_38",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_41",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_44",
+        "correct": true
+       },
+       {
+        "sample_id": "android_studio_macos_68",
+        "correct": true
+       },
+       {
+        "sample_id": "fruitloops_windows_31",
+        "correct": true
+       },
+       {
+        "sample_id": "pycharm_macos_34",
+        "correct": true
+       },
+       {
+        "sample_id": "solidworks_windows_6",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_42",
+        "correct": true
+       },
+       {
+        "sample_id": "linux_common_linux_33",
+        "correct": true
+       },
+       {
+        "sample_id": "solidworks_windows_48",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_58",
+        "correct": true
+       },
+       {
+        "sample_id": "excel_macos_26",
+        "correct": true
+       },
+       {
+        "sample_id": "macos_common_macos_18",
+        "correct": true
+       },
+       {
+        "sample_id": "blender_windows_11",
+        "correct": true
+       },
+       {
+        "sample_id": "powerpoint_windows_39",
+        "correct": true
+       },
+       {
+        "sample_id": "illustrator_windows_18",
+        "correct": true
+       },
+       {
+        "sample_id": "stata_windows_34",
+        "correct": true
+       },
+       {
+        "sample_id": "macos_common_macos_13",
+        "correct": true
+       },
+       {
+        "sample_id": "premiere_windows_29",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "OSWorldG",
+     "display_name": "OSWorld-G",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "MMInstruction/OSWorld-G",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 58,
+     "accuracy_pct": 90.625,
+     "mean_gt_prob": 0.5720502758340444,
+     "avg_latency_ms": 1039.0636945781248,
+     "peak_rss_mb": 3586.21875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=288)",
+     "failure_samples": [
+      {
+       "sample_id": "B6XOOLSCJF-2",
+       "instruction": "Locate and click: Drag the horizontal scroll bar to center the image in the viewing area",
+       "predicted_index": 7,
+       "ground_truth_index": 3,
+       "top1_prob": 0.3512512,
+       "gt_prob": 0.13259242,
+       "margin": 0.1923001
+      },
+      {
+       "sample_id": "l8sf22rM6n-0",
+       "instruction": "Locate and click: Place the text cursor immediately after the colon in the heading",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.73369914,
+       "gt_prob": 0.07634156,
+       "margin": 0.6573576
+      },
+      {
+       "sample_id": "BMGIW3PGTY-3",
+       "instruction": "Locate and click: Check if there is any problems in the current file",
+       "predicted_index": 7,
+       "ground_truth_index": 1,
+       "top1_prob": 0.49535996,
+       "gt_prob": 0.1479298,
+       "margin": 0.34743017
+      },
+      {
+       "sample_id": "5TLJMXTVRF-4",
+       "instruction": "Locate and click: Select \"AutoFilter\" option",
+       "predicted_index": 5,
+       "ground_truth_index": 1,
+       "top1_prob": 0.6935091,
+       "gt_prob": 0.02085319,
+       "margin": 0.5825226
+      },
+      {
+       "sample_id": "5TLJMXTVRF-0",
+       "instruction": "Locate and click: Select the blank area at C4",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.32429358,
+       "gt_prob": 0.1855533,
+       "margin": 0.120860144
+      },
+      {
+       "sample_id": "B8IYUU0NND-4",
+       "instruction": "Locate and click: Save this file by clicking.",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.5275297,
+       "gt_prob": 0.2158555,
+       "margin": 0.31167424
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 81.01712040035441,
+      "wilson_high_pct": 95.63217474148017,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "B6XOOLSCJF-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B6XOOLSCJF-1",
+        "correct": true
+       },
+       {
+        "sample_id": "B6XOOLSCJF-2",
+        "correct": false
+       },
+       {
+        "sample_id": "yXbCraFIDT-0",
+        "correct": true
+       },
+       {
+        "sample_id": "2giG7oqQXU-0",
+        "correct": true
+       },
+       {
+        "sample_id": "l8sf22rM6n-1",
+        "correct": true
+       },
+       {
+        "sample_id": "l8sf22rM6n-0",
+        "correct": false
+       },
+       {
+        "sample_id": "HWUIMK7pKL-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Iw8DGT7qH2-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Iw8DGT7qH2-1",
+        "correct": true
+       },
+       {
+        "sample_id": "rHzYUQ44fB-0",
+        "correct": true
+       },
+       {
+        "sample_id": "dy9PDLqz8E-0",
+        "correct": true
+       },
+       {
+        "sample_id": "6fWi5QcVFq-0",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-2",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-0",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-3",
+        "correct": true
+       },
+       {
+        "sample_id": "9S1Z75JVOM-1",
+        "correct": true
+       },
+       {
+        "sample_id": "bC5RG16JsK-0",
+        "correct": true
+       },
+       {
+        "sample_id": "bC5RG16JsK-1",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-2",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-3",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-0",
+        "correct": true
+       },
+       {
+        "sample_id": "3665T6DMTQ-1",
+        "correct": true
+       },
+       {
+        "sample_id": "wWpMG3bpUD-0",
+        "correct": true
+       },
+       {
+        "sample_id": "wWpMG3bpUD-1",
+        "correct": true
+       },
+       {
+        "sample_id": "M0KqB4heNx-0",
+        "correct": true
+       },
+       {
+        "sample_id": "LApQBqioDJ-0",
+        "correct": true
+       },
+       {
+        "sample_id": "s8szzBS40r-0",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-0",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-2",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-3",
+        "correct": true
+       },
+       {
+        "sample_id": "I8B0XHIW8M-1",
+        "correct": true
+       },
+       {
+        "sample_id": "Cf4yF5Buvk-0",
+        "correct": true
+       },
+       {
+        "sample_id": "Cf4yF5Buvk-1",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-3",
+        "correct": false
+       },
+       {
+        "sample_id": "BMGIW3PGTY-1",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-0",
+        "correct": true
+       },
+       {
+        "sample_id": "BMGIW3PGTY-2",
+        "correct": true
+       },
+       {
+        "sample_id": "3x9KMOC3hE-1",
+        "correct": true
+       },
+       {
+        "sample_id": "3x9KMOC3hE-0",
+        "correct": true
+       },
+       {
+        "sample_id": "auZZYGZtqe-1",
+        "correct": true
+       },
+       {
+        "sample_id": "auZZYGZtqe-0",
+        "correct": true
+       },
+       {
+        "sample_id": "TmPFYxFR9u-0",
+        "correct": true
+       },
+       {
+        "sample_id": "A7ZEJm25hP-0",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-4",
+        "correct": false
+       },
+       {
+        "sample_id": "5TLJMXTVRF-0",
+        "correct": false
+       },
+       {
+        "sample_id": "5TLJMXTVRF-3",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-2",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-7",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-8",
+        "correct": true
+       },
+       {
+        "sample_id": "YGnsHWemJN-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-0",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-3",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-1",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-9",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-2",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-11",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-4",
+        "correct": false
+       },
+       {
+        "sample_id": "B8IYUU0NND-5",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-6",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-5",
+        "correct": true
+       },
+       {
+        "sample_id": "B8IYUU0NND-1",
+        "correct": true
+       },
+       {
+        "sample_id": "5TLJMXTVRF-10",
+        "correct": true
+       },
+       {
+        "sample_id": "IyG0dOsYle-0",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "MultimodalMind2Web",
+     "display_name": "Multimodal-Mind2Web",
+     "role": "exploration",
+     "status": "evaluated",
+     "dataset_repo": "osunlp/Multimodal-Mind2Web",
+     "split": "test_task+train",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 56,
+     "accuracy_pct": 87.5,
+     "mean_gt_prob": 0.5376717343460768,
+     "avg_latency_ms": 1202.86712253125,
+     "peak_rss_mb": 3873.078125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=600)",
+     "failure_samples": [
+      {
+       "sample_id": "929b4ff6-98b3-4d12-80aa-f3afa65fb253",
+       "instruction": "Task: Add a set of queen-sized bed sheets with at least a 4-star rating to the cart. (Target action: [link]  bed sheets queen -> CLICK)",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.6952969,
+       "gt_prob": 0.04205694,
+       "margin": 0.63933426
+      },
+      {
+       "sample_id": "1dedd05c-e63d-414c-9bcb-629850ad59bc",
+       "instruction": "Task: Find a large car with lowest price from Mar 28 to Apr 1 in Zurich. (Target action: [label]  Price (lowest first) -> CLICK)",
+       "predicted_index": 3,
+       "ground_truth_index": 6,
+       "top1_prob": 0.30837068,
+       "gt_prob": 0.2637046,
+       "margin": 0.04466608
+      },
+      {
+       "sample_id": "246bf62a-0781-41ff-a49e-c6bd7c25714d",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [select]  Midnight -> SELECT: 11:00 AM)",
+       "predicted_index": 7,
+       "ground_truth_index": 6,
+       "top1_prob": 0.43504325,
+       "gt_prob": 0.43168065,
+       "margin": 0.003362596
+      },
+      {
+       "sample_id": "71a144f3-f000-4d8b-9ed4-ed6067ec494a",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [div]  Detroit, MI -> CLICK)",
+       "predicted_index": 0,
+       "ground_truth_index": 5,
+       "top1_prob": 0.4801492,
+       "gt_prob": 0.31475747,
+       "margin": 0.16539174
+      },
+      {
+       "sample_id": "edf8132b-c2a9-474e-a857-d5d7d726071b",
+       "instruction": "Task: Find a car to rent in Detroit, MI for pick up on April 2 and drop-off on April 3, both at 11AM, only show cars from Enterprise and Avis (Target action: [checkbox]  3 April 2023 -> CLICK)",
+       "predicted_index": 3,
+       "ground_truth_index": 5,
+       "top1_prob": 0.419577,
+       "gt_prob": 0.2382825,
+       "margin": 0.1812945
+      },
+      {
+       "sample_id": "d32c1068-ff96-4671-9429-a70090cb53f6",
+       "instruction": "Task: Find a large car with lowest price from Mar 28 to Apr 1 in Zurich. (Target action: [div]  View deal -> CLICK)",
+       "predicted_index": 4,
+       "ground_truth_index": 0,
+       "top1_prob": 0.49918836,
+       "gt_prob": 0.112277515,
+       "margin": 0.38691086
+      },
+      {
+       "sample_id": "29375e57-2e90-44c8-b388-ffeb2d5d86c3",
+       "instruction": "Task: Book a one-way, fastest, and most flexible direct flight ticket for two from Banglore to Goa on March 29 evening. (Target action: [span]   -> CLICK)",
+       "predicted_index": 4,
+       "ground_truth_index": 0,
+       "top1_prob": 0.26315168,
+       "gt_prob": 0.12879343,
+       "margin": 0.03060259
+      },
+      {
+       "sample_id": "95f2b26f-3e27-4048-b632-cacdeb5a0607",
+       "instruction": "Task: Check the availability of 2 adult and 2 child tickets for most popular FamilyFriendly Event in Denmark on 25th march. (Target action: [div]   -> CLICK)",
+       "predicted_index": 0,
+       "ground_truth_index": 7,
+       "top1_prob": 0.4102556,
+       "gt_prob": 0.093467295,
+       "margin": 0.31281573
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 77.22543817887006,
+      "wilson_high_pct": 93.52775733666954,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "99887aeb-0485-4cf1-a2b9-fcef9b631f2d",
+        "correct": true
+       },
+       {
+        "sample_id": "ace6d8c8-4740-469c-afdc-fd47a9b27e4a",
+        "correct": true
+       },
+       {
+        "sample_id": "090a16ad-7fab-4953-bccb-56d061284099",
+        "correct": true
+       },
+       {
+        "sample_id": "e8c52962-cf22-4f98-b136-5b0958069318",
+        "correct": true
+       },
+       {
+        "sample_id": "80dc736e-9109-4e6e-a9f0-604d692d9574",
+        "correct": true
+       },
+       {
+        "sample_id": "8b7e7a66-95da-4fac-9caa-a7bf2f8c632c",
+        "correct": true
+       },
+       {
+        "sample_id": "a1c624c5-60d1-4861-9f4c-455e7da6d6d0",
+        "correct": true
+       },
+       {
+        "sample_id": "9de2a156-ab54-45df-9eb0-01b9e5396789",
+        "correct": true
+       },
+       {
+        "sample_id": "633c26b4-9aaf-4b2b-a433-c242ddb74066",
+        "correct": true
+       },
+       {
+        "sample_id": "3588f153-fdc1-4261-afde-5de4ca2a4367",
+        "correct": true
+       },
+       {
+        "sample_id": "b378480d-ecf4-4242-b99e-07e9aeeaf49f",
+        "correct": true
+       },
+       {
+        "sample_id": "f452edaa-e7e8-4979-baff-5ffe044fcf66",
+        "correct": true
+       },
+       {
+        "sample_id": "f49fb4af-e52c-4631-9385-2ea79b9a2354",
+        "correct": true
+       },
+       {
+        "sample_id": "929b4ff6-98b3-4d12-80aa-f3afa65fb253",
+        "correct": false
+       },
+       {
+        "sample_id": "6822e6c6-3570-4876-b013-839b103542b6",
+        "correct": true
+       },
+       {
+        "sample_id": "c288bae8-6801-4015-a71d-9d8026031802",
+        "correct": true
+       },
+       {
+        "sample_id": "ccb9b355-fc38-471c-8ee2-cb3e4b66613a",
+        "correct": true
+       },
+       {
+        "sample_id": "959c6af6-48e0-4571-a7e2-a020f8ecebc5",
+        "correct": true
+       },
+       {
+        "sample_id": "82b734b3-f2a8-4c56-ae03-c1e104b6823c",
+        "correct": true
+       },
+       {
+        "sample_id": "64685535-4149-48b7-970d-fe266890c5c9",
+        "correct": true
+       },
+       {
+        "sample_id": "4a470593-fab1-48a8-95ae-e639a324d9a5",
+        "correct": true
+       },
+       {
+        "sample_id": "e0147fa3-265f-4977-b1dc-952e12b1cbb6",
+        "correct": true
+       },
+       {
+        "sample_id": "1b165594-1c26-4e83-9095-da21461249f1",
+        "correct": true
+       },
+       {
+        "sample_id": "1dedd05c-e63d-414c-9bcb-629850ad59bc",
+        "correct": false
+       },
+       {
+        "sample_id": "246bf62a-0781-41ff-a49e-c6bd7c25714d",
+        "correct": false
+       },
+       {
+        "sample_id": "71a144f3-f000-4d8b-9ed4-ed6067ec494a",
+        "correct": false
+       },
+       {
+        "sample_id": "1c08cd7a-87df-4287-baa1-d7cc98b70355",
+        "correct": true
+       },
+       {
+        "sample_id": "731a24d9-cdea-4199-8bb2-a6a5aca60cc2",
+        "correct": true
+       },
+       {
+        "sample_id": "ee29c290-3bc2-44ee-85dd-3059d29149d5",
+        "correct": true
+       },
+       {
+        "sample_id": "f491dce5-0a90-483a-a376-ae328f339e7a",
+        "correct": true
+       },
+       {
+        "sample_id": "04de21c1-ff5a-4912-be89-5ff9aa99347c",
+        "correct": true
+       },
+       {
+        "sample_id": "edf8132b-c2a9-474e-a857-d5d7d726071b",
+        "correct": false
+       },
+       {
+        "sample_id": "d94a7399-da6f-479d-9030-18aa84156168",
+        "correct": true
+       },
+       {
+        "sample_id": "d32c1068-ff96-4671-9429-a70090cb53f6",
+        "correct": false
+       },
+       {
+        "sample_id": "dcc72f30-c45d-4fd4-9ded-118e915780b2",
+        "correct": true
+       },
+       {
+        "sample_id": "beb687f5-742e-4d5b-830c-14279e7c53b1",
+        "correct": true
+       },
+       {
+        "sample_id": "81018fa0-7b44-44cd-827e-481c2425b509",
+        "correct": true
+       },
+       {
+        "sample_id": "29375e57-2e90-44c8-b388-ffeb2d5d86c3",
+        "correct": false
+       },
+       {
+        "sample_id": "4d173857-882d-4042-9119-67fab9268753",
+        "correct": true
+       },
+       {
+        "sample_id": "b50247a8-890b-41e1-b342-764b4409daf3",
+        "correct": true
+       },
+       {
+        "sample_id": "ef82de9b-cfe6-4256-aad9-87ed73c44c59",
+        "correct": true
+       },
+       {
+        "sample_id": "9c937f32-8723-4ad4-ad10-8c18fb099e9d",
+        "correct": true
+       },
+       {
+        "sample_id": "433aedb2-1431-4a82-abf3-5c191ca54bfc",
+        "correct": true
+       },
+       {
+        "sample_id": "5fe64770-2e9c-4a72-9f8b-cc3f1fe2114d",
+        "correct": true
+       },
+       {
+        "sample_id": "250a4a20-8f80-40a4-bc05-3a15c6911a67",
+        "correct": true
+       },
+       {
+        "sample_id": "8e10d907-934e-4aa4-b1c0-2a514c8d69e9",
+        "correct": true
+       },
+       {
+        "sample_id": "613200d5-f8a7-4835-a2a6-831735f4540b",
+        "correct": true
+       },
+       {
+        "sample_id": "013a7b60-0d5b-4ef6-8682-2517a8c91713",
+        "correct": true
+       },
+       {
+        "sample_id": "6f8439e0-79a8-4a76-b282-0bea1f6bd665",
+        "correct": true
+       },
+       {
+        "sample_id": "182dc21e-05a6-4b13-97ee-d0392458dbc9",
+        "correct": true
+       },
+       {
+        "sample_id": "4d806711-d5d8-4b4b-964e-c7bdfa74e785",
+        "correct": true
+       },
+       {
+        "sample_id": "abd4fa54-0a74-4fbb-b11d-b1228b830883",
+        "correct": true
+       },
+       {
+        "sample_id": "7ff6ffa7-8b33-45a5-8aea-ae3872763aa8",
+        "correct": true
+       },
+       {
+        "sample_id": "c9e1d756-37eb-4dc7-b25c-a222698a22bc",
+        "correct": true
+       },
+       {
+        "sample_id": "8589faa8-3b93-458c-9a23-56ae310599f4",
+        "correct": true
+       },
+       {
+        "sample_id": "969d6245-a3ae-4535-8c3f-d5d4d677e0a0",
+        "correct": true
+       },
+       {
+        "sample_id": "844ef6eb-4dfc-4a67-84a9-b400b3634125",
+        "correct": true
+       },
+       {
+        "sample_id": "3480b3da-f517-4b6f-99ee-95f9bcd69e73",
+        "correct": true
+       },
+       {
+        "sample_id": "b72cb16c-abce-43c9-ae75-2ee191ed5e1e",
+        "correct": true
+       },
+       {
+        "sample_id": "5ab3e413-34e4-4fb7-910a-bfbf2da3fd59",
+        "correct": true
+       },
+       {
+        "sample_id": "6fed9613-14b2-4f3a-ba50-96ec289ef6b9",
+        "correct": true
+       },
+       {
+        "sample_id": "c35cdc76-cc6d-4527-bdfc-19f497d491ba",
+        "correct": true
+       },
+       {
+        "sample_id": "db0b7ab2-cf49-4fd8-aa48-d70c0db21922",
+        "correct": true
+       },
+       {
+        "sample_id": "95f2b26f-3e27-4048-b632-cacdeb5a0607",
+        "correct": false
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "UiVision",
+     "display_name": "UI-Vision",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "ServiceNow/ui-vision",
+     "split": "element_grounding_basic",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 51,
+     "accuracy_pct": 79.6875,
+     "mean_gt_prob": 0.4403597163181985,
+     "avg_latency_ms": 1486.714987859375,
+     "peak_rss_mb": 3895.203125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "uivision_v2_553",
+       "instruction": "Click the UI element: Envelop tool",
+       "predicted_index": 5,
+       "ground_truth_index": 6,
+       "top1_prob": 0.24110638,
+       "gt_prob": 0.20986362,
+       "margin": 0.031179652
+      },
+      {
+       "sample_id": "uivision_v2_1460",
+       "instruction": "Click the UI element: flowchart: off page connector",
+       "predicted_index": 5,
+       "ground_truth_index": 6,
+       "top1_prob": 0.40211195,
+       "gt_prob": 0.009374478,
+       "margin": 0.22503465
+      },
+      {
+       "sample_id": "uivision_v2_725",
+       "instruction": "Click the UI element: Intersect with the current selection",
+       "predicted_index": 1,
+       "ground_truth_index": 0,
+       "top1_prob": 0.4953622,
+       "gt_prob": 0.01684808,
+       "margin": 0.30612984
+      },
+      {
+       "sample_id": "uivision_v2_568",
+       "instruction": "Click the UI element: Smudge/Blur/Sharpen/Dodge/Burn",
+       "predicted_index": 3,
+       "ground_truth_index": 7,
+       "top1_prob": 0.2307449,
+       "gt_prob": 0.1786199,
+       "margin": 0.014581397
+      },
+      {
+       "sample_id": "uivision_v2_1542",
+       "instruction": "Click the UI element: Landscape",
+       "predicted_index": 1,
+       "ground_truth_index": 2,
+       "top1_prob": 0.22248693,
+       "gt_prob": 0.1781025,
+       "margin": 0.044384435
+      },
+      {
+       "sample_id": "uivision_v2_608",
+       "instruction": "Click the UI element: Show interface in a smaller tab",
+       "predicted_index": 1,
+       "ground_truth_index": 3,
+       "top1_prob": 0.43029854,
+       "gt_prob": 0.09696,
+       "margin": 0.33333853
+      },
+      {
+       "sample_id": "uivision_v2_1644",
+       "instruction": "Click the UI element: accept change ",
+       "predicted_index": 6,
+       "ground_truth_index": 0,
+       "top1_prob": 0.17759497,
+       "gt_prob": 0.15981285,
+       "margin": 0.017782122
+      },
+      {
+       "sample_id": "uivision_v2_719",
+       "instruction": "Click the UI element: combo box",
+       "predicted_index": 2,
+       "ground_truth_index": 4,
+       "top1_prob": 0.26668432,
+       "gt_prob": 0.19694938,
+       "margin": 0.069734946
+      },
+      {
+       "sample_id": "uivision_v2_348",
+       "instruction": "Click the UI element: display name",
+       "predicted_index": 2,
+       "ground_truth_index": 6,
+       "top1_prob": 0.5185633,
+       "gt_prob": 0.12769297,
+       "margin": 0.3908703
+      },
+      {
+       "sample_id": "uivision_v2_1605",
+       "instruction": "Click the UI element: Enable/disable properties widget",
+       "predicted_index": 5,
+       "ground_truth_index": 0,
+       "top1_prob": 0.2794524,
+       "gt_prob": 0.2737373,
+       "margin": 0.005715102
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 68.28636426898584,
+      "wilson_high_pct": 87.72658218081635,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "uivision_v2_884",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_586",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_553",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1460",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_22",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_78",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_502",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_725",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_970",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_981",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_906",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_568",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_178",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_340",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_595",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1542",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_628",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1049",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_608",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_96",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1644",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1681",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_705",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_541",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1368",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1313",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1480",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1297",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_719",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_672",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_620",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1096",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1212",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1166",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1318",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_348",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1315",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_638",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_897",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1605",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_995",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_941",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_267",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_354",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_587",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1342",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1680",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_124",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1134",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_290",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1679",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_816",
+        "correct": false
+       },
+       {
+        "sample_id": "uivision_v2_1757",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_604",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1548",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1333",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1167",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1081",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1335",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1716",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_770",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_569",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_1463",
+        "correct": true
+       },
+       {
+        "sample_id": "uivision_v2_946",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "VenusBenchGd",
+     "display_name": "VenusBench-GD",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "inclusionAI/VenusBench-GD",
+     "split": "element_grounding_desktop",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 53,
+     "accuracy_pct": 82.8125,
+     "mean_gt_prob": 0.5374368722841609,
+     "avg_latency_ms": 1204.3251171562501,
+     "peak_rss_mb": 3959.171875,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "venus_v2_188",
+       "instruction": "Find the dropdown menu item for 'AuOperationDll_gnHost_0720' in the Explorer panel.",
+       "predicted_index": 4,
+       "ground_truth_index": 2,
+       "top1_prob": 0.40664408,
+       "gt_prob": 0.34363857,
+       "margin": 0.06300551
+      },
+      {
+       "sample_id": "venus_v2_720",
+       "instruction": "Select the \"Services\" menu item from the drop-down menu.",
+       "predicted_index": 2,
+       "ground_truth_index": 1,
+       "top1_prob": 0.27353406,
+       "gt_prob": 0.1096957,
+       "margin": 0.027535409
+      },
+      {
+       "sample_id": "venus_v2_7",
+       "instruction": "Find the menu item for 'plot_leida.py'.",
+       "predicted_index": 4,
+       "ground_truth_index": 5,
+       "top1_prob": 0.23589891,
+       "gt_prob": 0.22881037,
+       "margin": 0.007088542
+      },
+      {
+       "sample_id": "venus_v2_639",
+       "instruction": "Find the text input box for \"Filter your repositories\".",
+       "predicted_index": 7,
+       "ground_truth_index": 5,
+       "top1_prob": 0.2625766,
+       "gt_prob": 0.19125487,
+       "margin": 0.029786468
+      },
+      {
+       "sample_id": "venus_v2_560",
+       "instruction": "Find the plus icon in the sidebar.",
+       "predicted_index": 4,
+       "ground_truth_index": 5,
+       "top1_prob": 0.4173125,
+       "gt_prob": 0.10078688,
+       "margin": 0.31652564
+      },
+      {
+       "sample_id": "venus_v2_34",
+       "instruction": "Find \"Preferences.\"",
+       "predicted_index": 2,
+       "ground_truth_index": 7,
+       "top1_prob": 0.20946962,
+       "gt_prob": 0.1499926,
+       "margin": 0.056280524
+      },
+      {
+       "sample_id": "venus_v2_284",
+       "instruction": "Find the text \"Preferences\" in the settings dialog box.",
+       "predicted_index": 3,
+       "ground_truth_index": 2,
+       "top1_prob": 0.15106641,
+       "gt_prob": 0.14990076,
+       "margin": 0.0011656433
+      },
+      {
+       "sample_id": "venus_v2_329",
+       "instruction": "Find the text \"Preferences\" in the settings dialog box.",
+       "predicted_index": 5,
+       "ground_truth_index": 3,
+       "top1_prob": 0.24642125,
+       "gt_prob": 0.20877928,
+       "margin": 0.037641972
+      },
+      {
+       "sample_id": "venus_v2_80",
+       "instruction": "Locate the text \"Plug-ins and Scratch Disks\" within the Preferences menu hierarchy.",
+       "predicted_index": 2,
+       "ground_truth_index": 0,
+       "top1_prob": 0.40177253,
+       "gt_prob": 0.028842323,
+       "margin": 0.07604039
+      },
+      {
+       "sample_id": "venus_v2_108",
+       "instruction": "Find \"Preferences\" in the settings dialog box.",
+       "predicted_index": 2,
+       "ground_truth_index": 6,
+       "top1_prob": 0.19105966,
+       "gt_prob": 0.16515245,
+       "margin": 0.025907218
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 71.7867883773418,
+      "wilson_high_pct": 90.12225769875536,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "venus_v2_536",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_431",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_493",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_715",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_179",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_188",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_270",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_533",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_59",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_307",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_334",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_714",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_485",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_682",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_250",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_573",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_720",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_182",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_620",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_467",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_707",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_141",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_476",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_7",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_639",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_67",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_296",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_560",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_5",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_232",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_507",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_313",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_322",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_34",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_318",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_523",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_594",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_23",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_87",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_284",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_330",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_99",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_541",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_329",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_283",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_80",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_325",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_686",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_460",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_108",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_326",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_546",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_103",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_305",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_292",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_698",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_442",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_291",
+        "correct": false
+       },
+       {
+        "sample_id": "venus_v2_441",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_531",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_132",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_559",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_161",
+        "correct": true
+       },
+       {
+        "sample_id": "venus_v2_131",
+        "correct": true
+       }
+      ]
+     }
+    },
+    {
+     "benchmark": "OmniAct",
+     "display_name": "OmniAct",
+     "role": "holdout_generalization",
+     "status": "evaluated",
+     "dataset_repo": "Writer/omniact",
+     "split": "test",
+     "seed": 2026,
+     "sample_count": 64,
+     "correct_count": 61,
+     "accuracy_pct": 95.3125,
+     "mean_gt_prob": 0.6150814412976615,
+     "avg_latency_ms": 1126.939796203125,
+     "peak_rss_mb": 3975.3125,
+     "note": "v2 image-disjoint split (confirm=150, val=64, train=0)",
+     "failure_samples": [
+      {
+       "sample_id": "omniact_1354",
+       "instruction": "Move to the second tab in the terminal",
+       "predicted_index": 1,
+       "ground_truth_index": 7,
+       "top1_prob": 0.22325496,
+       "gt_prob": 0.18072672,
+       "margin": 0.030922368
+      },
+      {
+       "sample_id": "omniact_1009",
+       "instruction": "Access further details by selecting the \"more\" option.",
+       "predicted_index": 1,
+       "ground_truth_index": 0,
+       "top1_prob": 0.41736773,
+       "gt_prob": 0.09047478,
+       "margin": 0.31603682
+      },
+      {
+       "sample_id": "omniact_1667",
+       "instruction": "Change word font to bold",
+       "predicted_index": 1,
+       "ground_truth_index": 4,
+       "top1_prob": 0.759362,
+       "gt_prob": 0.04416414,
+       "margin": 0.6965374
+      }
+     ],
+     "dataset_split": "val",
+     "stats": {
+      "wilson_low_pct": 87.10034625990632,
+      "wilson_high_pct": 98.3930983213707,
+      "missing_image_count": 0,
+      "outcomes": [
+       {
+        "sample_id": "omniact_1355",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1353",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1352",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1354",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1540",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1522",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1529",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1546",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1535",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1528",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1530",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1543",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1521",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1538",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1523",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1539",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1534",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1545",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1542",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1547",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1533",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1544",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1536",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1537",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1532",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1531",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1520",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1541",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_989",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1014",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_997",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1015",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_991",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1001",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1000",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_995",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_996",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1003",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_998",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_993",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_990",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1006",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1002",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_988",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1005",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_984",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_999",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1008",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1004",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_987",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_985",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1010",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_986",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1012",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1011",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1007",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_992",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_994",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1009",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1013",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1668",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1667",
+        "correct": false
+       },
+       {
+        "sample_id": "omniact_1677",
+        "correct": true
+       },
+       {
+        "sample_id": "omniact_1672",
+        "correct": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "attempts": [
+   {
+    "error": null,
+    "mode": "lora",
+    "ok": true
+   }
+  ]
+ },
+ "memory": {
+  "device": "metal",
+  "dtype": "bf16",
+  "max_seq_len": 796,
+  "measured_peak_rss_bytes": 8763757200,
+  "measured_peak_note": "process peak while training: macOS lifetime-max physical footprint (includes Metal buffers), the larger of it and ru_maxrss",
+  "estimated_peak_bytes": 8061302788,
+  "estimate_note": "sicu-tune planner estimate (estimate_modes) for the run's mode, dtype, rank, batch and longest prompt",
+  "relative_error": -0.0802,
+  "estimate_command": "sicu tune --strategy finetune --dry-run --base-model-dir <d3.1-nano> --device metal --memory-budget-gb 64 --batch-size 16 --plan-seq-len 796 --plan-max-image-pixels 125915272",
+  "estimate_parts_bytes": {
+   "backbone weights": 3410409088,
+   "vision + prompt activations": 330147686,
+   "runtime": 268435456,
+   "lora adapters + gradients + AdamW (F32)": 312606720,
+   "checkpointed layer inputs": 171171840,
+   "one layer's autograd graph": 2362171392,
+   "scan chunk states": 173958758,
+   "screenshot decode + marks": 881406904,
+   "writer": 150994944
+  },
+  "estimate_logged_by_the_run_bytes": 5588850816,
+  "estimate_logged_by_the_run_note": "the run's own build counted neither the GPU pool nor the screenshot pipeline; both were measured after the run and added to the planner",
+  "ru_maxrss_bytes": 5387026432
+ },
+ "arms": {
+  "lora_single": {
+   "sample_count": 1050,
+   "correct_count": 758,
+   "micro_accuracy_pct": 72.19,
+   "macro_overall_pct": 72.19,
+   "macro_exploration_pct": 79.5,
+   "macro_holdout_pct": 62.444,
+   "wilson_low_pct": 69.403,
+   "wilson_high_pct": 74.816,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 525.7,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 133,
+     "accuracy_pct": 88.667,
+     "wilson_low_pct": 82.6,
+     "wilson_high_pct": 92.803,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 535.12
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 120,
+     "accuracy_pct": 80.0,
+     "wilson_low_pct": 72.886,
+     "wilson_high_pct": 85.616,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 511.97
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 90,
+     "accuracy_pct": 60.0,
+     "wilson_low_pct": 52.005,
+     "wilson_high_pct": 67.496,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 465.62
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 101,
+     "accuracy_pct": 67.333,
+     "wilson_low_pct": 59.477,
+     "wilson_high_pct": 74.324,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 652.96
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 123,
+     "accuracy_pct": 82.0,
+     "wilson_low_pct": 75.078,
+     "wilson_high_pct": 87.324,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 626.9
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 89,
+     "accuracy_pct": 59.333,
+     "wilson_low_pct": 51.335,
+     "wilson_high_pct": 66.866,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 449.24
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 102,
+     "accuracy_pct": 68.0,
+     "wilson_low_pct": 60.166,
+     "wilson_high_pct": 74.935,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 438.06
+    }
+   }
+  },
+  "lora_short": {
+   "sample_count": 1050,
+   "correct_count": 924,
+   "micro_accuracy_pct": 88.0,
+   "macro_overall_pct": 88.0,
+   "macro_exploration_pct": 93.167,
+   "macro_holdout_pct": 81.111,
+   "wilson_low_pct": 85.895,
+   "wilson_high_pct": 89.828,
+   "avg_forward_passes": 2.741,
+   "avg_latency_ms": 904.85,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 145,
+     "accuracy_pct": 96.667,
+     "wilson_low_pct": 92.435,
+     "wilson_high_pct": 98.568,
+     "avg_forward_passes": 2.327,
+     "avg_latency_ms": 816.35
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 126,
+     "accuracy_pct": 84.0,
+     "wilson_low_pct": 77.296,
+     "wilson_high_pct": 89.006,
+     "avg_forward_passes": 2.64,
+     "avg_latency_ms": 871.96
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 107,
+     "accuracy_pct": 71.333,
+     "wilson_low_pct": 63.635,
+     "wilson_high_pct": 77.966,
+     "avg_forward_passes": 3.373,
+     "avg_latency_ms": 923.72
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 142,
+     "accuracy_pct": 94.667,
+     "wilson_low_pct": 89.83,
+     "wilson_high_pct": 97.273,
+     "avg_forward_passes": 2.813,
+     "avg_latency_ms": 1147.36
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 146,
+     "accuracy_pct": 97.333,
+     "wilson_low_pct": 93.345,
+     "wilson_high_pct": 98.958,
+     "avg_forward_passes": 2.28,
+     "avg_latency_ms": 989.97
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 120,
+     "accuracy_pct": 80.0,
+     "wilson_low_pct": 72.886,
+     "wilson_high_pct": 85.616,
+     "avg_forward_passes": 2.88,
+     "avg_latency_ms": 808.54
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 138,
+     "accuracy_pct": 92.0,
+     "wilson_low_pct": 86.538,
+     "wilson_high_pct": 95.365,
+     "avg_forward_passes": 2.873,
+     "avg_latency_ms": 776.08
+    }
+   }
+  },
+  "lora_full": {
+   "sample_count": 1050,
+   "correct_count": 975,
+   "micro_accuracy_pct": 92.857,
+   "macro_overall_pct": 92.857,
+   "macro_exploration_pct": 95.167,
+   "macro_holdout_pct": 89.778,
+   "wilson_low_pct": 91.138,
+   "wilson_high_pct": 94.264,
+   "avg_forward_passes": 8.85,
+   "avg_latency_ms": 2195.01,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 145,
+     "accuracy_pct": 96.667,
+     "wilson_low_pct": 92.435,
+     "wilson_high_pct": 98.568,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2181.72
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 135,
+     "accuracy_pct": 90.0,
+     "wilson_low_pct": 84.157,
+     "wilson_high_pct": 93.846,
+     "avg_forward_passes": 7.993,
+     "avg_latency_ms": 1963.06
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 116,
+     "accuracy_pct": 77.333,
+     "wilson_low_pct": 70.0,
+     "wilson_high_pct": 83.302,
+     "avg_forward_passes": 8.96,
+     "avg_latency_ms": 1948.12
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 142,
+     "accuracy_pct": 94.667,
+     "wilson_low_pct": 89.83,
+     "wilson_high_pct": 97.273,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2810.49
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 149,
+     "accuracy_pct": 99.333,
+     "wilson_low_pct": 96.321,
+     "wilson_high_pct": 99.882,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2700.59
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 143,
+     "accuracy_pct": 95.333,
+     "wilson_low_pct": 90.681,
+     "wilson_high_pct": 97.721,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1923.65
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 145,
+     "accuracy_pct": 96.667,
+     "wilson_low_pct": 92.435,
+     "wilson_high_pct": 98.568,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1837.43
+    }
+   }
+  },
+  "lora_swapped": {
+   "sample_count": 1050,
+   "correct_count": 394,
+   "micro_accuracy_pct": 37.524,
+   "macro_overall_pct": 37.524,
+   "macro_exploration_pct": 43.5,
+   "macro_holdout_pct": 29.555,
+   "wilson_low_pct": 34.646,
+   "wilson_high_pct": 40.493,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 529.45,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 71,
+     "accuracy_pct": 47.333,
+     "wilson_low_pct": 39.51,
+     "wilson_high_pct": 55.29,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 538.09
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 67,
+     "accuracy_pct": 44.667,
+     "wilson_low_pct": 36.943,
+     "wilson_high_pct": 52.657,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 514.56
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 42,
+     "accuracy_pct": 28.0,
+     "wilson_low_pct": 21.433,
+     "wilson_high_pct": 35.666,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 468.21
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 81,
+     "accuracy_pct": 54.0,
+     "wilson_low_pct": 46.024,
+     "wilson_high_pct": 61.776,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 657.4
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 42,
+     "accuracy_pct": 28.0,
+     "wilson_low_pct": 21.433,
+     "wilson_high_pct": 35.666,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 633.62
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 50,
+     "accuracy_pct": 33.333,
+     "wilson_low_pct": 26.289,
+     "wilson_high_pct": 41.21,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 452.35
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 41,
+     "accuracy_pct": 27.333,
+     "wilson_low_pct": 20.834,
+     "wilson_high_pct": 34.965,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 441.91
+    }
+   }
+  },
+  "base_single": {
+   "sample_count": 1050,
+   "correct_count": 585,
+   "micro_accuracy_pct": 55.714,
+   "macro_overall_pct": 55.714,
+   "macro_exploration_pct": 60.833,
+   "macro_holdout_pct": 48.889,
+   "wilson_low_pct": 52.694,
+   "wilson_high_pct": 58.693,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 513.63,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 102,
+     "accuracy_pct": 68.0,
+     "wilson_low_pct": 60.166,
+     "wilson_high_pct": 74.935,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 541.73
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 98,
+     "accuracy_pct": 65.333,
+     "wilson_low_pct": 57.42,
+     "wilson_high_pct": 72.48,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 527.52
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 76,
+     "accuracy_pct": 50.667,
+     "wilson_low_pct": 42.75,
+     "wilson_high_pct": 58.55,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 512.93
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 63,
+     "accuracy_pct": 42.0,
+     "wilson_low_pct": 34.398,
+     "wilson_high_pct": 50.002,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 515.74
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 102,
+     "accuracy_pct": 68.0,
+     "wilson_low_pct": 60.166,
+     "wilson_high_pct": 74.935,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 497.46
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 58,
+     "accuracy_pct": 38.667,
+     "wilson_low_pct": 31.249,
+     "wilson_high_pct": 46.65,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 492.44
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 86,
+     "accuracy_pct": 57.333,
+     "wilson_low_pct": 49.333,
+     "wilson_high_pct": 64.968,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 507.59
+    }
+   }
+  },
+  "base_short": {
+   "sample_count": 1050,
+   "correct_count": 889,
+   "micro_accuracy_pct": 84.667,
+   "macro_overall_pct": 84.667,
+   "macro_exploration_pct": 87.166,
+   "macro_holdout_pct": 81.333,
+   "wilson_low_pct": 82.361,
+   "wilson_high_pct": 86.719,
+   "avg_forward_passes": 4.137,
+   "avg_latency_ms": 1166.16,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 132,
+     "accuracy_pct": 88.0,
+     "wilson_low_pct": 81.829,
+     "wilson_high_pct": 92.273,
+     "avg_forward_passes": 3.913,
+     "avg_latency_ms": 1169.96
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 116,
+     "accuracy_pct": 77.333,
+     "wilson_low_pct": 70.0,
+     "wilson_high_pct": 83.302,
+     "avg_forward_passes": 3.607,
+     "avg_latency_ms": 1099.33
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 111,
+     "accuracy_pct": 74.0,
+     "wilson_low_pct": 66.444,
+     "wilson_high_pct": 80.358,
+     "avg_forward_passes": 5.073,
+     "avg_latency_ms": 1350.08
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 135,
+     "accuracy_pct": 90.0,
+     "wilson_low_pct": 84.157,
+     "wilson_high_pct": 93.846,
+     "avg_forward_passes": 4.9,
+     "avg_latency_ms": 1320.89
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 140,
+     "accuracy_pct": 93.333,
+     "wilson_low_pct": 88.164,
+     "wilson_high_pct": 96.339,
+     "avg_forward_passes": 2.56,
+     "avg_latency_ms": 820.35
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 122,
+     "accuracy_pct": 81.333,
+     "wilson_low_pct": 74.344,
+     "wilson_high_pct": 86.758,
+     "avg_forward_passes": 5.013,
+     "avg_latency_ms": 1307.34
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 133,
+     "accuracy_pct": 88.667,
+     "wilson_low_pct": 82.6,
+     "wilson_high_pct": 92.803,
+     "avg_forward_passes": 3.893,
+     "avg_latency_ms": 1095.16
+    }
+   }
+  },
+  "base_full": {
+   "sample_count": 1050,
+   "correct_count": 909,
+   "micro_accuracy_pct": 86.571,
+   "macro_overall_pct": 86.571,
+   "macro_exploration_pct": 89.333,
+   "macro_holdout_pct": 82.889,
+   "wilson_low_pct": 84.375,
+   "wilson_high_pct": 88.501,
+   "avg_forward_passes": 8.85,
+   "avg_latency_ms": 2122.44,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 138,
+     "accuracy_pct": 92.0,
+     "wilson_low_pct": 86.538,
+     "wilson_high_pct": 95.365,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2249.53
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 118,
+     "accuracy_pct": 78.667,
+     "wilson_low_pct": 71.438,
+     "wilson_high_pct": 84.464,
+     "avg_forward_passes": 7.993,
+     "avg_latency_ms": 2019.15
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 111,
+     "accuracy_pct": 74.0,
+     "wilson_low_pct": 66.444,
+     "wilson_high_pct": 80.358,
+     "avg_forward_passes": 8.96,
+     "avg_latency_ms": 2122.66
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 134,
+     "accuracy_pct": 89.333,
+     "wilson_low_pct": 83.375,
+     "wilson_high_pct": 93.327,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2162.99
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 146,
+     "accuracy_pct": 97.333,
+     "wilson_low_pct": 93.345,
+     "wilson_high_pct": 98.958,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2078.77
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 125,
+     "accuracy_pct": 83.333,
+     "wilson_low_pct": 76.553,
+     "wilson_high_pct": 88.449,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2106.64
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 137,
+     "accuracy_pct": 91.333,
+     "wilson_low_pct": 85.737,
+     "wilson_high_pct": 94.865,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2117.36
+    }
+   }
+  },
+  "base_swapped": {
+   "sample_count": 1050,
+   "correct_count": 225,
+   "micro_accuracy_pct": 21.429,
+   "macro_overall_pct": 21.428,
+   "macro_exploration_pct": 23.0,
+   "macro_holdout_pct": 19.333,
+   "wilson_low_pct": 19.053,
+   "wilson_high_pct": 24.012,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 520.0,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 42,
+     "accuracy_pct": 28.0,
+     "wilson_low_pct": 21.433,
+     "wilson_high_pct": 35.666,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 548.14
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 35,
+     "accuracy_pct": 23.333,
+     "wilson_low_pct": 17.283,
+     "wilson_high_pct": 30.716,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 531.13
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 35,
+     "accuracy_pct": 23.333,
+     "wilson_low_pct": 17.283,
+     "wilson_high_pct": 30.716,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 516.3
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 35,
+     "accuracy_pct": 23.333,
+     "wilson_low_pct": 17.283,
+     "wilson_high_pct": 30.716,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 524.18
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 26,
+     "accuracy_pct": 17.333,
+     "wilson_low_pct": 12.112,
+     "wilson_high_pct": 24.186,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 504.01
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 30,
+     "accuracy_pct": 20.0,
+     "wilson_low_pct": 14.384,
+     "wilson_high_pct": 27.114,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 499.46
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 22,
+     "accuracy_pct": 14.667,
+     "wilson_low_pct": 9.889,
+     "wilson_high_pct": 21.208,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 516.81
+    }
+   }
+  },
+  "wsp_single": {
+   "sample_count": 1050,
+   "correct_count": 618,
+   "micro_accuracy_pct": 58.857,
+   "macro_overall_pct": 58.857,
+   "macro_exploration_pct": 64.333,
+   "macro_holdout_pct": 51.556,
+   "wilson_low_pct": 55.854,
+   "wilson_high_pct": 61.796,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 515.08,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 110,
+     "accuracy_pct": 73.333,
+     "wilson_low_pct": 65.739,
+     "wilson_high_pct": 79.763,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 541.09
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 100,
+     "accuracy_pct": 66.667,
+     "wilson_low_pct": 58.79,
+     "wilson_high_pct": 73.711,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 523.19
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 78,
+     "accuracy_pct": 52.0,
+     "wilson_low_pct": 44.055,
+     "wilson_high_pct": 59.845,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 508.4
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 72,
+     "accuracy_pct": 48.0,
+     "wilson_low_pct": 40.155,
+     "wilson_high_pct": 55.945,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 527.61
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 104,
+     "accuracy_pct": 69.333,
+     "wilson_low_pct": 61.548,
+     "wilson_high_pct": 76.153,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 502.49
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 66,
+     "accuracy_pct": 44.0,
+     "wilson_low_pct": 36.304,
+     "wilson_high_pct": 51.995,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 494.6
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 88,
+     "accuracy_pct": 58.667,
+     "wilson_low_pct": 50.666,
+     "wilson_high_pct": 66.235,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 508.19
+    }
+   }
+  },
+  "wsp_short": {
+   "sample_count": 1050,
+   "correct_count": 876,
+   "micro_accuracy_pct": 83.429,
+   "macro_overall_pct": 83.429,
+   "macro_exploration_pct": 87.333,
+   "macro_holdout_pct": 78.222,
+   "wilson_low_pct": 81.059,
+   "wilson_high_pct": 85.555,
+   "avg_forward_passes": 3.668,
+   "avg_latency_ms": 1073.22,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 134,
+     "accuracy_pct": 89.333,
+     "wilson_low_pct": 83.375,
+     "wilson_high_pct": 93.327,
+     "avg_forward_passes": 3.24,
+     "avg_latency_ms": 1027.13
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 120,
+     "accuracy_pct": 80.0,
+     "wilson_low_pct": 72.886,
+     "wilson_high_pct": 85.616,
+     "avg_forward_passes": 3.047,
+     "avg_latency_ms": 979.57
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 106,
+     "accuracy_pct": 70.667,
+     "wilson_low_pct": 62.938,
+     "wilson_high_pct": 77.364,
+     "avg_forward_passes": 4.627,
+     "avg_latency_ms": 1251.53
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 134,
+     "accuracy_pct": 89.333,
+     "wilson_low_pct": 83.375,
+     "wilson_high_pct": 93.327,
+     "avg_forward_passes": 4.433,
+     "avg_latency_ms": 1249.45
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 136,
+     "accuracy_pct": 90.667,
+     "wilson_low_pct": 84.944,
+     "wilson_high_pct": 94.359,
+     "avg_forward_passes": 2.427,
+     "avg_latency_ms": 804.36
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 117,
+     "accuracy_pct": 78.0,
+     "wilson_low_pct": 70.718,
+     "wilson_high_pct": 83.884,
+     "avg_forward_passes": 4.413,
+     "avg_latency_ms": 1186.33
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 129,
+     "accuracy_pct": 86.0,
+     "wilson_low_pct": 79.545,
+     "wilson_high_pct": 90.657,
+     "avg_forward_passes": 3.487,
+     "avg_latency_ms": 1014.14
+    }
+   }
+  },
+  "wsp_full": {
+   "sample_count": 1050,
+   "correct_count": 914,
+   "micro_accuracy_pct": 87.048,
+   "macro_overall_pct": 87.048,
+   "macro_exploration_pct": 90.667,
+   "macro_holdout_pct": 82.222,
+   "wilson_low_pct": 84.881,
+   "wilson_high_pct": 88.944,
+   "avg_forward_passes": 8.85,
+   "avg_latency_ms": 2130.48,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 139,
+     "accuracy_pct": 92.667,
+     "wilson_low_pct": 87.346,
+     "wilson_high_pct": 95.856,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2243.21
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 125,
+     "accuracy_pct": 83.333,
+     "wilson_low_pct": 76.553,
+     "wilson_high_pct": 88.449,
+     "avg_forward_passes": 7.993,
+     "avg_latency_ms": 2019.46
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 106,
+     "accuracy_pct": 70.667,
+     "wilson_low_pct": 62.938,
+     "wilson_high_pct": 77.364,
+     "avg_forward_passes": 8.96,
+     "avg_latency_ms": 2113.88
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 135,
+     "accuracy_pct": 90.0,
+     "wilson_low_pct": 84.157,
+     "wilson_high_pct": 93.846,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2208.64
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 145,
+     "accuracy_pct": 96.667,
+     "wilson_low_pct": 92.435,
+     "wilson_high_pct": 98.568,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2112.18
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 125,
+     "accuracy_pct": 83.333,
+     "wilson_low_pct": 76.553,
+     "wilson_high_pct": 88.449,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2101.47
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 139,
+     "accuracy_pct": 92.667,
+     "wilson_low_pct": 87.346,
+     "wilson_high_pct": 95.856,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 2114.52
+    }
+   }
+  },
+  "wsp_swapped": {
+   "sample_count": 1050,
+   "correct_count": 222,
+   "micro_accuracy_pct": 21.143,
+   "macro_overall_pct": 21.143,
+   "macro_exploration_pct": 24.667,
+   "macro_holdout_pct": 16.444,
+   "wilson_low_pct": 18.781,
+   "wilson_high_pct": 23.716,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 522.13,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 40,
+     "accuracy_pct": 26.667,
+     "wilson_low_pct": 20.237,
+     "wilson_high_pct": 34.261,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 546.44
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 41,
+     "accuracy_pct": 27.333,
+     "wilson_low_pct": 20.834,
+     "wilson_high_pct": 34.965,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 528.88
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 30,
+     "accuracy_pct": 20.0,
+     "wilson_low_pct": 14.384,
+     "wilson_high_pct": 27.114,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 512.96
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 42,
+     "accuracy_pct": 28.0,
+     "wilson_low_pct": 21.433,
+     "wilson_high_pct": 35.666,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 540.49
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 25,
+     "accuracy_pct": 16.667,
+     "wilson_low_pct": 11.551,
+     "wilson_high_pct": 23.447,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 509.37
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 23,
+     "accuracy_pct": 15.333,
+     "wilson_low_pct": 10.44,
+     "wilson_high_pct": 21.958,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 499.06
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 21,
+     "accuracy_pct": 14.0,
+     "wilson_low_pct": 9.343,
+     "wilson_high_pct": 20.455,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 517.69
+    }
+   }
+  },
+  "vlx_single": {
+   "sample_count": 1050,
+   "correct_count": 723,
+   "micro_accuracy_pct": 68.857,
+   "macro_overall_pct": 68.857,
+   "macro_exploration_pct": 73.0,
+   "macro_holdout_pct": 63.333,
+   "wilson_low_pct": 65.992,
+   "wilson_high_pct": 71.585,
+   "avg_forward_passes": 1.0,
+   "avg_latency_ms": 508.99,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 118,
+     "accuracy_pct": 78.667,
+     "wilson_low_pct": 71.438,
+     "wilson_high_pct": 84.464,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 533.65
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 114,
+     "accuracy_pct": 76.0,
+     "wilson_low_pct": 68.571,
+     "wilson_high_pct": 82.131,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 516.94
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 87,
+     "accuracy_pct": 58.0,
+     "wilson_low_pct": 49.998,
+     "wilson_high_pct": 65.602,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 502.26
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 86,
+     "accuracy_pct": 57.333,
+     "wilson_low_pct": 49.333,
+     "wilson_high_pct": 64.968,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 516.1
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 120,
+     "accuracy_pct": 80.0,
+     "wilson_low_pct": 72.886,
+     "wilson_high_pct": 85.616,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 500.83
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 86,
+     "accuracy_pct": 57.333,
+     "wilson_low_pct": 49.333,
+     "wilson_high_pct": 64.968,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 484.33
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 112,
+     "accuracy_pct": 74.667,
+     "wilson_low_pct": 67.151,
+     "wilson_high_pct": 80.951,
+     "avg_forward_passes": 1.0,
+     "avg_latency_ms": 508.82
+    }
+   }
+  },
+  "vlx_short": {
+   "sample_count": 1050,
+   "correct_count": 887,
+   "micro_accuracy_pct": 84.476,
+   "macro_overall_pct": 84.476,
+   "macro_exploration_pct": 88.167,
+   "macro_holdout_pct": 79.555,
+   "wilson_low_pct": 82.161,
+   "wilson_high_pct": 86.541,
+   "avg_forward_passes": 2.743,
+   "avg_latency_ms": 849.07,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 129,
+     "accuracy_pct": 86.0,
+     "wilson_low_pct": 79.545,
+     "wilson_high_pct": 90.657,
+     "avg_forward_passes": 2.533,
+     "avg_latency_ms": 854.91
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 130,
+     "accuracy_pct": 86.667,
+     "wilson_low_pct": 80.302,
+     "wilson_high_pct": 91.2,
+     "avg_forward_passes": 2.433,
+     "avg_latency_ms": 841.34
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 116,
+     "accuracy_pct": 77.333,
+     "wilson_low_pct": 70.0,
+     "wilson_high_pct": 83.302,
+     "avg_forward_passes": 3.193,
+     "avg_latency_ms": 937.7
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 131,
+     "accuracy_pct": 87.333,
+     "wilson_low_pct": 81.063,
+     "wilson_high_pct": 91.739,
+     "avg_forward_passes": 3.14,
+     "avg_latency_ms": 911.88
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 139,
+     "accuracy_pct": 92.667,
+     "wilson_low_pct": 87.346,
+     "wilson_high_pct": 95.856,
+     "avg_forward_passes": 2.22,
+     "avg_latency_ms": 724.72
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 110,
+     "accuracy_pct": 73.333,
+     "wilson_low_pct": 65.739,
+     "wilson_high_pct": 79.763,
+     "avg_forward_passes": 2.933,
+     "avg_latency_ms": 829.25
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 132,
+     "accuracy_pct": 88.0,
+     "wilson_low_pct": 81.829,
+     "wilson_high_pct": 92.273,
+     "avg_forward_passes": 2.747,
+     "avg_latency_ms": 843.67
+    }
+   }
+  },
+  "vlx_full": {
+   "sample_count": 1050,
+   "correct_count": 937,
+   "micro_accuracy_pct": 89.238,
+   "macro_overall_pct": 89.238,
+   "macro_exploration_pct": 92.0,
+   "macro_holdout_pct": 85.556,
+   "wilson_low_pct": 87.219,
+   "wilson_high_pct": 90.972,
+   "avg_forward_passes": 8.85,
+   "avg_latency_ms": 1788.15,
+   "benchmarks": {
+    "MultimodalMind2Web": {
+     "sample_count": 150,
+     "correct_count": 134,
+     "accuracy_pct": 89.333,
+     "wilson_low_pct": 83.375,
+     "wilson_high_pct": 93.327,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1875.37
+    },
+    "OSWorldG": {
+     "sample_count": 150,
+     "correct_count": 138,
+     "accuracy_pct": 92.0,
+     "wilson_low_pct": 86.538,
+     "wilson_high_pct": 95.365,
+     "avg_forward_passes": 7.993,
+     "avg_latency_ms": 1786.79
+    },
+    "OmniAct": {
+     "sample_count": 150,
+     "correct_count": 119,
+     "accuracy_pct": 79.333,
+     "wilson_low_pct": 72.161,
+     "wilson_high_pct": 85.041,
+     "avg_forward_passes": 8.96,
+     "avg_latency_ms": 1830.45
+    },
+    "ScreenSpotPro": {
+     "sample_count": 150,
+     "correct_count": 135,
+     "accuracy_pct": 90.0,
+     "wilson_low_pct": 84.157,
+     "wilson_high_pct": 93.846,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1887.37
+    },
+    "ScreenSpotV2": {
+     "sample_count": 150,
+     "correct_count": 145,
+     "accuracy_pct": 96.667,
+     "wilson_low_pct": 92.435,
+     "wilson_high_pct": 98.568,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1656.38
+    },
+    "UiVision": {
+     "sample_count": 150,
+     "correct_count": 127,
+     "accuracy_pct": 84.667,
+     "wilson_low_pct": 78.042,
+     "wilson_high_pct": 89.56,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1627.07
+    },
+    "VenusBenchGd": {
+     "sample_count": 150,
+     "correct_count": 139,
+     "accuracy_pct": 92.667,
+     "wilson_low_pct": 87.346,
+     "wilson_high_pct": 95.856,
+     "avg_forward_passes": 9.0,
+     "avg_latency_ms": 1853.65
+    }
+   }
+  }
+ },
+ "paired_comparisons": [
+  {
+   "baseline": "base_single",
+   "candidate": "lora_single",
+   "pairs": 1050,
+   "only_baseline_correct": 58,
+   "only_candidate_correct": 231,
+   "macro_baseline_pct": 55.714,
+   "macro_candidate_pct": 72.19,
+   "macro_delta_pp": 16.476,
+   "p_value": 1.3205552702355749e-25,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "single",
+   "reference_model": "d3.1-nano (base)"
+  },
+  {
+   "baseline": "base_short",
+   "candidate": "lora_short",
+   "pairs": 1050,
+   "only_baseline_correct": 55,
+   "only_candidate_correct": 90,
+   "macro_baseline_pct": 84.667,
+   "macro_candidate_pct": 88.0,
+   "macro_delta_pp": 3.333,
+   "p_value": 0.004581353958249225,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "short",
+   "reference_model": "d3.1-nano (base)"
+  },
+  {
+   "baseline": "base_full",
+   "candidate": "lora_full",
+   "pairs": 1050,
+   "only_baseline_correct": 11,
+   "only_candidate_correct": 77,
+   "macro_baseline_pct": 86.571,
+   "macro_candidate_pct": 92.857,
+   "macro_delta_pp": 6.286,
+   "p_value": 2.401553173434181e-13,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "full",
+   "reference_model": "d3.1-nano (base)"
+  },
+  {
+   "baseline": "base_swapped",
+   "candidate": "lora_swapped",
+   "pairs": 1050,
+   "only_baseline_correct": 61,
+   "only_candidate_correct": 230,
+   "macro_baseline_pct": 21.429,
+   "macro_candidate_pct": 37.524,
+   "macro_delta_pp": 16.095,
+   "p_value": 3.0365236526555043e-24,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "swapped",
+   "reference_model": "d3.1-nano (base)"
+  },
+  {
+   "baseline": "wsp_single",
+   "candidate": "lora_single",
+   "pairs": 1050,
+   "only_baseline_correct": 71,
+   "only_candidate_correct": 211,
+   "macro_baseline_pct": 58.857,
+   "macro_candidate_pct": 72.19,
+   "macro_delta_pp": 13.333,
+   "p_value": 2.69596886361911e-17,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "single",
+   "reference_model": "computer-use-2b-v1 (current)"
+  },
+  {
+   "baseline": "wsp_short",
+   "candidate": "lora_short",
+   "pairs": 1050,
+   "only_baseline_correct": 51,
+   "only_candidate_correct": 99,
+   "macro_baseline_pct": 83.429,
+   "macro_candidate_pct": 88.0,
+   "macro_delta_pp": 4.571,
+   "p_value": 0.00010978172637063631,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "short",
+   "reference_model": "computer-use-2b-v1 (current)"
+  },
+  {
+   "baseline": "wsp_full",
+   "candidate": "lora_full",
+   "pairs": 1050,
+   "only_baseline_correct": 14,
+   "only_candidate_correct": 75,
+   "macro_baseline_pct": 87.048,
+   "macro_candidate_pct": 92.857,
+   "macro_delta_pp": 5.81,
+   "p_value": 3.0109103586376684e-11,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "full",
+   "reference_model": "computer-use-2b-v1 (current)"
+  },
+  {
+   "baseline": "wsp_swapped",
+   "candidate": "lora_swapped",
+   "pairs": 1050,
+   "only_baseline_correct": 48,
+   "only_candidate_correct": 220,
+   "macro_baseline_pct": 21.143,
+   "macro_candidate_pct": 37.524,
+   "macro_delta_pp": 16.381,
+   "p_value": 1.739515796210068e-27,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "swapped",
+   "reference_model": "computer-use-2b-v1 (current)"
+  },
+  {
+   "baseline": "vlx_single",
+   "candidate": "lora_single",
+   "pairs": 1050,
+   "only_baseline_correct": 97,
+   "only_candidate_correct": 132,
+   "macro_baseline_pct": 68.857,
+   "macro_candidate_pct": 72.19,
+   "macro_delta_pp": 3.333,
+   "p_value": 0.024441553274851813,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "single",
+   "reference_model": "VLX-Decide-2B"
+  },
+  {
+   "baseline": "vlx_short",
+   "candidate": "lora_short",
+   "pairs": 1050,
+   "only_baseline_correct": 57,
+   "only_candidate_correct": 94,
+   "macro_baseline_pct": 84.476,
+   "macro_candidate_pct": 88.0,
+   "macro_delta_pp": 3.524,
+   "p_value": 0.003259407359476908,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "short",
+   "reference_model": "VLX-Decide-2B"
+  },
+  {
+   "baseline": "vlx_full",
+   "candidate": "lora_full",
+   "pairs": 1050,
+   "only_baseline_correct": 30,
+   "only_candidate_correct": 68,
+   "macro_baseline_pct": 89.238,
+   "macro_candidate_pct": 92.857,
+   "macro_delta_pp": 3.619,
+   "p_value": 0.00015615831700632916,
+   "significant_improvement": true,
+   "verdict": "statistically significant improvement",
+   "procedure": "full",
+   "reference_model": "VLX-Decide-2B"
+  }
+ ],
+ "publish": {
+  "rule": "publish only if Shortlist is significantly better than the current v1 (p < 0.05) and no other procedure is significantly worse than it, for a checkpoint the val gate adopted that passes the swapped-instruction shortcut check (swapped accuracy not significantly above the base)",
+  "confirm_comparison_met": true,
+  "val_gate_adopted": false,
+  "shortcut_detected": true,
+  "published": false,
+  "reasons": [
+   "the val gate rejected the checkpoint; publishing it would let the confirm split overrule val selection",
+   "shortcut check: swapped-instruction accuracy rose +16.09 pp over the base (p = 3e-24), so part of the gain does not depend on the instruction"
+  ]
+ },
+ "notes": {
+  "hardware": "Apple M5 Max (36 GB), Metal, BF16 base weights, F32 adapters and AdamW; other jobs (Lean and Rust builds of other projects) shared the machine, so step times and latencies are not clean timings",
+  "epochs": "one epoch (365 steps of 16 examples, 14,456 s): at ~40 s per step two epochs would take over 8 hours; the learning rate warms up over 5% of the steps and decays by cosine to 0.1x",
+  "learning_rate_choice": "1e-4, rank 16, alpha 16, batch 16; no hyperparameter search beyond the val gate on the epoch",
+  "memory_leaks_fixed_before_this_run": [
+   "AdamW moments built from the gradient-sum variables recorded the update graph: GPU allocation grew 0.76 GiB per step; fixed by detaching (regression test lora_steps_keep_gpu_memory_flat_on_metal)",
+   "candle's Metal command buffers are autoreleased and a training thread never drained them: footprint grew ~2.5 MiB per example (1 GiB per 25 steps in the first attempt); fixed with one autorelease pool per example (regression test autorelease_pool_keeps_the_metal_training_footprint_flat)"
+  ],
+  "after_the_run": "the run built all 16 examples of a batch before training on them, holding up to 16 full-page screenshots (~0.86 GiB each to decode and mark for the largest); examples are now built one at a time. The planner gained the screenshot term and the measured 2.1x GPU-pool factor after the run; memory.estimated_peak_bytes is the current planner on this run's shape",
+  "val_gate": "the gate rejected the epoch: val macro 87.95% -> 88.84% over 7 benchmarks, but the holdout average fell from 85.94% to 83.85% (OmniAct 95.31% -> 78.12%), past the holdout tolerance",
+  "confirm_checkpoint": "the rejected epoch-1 adapters were kept as a tune_apply recipe (sicu tune --lora-save-epochs) and merged into a plain BF16 checkpoint, which was measured once on confirm for this report",
+  "python_runtime": "scripts/check_python_lora_parity.py: the bundled d3_runtime.py loads the merged checkpoint and agrees with sicu within 6.4e-05 on every option probability; the merge moves probabilities by up to 0.014 against the base"
+ },
+ "checkpoint_hashes": {
+  "model.safetensors": "e992248e559f069ea77bd6da43c6ba45db78570f52835bf388e3c740f9498e77",
+  "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+  "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95"
+ }
+}

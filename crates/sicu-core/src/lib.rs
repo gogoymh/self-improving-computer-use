@@ -8,8 +8,8 @@ pub mod types;
 
 pub use coords::{DpiScale, NormalizedBBox, PixelBBox, Point2D};
 pub use memory::{
-    current_rss_bytes, peak_rss_bytes, system_memory, system_memory_with_gpu, MemoryTracker,
-    SystemMemory,
+    current_footprint_bytes, current_rss_bytes, peak_footprint_bytes, peak_rss_bytes,
+    system_memory, system_memory_with_gpu, MemoryTracker, SystemMemory,
 };
 pub use prompt::{
     format_chat_prompt, format_user_prompt, render_chat_prompt, DecisionQuestion, PromptConfig,

@@ -12,9 +12,10 @@
 use crate::finetune::{finetune_tail, FinetuneConfig, FinetuneOutput, TrainExample};
 use crate::gate::{holdout_gate, GateScores, GateVerdict};
 use crate::ir::{WeightEditOp, WeightEditRecipe};
+use crate::lora::{train_layer_lora, LayerLoraOutput};
 use crate::planner::{
-    log_plan, plan, run_ladder, Attempt, BudgetGuard, MemoryBudget, ModelFootprint, Strategy,
-    TrainShape, TunePlan,
+    log_plan, plan_from, run_ladder, Attempt, BudgetGuard, MemoryBudget, ModelFootprint, Strategy,
+    TrainShape, TuneMode, TunePlan,
 };
 use crate::probe::load_readout_f32;
 use crate::safety::{check_paths, identify_checkpoint, StagingRoot};
@@ -73,6 +74,14 @@ pub struct TuneConfig {
     pub zoom_shortlist_k: usize,
     /// Zoom modes: Stage-1 top-1 probability that skips verification.
     pub zoom_early_exit: f32,
+    /// `ZoomShortlist`: stop verifying once no unverified candidate could win with this margin.
+    pub zoom_verify_cap: f32,
+    /// Start the fine-tune ladder at this mode (`--mode`) instead of the strongest that fits.
+    pub finetune_mode: Option<TuneMode>,
+    /// Plan for prompts of this many tokens instead of the default shape (dry runs, reports).
+    pub plan_seq_len: Option<u64>,
+    /// Plan for screenshots of this many pixels instead of a 4K screen.
+    pub plan_max_image_pixels: Option<u64>,
     /// Leave samples without a screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
     pub finetune: FinetuneConfig,
@@ -103,6 +112,10 @@ impl Default for TuneConfig {
             zoom_weight: 0.60,
             zoom_shortlist_k: 3,
             zoom_early_exit: 0.90,
+            zoom_verify_cap: f32::INFINITY,
+            finetune_mode: None,
+            plan_seq_len: None,
+            plan_max_image_pixels: None,
             allow_missing_images: false,
             finetune: FinetuneConfig::default(),
             memory_budget_bytes: None,
@@ -116,7 +129,7 @@ impl Default for TuneConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TuneIterationLog {
     pub iteration: usize,
-    /// `finetune:<full|lora|head>` or `wsp`. Reports written before fine-tuning existed are WSP.
+    /// `finetune:<mode>` or `wsp`. Reports written before fine-tuning existed are WSP.
     #[serde(default = "wsp_method")]
     pub method: String,
     pub timestamp_utc: String,
@@ -166,7 +179,12 @@ pub struct TuneRunOutput {
     /// The fine-tune that completed, adopted or not.
     pub finetune: Option<FinetuneOutput>,
     pub finetune_adopted: bool,
-    pub baseline_train_summary: ModelEvalSummary,
+    /// The layer-LoRA run (every epoch), when one completed.
+    pub layer_lora: Option<LayerLoraOutput>,
+    /// Epoch of `layer_lora` adopted on val.
+    pub layer_lora_epoch: Option<usize>,
+    /// Baseline on `train`; only measured when a tail mode or WSP needs its traces.
+    pub baseline_train_summary: Option<ModelEvalSummary>,
     pub baseline_val_summary: ModelEvalSummary,
     /// Baseline on `test`, when `evaluate_test`.
     pub baseline_summary: Option<ModelEvalSummary>,
@@ -197,7 +215,14 @@ pub fn plan_for(base_model_dir: &Path, cfg: &TuneConfig) -> Result<TunePlan> {
             .map_or(512, |n| (n * cfg.benchmarks.len()) as u64),
         batch: cfg.finetune.batch_size.max(1) as u64,
         lora_rank: cfg.finetune.lora_rank.max(1) as u64,
+        scan_chunk: cfg.finetune.layer.scan_chunk.max(1) as u64,
+        gpu_pool: matches!(cfg.device.resolve(), Ok((device, ..)) if !device.is_cpu()),
         ..TrainShape::default()
+    };
+    let shape = TrainShape {
+        seq_len: cfg.plan_seq_len.unwrap_or(shape.seq_len),
+        max_image_pixels: cfg.plan_max_image_pixels.unwrap_or(shape.max_image_pixels),
+        ..shape
     };
     let budget = match cfg.memory_budget_bytes {
         Some(bytes) => MemoryBudget::fixed(bytes),
@@ -206,7 +231,13 @@ pub fn plan_for(base_model_dir: &Path, cfg: &TuneConfig) -> Result<TunePlan> {
         }
         None => MemoryBudget::from_system(&sicu_core::system_memory()),
     };
-    Ok(plan(cfg.strategy, &fp, &shape, budget))
+    Ok(plan_from(
+        cfg.strategy,
+        &fp,
+        &shape,
+        budget,
+        cfg.finetune_mode,
+    ))
 }
 
 fn mean_overall_gt_prob(summary: &ModelEvalSummary) -> f64 {
@@ -383,6 +414,12 @@ impl Selection {
     }
 }
 
+/// What one fine-tune mode produced.
+enum Trained {
+    Tail(FinetuneOutput),
+    Layer(LayerLoraOutput),
+}
+
 pub struct TuneRunner;
 
 impl TuneRunner {
@@ -414,7 +451,7 @@ impl TuneRunner {
             zoom_weight: cfg.zoom_weight,
             zoom_shortlist_k: cfg.zoom_shortlist_k,
             zoom_early_exit: cfg.zoom_early_exit,
-            zoom_verify_cap: f32::INFINITY,
+            zoom_verify_cap: cfg.zoom_verify_cap,
             allow_missing_images: cfg.allow_missing_images,
         };
         let eng_opts = EngineOptions {
@@ -436,17 +473,29 @@ impl TuneRunner {
             anyhow::Ok((summary, tr, hidden, temp))
         };
 
-        // 1. Baseline on TRAIN (traces + cached tail features) and VAL. TEST is not touched.
+        // 1. Baseline on VAL. TRAIN (traces + cached tail features) is evaluated only when a tail
+        //    mode or WSP actually needs it. TEST is not touched.
+        let mut train_cache: Option<(ModelEvalSummary, Vec<SampleTrace>, usize, f32)> = None;
+        let train_baseline =
+            |cache: &mut Option<(ModelEvalSummary, Vec<SampleTrace>, usize, f32)>| {
+                if cache.is_none() {
+                    tracing::info!(
+                        "tune: evaluating baseline {} on train",
+                        base_model_dir.display()
+                    );
+                    *cache = Some(evaluate(
+                        base_model_dir,
+                        DatasetSplit::Train,
+                        true,
+                        &format!("{base_model} (baseline, train)"),
+                    )?);
+                }
+                anyhow::Ok(())
+            };
         tracing::info!(
-            "tune: evaluating baseline {} on train & val",
+            "tune: evaluating baseline {} on val",
             base_model_dir.display()
         );
-        let (baseline_train_summary, train_traces, hidden_size, base_temp) = evaluate(
-            base_model_dir,
-            DatasetSplit::Train,
-            true,
-            &format!("{base_model} (baseline, train)"),
-        )?;
         let (baseline_val_summary, ..) = evaluate(
             base_model_dir,
             DatasetSplit::Val,
@@ -466,23 +515,105 @@ impl TuneRunner {
 
         // 2. Fine-tune, strongest fitting mode first.
         let mut best_updates: Arc<TensorUpdates> = Arc::default();
+        let mut ft_ops: Vec<WeightEditOp> = Vec::new();
         let mut finetune = None;
         let mut finetune_adopted = false;
+        let mut layer_lora = None;
+        let mut layer_lora_epoch = None;
         let mut attempts = Vec::new();
         let mut ft_dir: Option<PathBuf> = None;
         if !plan.finetune_ladder.is_empty() {
-            let examples = TrainExample::from_traces(&train_traces);
-            if examples.is_empty() {
-                tracing::warn!("tune: no train trace has a tail input; skipping fine-tune");
-            } else {
-                let guard = BudgetGuard::for_process(&plan.budget);
-                let (done, tried) = run_ladder(&plan.finetune_ladder, |mode| {
-                    finetune_tail(base_model_dir, &examples, mode, &cfg.finetune, &guard)
-                })?;
-                attempts = tried;
-                if let Some((mode, out)) = done {
+            let mut examples: Option<Vec<TrainExample>> = None;
+            let guard = BudgetGuard::for_process(&plan.budget);
+            // Layer LoRA reads its own train samples; cap them like the evaluations.
+            let mut ft_cfg = cfg.finetune.clone();
+            if ft_cfg.layer.max_samples_per_benchmark.is_none() {
+                ft_cfg.layer.max_samples_per_benchmark = cfg.max_samples_per_benchmark;
+            }
+            let (done, tried) = run_ladder(&plan.finetune_ladder, |mode| {
+                if mode.is_layer_lora() {
+                    return train_layer_lora(
+                        base_model_dir,
+                        data_root,
+                        &cfg.benchmarks,
+                        mode,
+                        &ft_cfg,
+                        &eng_opts,
+                        cfg.use_som_overlay,
+                        &guard,
+                    )
+                    .map(Trained::Layer);
+                }
+                if examples.is_none() {
+                    train_baseline(&mut train_cache)?;
+                    let traces = train_cache.as_ref().map(|c| &c.1[..]).unwrap_or_default();
+                    examples = Some(TrainExample::from_traces(traces));
+                }
+                let examples = examples.as_deref().unwrap_or_default();
+                anyhow::ensure!(
+                    !examples.is_empty(),
+                    "no train trace has a tail input; the tail modes cannot train"
+                );
+                finetune_tail(base_model_dir, examples, mode, &cfg.finetune, &guard)
+                    .map(Trained::Tail)
+            })?;
+            attempts = tried;
+            let judge_stage = |sel: &mut Selection,
+                               label: String,
+                               method: String,
+                               hypothesis: String,
+                               updates: Arc<TensorUpdates>,
+                               ops: Vec<WeightEditOp>|
+             -> Result<Option<PathBuf>> {
+                let stage = staging_root.path().join(&label);
+                let edit = CheckpointEdit {
+                    base_model: base_model.clone(),
+                    edit_id: label.clone(),
+                    updates,
+                    ops,
+                };
+                let check = apply_edit_cow(base_model_dir, &stage, &edit)?;
+                let adopted = if check.passed && check.is_weight_noop() {
+                    sel.reject_noop(method, hypothesis, label.clone(), &check);
+                    false
+                } else if check.passed {
+                    let (val, ..) =
+                        evaluate(&stage, DatasetSplit::Val, false, &format!("{label} (val)"))?;
+                    sel.judge(
+                        method,
+                        hypothesis,
+                        label.clone(),
+                        &check,
+                        val,
+                        cfg.holdout_tolerance_pct,
+                    )?
+                } else {
+                    sel.log(
+                        method,
+                        hypothesis,
+                        label.clone(),
+                        None,
+                        None,
+                        format!(
+                            "integrity check failed: {:?} {:?}",
+                            check.mismatched_keys, check.nan_inf_tensors
+                        ),
+                        None,
+                    );
+                    false
+                };
+                if adopted {
+                    Ok(Some(stage))
+                } else {
+                    if stage.exists() {
+                        staging_root.remove(&stage)?;
+                    }
+                    Ok(None)
+                }
+            };
+            match done {
+                Some((mode, Trained::Tail(out))) => {
                     let recipe_id = format!("{}-ft-{}", cfg.edit_id, mode.as_str());
-                    let method = format!("finetune:{}", mode.as_str());
                     let hypothesis = format!(
                         "{} fine-tune of the decision tail: {} params, {} steps, loss {:.4} -> {:.4}",
                         mode.as_str(),
@@ -492,53 +623,72 @@ impl TuneRunner {
                         out.losses.last().copied().unwrap_or(f32::NAN)
                     );
                     let updates = Arc::new(out.updates.clone());
-                    let stage = staging_root.path().join("finetune");
-                    let edit = CheckpointEdit {
-                        base_model: base_model.clone(),
-                        edit_id: recipe_id.clone(),
-                        updates: updates.clone(),
-                        ops: Vec::new(),
-                    };
-                    let check = apply_edit_cow(base_model_dir, &stage, &edit)?;
-                    if check.passed && check.is_weight_noop() {
-                        sel.reject_noop(method, hypothesis, recipe_id, &check);
-                    } else if check.passed {
-                        let (val, ..) = evaluate(
-                            &stage,
-                            DatasetSplit::Val,
-                            false,
-                            &format!("{recipe_id} (val)"),
-                        )?;
-                        finetune_adopted = sel.judge(
-                            method,
-                            hypothesis,
-                            recipe_id,
-                            &check,
-                            val,
-                            cfg.holdout_tolerance_pct,
-                        )?;
-                    } else {
-                        sel.log(
-                            method,
-                            hypothesis,
-                            recipe_id,
-                            None,
-                            None,
-                            format!(
-                                "integrity check failed: {:?} {:?}",
-                                check.mismatched_keys, check.nan_inf_tensors
-                            ),
-                            None,
-                        );
-                    }
-                    if finetune_adopted {
+                    if let Some(stage) = judge_stage(
+                        &mut sel,
+                        recipe_id,
+                        format!("finetune:{}", mode.as_str()),
+                        hypothesis,
+                        updates.clone(),
+                        Vec::new(),
+                    )? {
+                        finetune_adopted = true;
                         best_updates = updates;
                         ft_dir = Some(stage);
-                    } else if stage.exists() {
-                        staging_root.remove(&stage)?;
                     }
                     finetune = Some(out);
                 }
+                Some((mode, Trained::Layer(mut run))) => {
+                    // Every epoch is a candidate; the val gate keeps the best that helps.
+                    for epoch in &mut run.epochs {
+                        let ops = std::mem::take(&mut epoch.ops);
+                        let label =
+                            format!("{}-ft-{}-e{}", cfg.edit_id, mode.as_str(), epoch.epoch);
+                        let hypothesis = format!(
+                            "{} on layers {}..{} (rank {}, {} params), epoch {}: train loss {:.4}, \
+                             decision {:.2}%, verify {:.2}%",
+                            mode.as_str(),
+                            run.layers.0,
+                            run.layers.1,
+                            run.rank,
+                            run.trainable_params,
+                            epoch.epoch,
+                            epoch.mean_loss,
+                            epoch.decision_accuracy_pct,
+                            epoch.verify_accuracy_pct
+                        );
+                        if let Some(stage) = judge_stage(
+                            &mut sel,
+                            label,
+                            format!("finetune:{}", mode.as_str()),
+                            hypothesis,
+                            Arc::default(),
+                            ops.clone(),
+                        )? {
+                            if let Some(old) = ft_dir.replace(stage) {
+                                staging_root.remove(&old)?;
+                            }
+                            ft_ops = ops;
+                            finetune_adopted = true;
+                            layer_lora_epoch = Some(epoch.epoch);
+                        }
+                    }
+                    finetune = Some(FinetuneOutput {
+                        mode,
+                        losses: run.epochs.iter().map(|e| e.mean_loss as f32).collect(),
+                        train_accuracy_before_pct: f64::NAN,
+                        train_accuracy_after_pct: run
+                            .epochs
+                            .last()
+                            .map_or(f64::NAN, |e| e.decision_accuracy_pct),
+                        trainable_params: run.trainable_params,
+                        steps: run.epochs.last().map_or(0, |e| e.steps),
+                        learning_rate: run.learning_rate,
+                        updates: TensorUpdates::default(),
+                        ops: ft_ops.clone(),
+                    });
+                    layer_lora = Some(run);
+                }
+                None => {}
             }
         }
 
@@ -556,7 +706,11 @@ impl TuneRunner {
                         )?;
                         (tr, dir.as_path(), h, t)
                     }
-                    None => (train_traces, base_model_dir, hidden_size, base_temp),
+                    None => {
+                        train_baseline(&mut train_cache)?;
+                        let (_, tr, h, t) = train_cache.as_mut().expect("evaluated above");
+                        (std::mem::take(tr), base_model_dir, *h, *t)
+                    }
                 };
             let (readout_w, rows, cols) = load_readout_f32(readout_dir)?;
             let hypotheses = build_wsp_hypotheses(
@@ -576,7 +730,7 @@ impl TuneRunner {
                     base_model: base_model.clone(),
                     edit_id: recipe_id.clone(),
                     updates: best_updates.clone(),
-                    ops: ops.clone(),
+                    ops: ft_ops.iter().cloned().chain(ops.iter().cloned()).collect(),
                 };
                 let check = match apply_edit_cow(base_model_dir, &stage, &edit) {
                     Ok(c) if c.passed => c,
@@ -660,7 +814,7 @@ impl TuneRunner {
             base_model: base_model.clone(),
             edit_id: cfg.edit_id.clone(),
             updates: best_updates,
-            ops: best_ops,
+            ops: ft_ops.into_iter().chain(best_ops).collect(),
         };
         let check = apply_edit_cow(base_model_dir, out_dir, &final_edit)?;
         anyhow::ensure!(
@@ -707,7 +861,9 @@ impl TuneRunner {
             attempts,
             finetune,
             finetune_adopted,
-            baseline_train_summary,
+            layer_lora,
+            layer_lora_epoch,
+            baseline_train_summary: train_cache.map(|c| c.0),
             baseline_val_summary,
             baseline_summary,
             final_train_summary,

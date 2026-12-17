@@ -6,7 +6,7 @@
 
 **Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**
 
-*Rust-native engine & CLI for local 2B UI action-selection models. Fine-tunes when memory allows, programs the weights directly when it does not. Runs on macOS & Windows (even CPU-only), zero Python required, open source under Apache 2.0.*
+*Rust-native engine & CLI for local 2B UI action-selection models. Fine-tunes when memory allows, programs the weights directly when it does not. Runs on macOS, Windows & Linux (even CPU-only), zero Python required, open source under Apache 2.0.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust: candle](https://img.shields.io/badge/Rust-candle-orange.svg)](https://github.com/huggingface/candle)
@@ -28,7 +28,7 @@
 
 - **Single-forward-pass 2B local decision model**: Scores UI action candidates in one forward pass with zero autoregressive decoding, and zero KV cache bloat on Apple Silicon Metal, NVIDIA CUDA, or CPU-only machines.
 - **Acts when sure, hands back when not**: As an [MCP server](#mcp-server) it takes the many small choices off a coding agent. On 512 training samples, the decisions above its confidence gate (16% of all) were right 79 of 82 times; the rest go back to the caller with a reason.
-- **Fine-tunes when memory allows, programs weights when it does not**: A memory planner reads your free RAM (or VRAM) and the checkpoint header, then picks the strongest mode that fits: full fine-tune, LoRA, readout-only, or Weight-Space Programming. Out of memory mid-run? It steps down a mode instead of crashing your laptop.
+- **Fine-tunes when memory allows, programs weights when it does not**: A memory planner reads your free RAM (or VRAM) and the checkpoint header, then picks the strongest mode that fits: LoRA on every layer, LoRA on the last layers, the decision tail, the readout, or Weight-Space Programming. Out of memory mid-run? It steps down a mode instead of crashing your laptop.
 - **One gate for every change**: Fine-tuned tensors and agent-written weight edits (`wsp-edit-ir/1`) go through the same `val` holdout gate, the same `NaN`/`Inf` guard, and the same copy-on-write `safetensors` writer. A change that does not beat the base on held-out data is rolled back. Built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/).
 - **No GPU cluster, no Python**: Training runs in pure Rust (`candle`) on one machine. Coding agents (Claude, Codex, Antigravity, or Grok) can still drive the WSP loop by inspecting and editing weights directly.
 - **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`); both runtimes apply its option pointer and pick the same option ([`scripts/check_python_pointer_parity.py`](scripts/check_python_pointer_parity.py)).
@@ -44,7 +44,7 @@ flowchart LR
     C --> D["8-Benchmark Harness (train / val / test)"]
     M["Memory Planner (RAM, VRAM, checkpoint header)"] --> P{"Fits?"}
     D -->|"train traces"| P
-    P -->|"yes"| FT["Fine-Tune: full > LoRA > head"]
+    P -->|"yes"| FT["Fine-Tune: all-layer LoRA > back-layer LoRA > tail > head"]
     P -->|"no, or OOM"| W["WSP: Weight-Edit IR (Claude / Codex / Antigravity / Grok)"]
     FT -->|"then"| W
     FT --> G["Holdout Gate on val + NaN/Inf Guard"]
@@ -61,7 +61,7 @@ flowchart LR
 | `crates/sicu-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker, total & available system memory (macOS, Linux cgroups, Windows, NVIDIA VRAM) |
 | `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, tensor-by-tensor loading, screen caches, injection-safe tokenization |
 | `crates/sicu-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
-| `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (full / LoRA / head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
+| `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (multi-layer LoRA with a from-scratch Gated DeltaNet backward, tail, head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
 | `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces, self-improvement on the same planner |
 | `crates/sicu-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
 | `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `model_publish`, and `parity_check` |
@@ -74,22 +74,63 @@ flowchart LR
 Weight-Space Programming edits a handful of readable directions at a time. It needs almost no memory, but each hypothesis moves few parameters and must pass a full evaluation, so the gains it can reach are limited. Gradient fine-tuning moves many more parameters per pass, but training state can outgrow a 16 GB laptop. `sicu tune` uses both:
 
 1. **Plan.** Estimate the peak memory of every mode from the checkpoint header (no weights read) and compare it with available memory minus a safety margin (10% of total or 1 GiB, whichever is larger).
-2. **Fine-tune first.** Train the strongest mode that fits (`full` > `lora` > `head`) on `train` decision traces. Out of memory, over the budget, or a diverging loss steps down to the next mode.
+2. **Fine-tune first.** Train the strongest mode that fits. Out of memory, over the budget, or a diverging loss steps down to the next mode; `--mode` pins where the ladder starts.
 3. **WSP next.** Search weight-edit hypotheses on top of an adopted fine-tune, or alone when no fine-tune fits.
 4. **Gate everything.** Each candidate is written copy-on-write and adopted only if `val` improves without a holdout regression. `test` is scored once at the end.
+
+| Mode | What trains | Trainable on d3.1-nano |
+|---|---|---:|
+| `lora` | Rank-16 adapters on all 24 text layers: attention `q/k/v/o`, Gated DeltaNet `in_proj_qkv/in_proj_z/out_proj`, MLP `gate/up/down` | 15.6 M |
+| `lora_back` | The same adapters on the last quarter of the layers (18–23) | 3.9 M |
+| `tail_full` | Last layer's MLP, final norm, and code readout | 38.3 M |
+| `tail_lora` | Adapters on the last layer's MLP | 0.43 M |
+| `head` | Code readout | 0.52 M |
+
+### Multi-layer LoRA, end to end in Rust
+
+- **One forward for training and inference.** The training path runs the inference model's own weights with differentiable norms, softmax and attention, and matches its option probabilities within `1e-3` (measured: `1.2e-7` on CPU, `0` on Metal). Inference code and speed are unchanged.
+- **Gated DeltaNet backward, written from scratch.** The chunked linear-attention scan is a `candle` custom op with forward and backward on CPU (`rayon`), Metal, and CUDA. It keeps one state per 64-token chunk and recomputes inside the chunk; finite-difference tests cover the scan inputs, `conv1d`, gate, beta, `A_log`, and `dt_bias` on CPU and Metal.
+- **Fits on a laptop.** Base weights stay `BF16` and frozen (vision tower included); adapters and AdamW state are `F32`. Layers are checkpointed, so only one layer's graph is alive, and frozen projections pass gradients to their inputs without building weight-sized gradients.
+- **Train data only.** Training reads the `fit` rows of [`reports/split-manifest-v2.json`](reports/split-manifest-v2.json) (1,942 samples of ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G, Multimodal-Mind2Web) and refuses anything else; UI-Vision, VenusBench-GD and OmniAct are never trained on. Two losses: cross-entropy over the options of the decision prompt, and yes/no cross-entropy on the zoom-verify prompt for one correct and one wrong candidate crop.
+- **Plain checkpoints.** Every epoch is merged into ordinary `BF16` `model.safetensors` by the copy-on-write writer, checked for `NaN`/`Inf`, and judged on `val`. The Rust and the Python runtime both load the result ([`scripts/check_python_lora_parity.py`](scripts/check_python_lora_parity.py)).
 
 ```bash
 # What would run on this machine? Prints every mode's estimated peak; reads no weights.
 ./target/release/sicu tune --strategy auto --dry-run --base-model-dir /path/to/d3.1-nano
 ```
 
-On an Apple M5 Max (36 GB, 15.5 GB free at the time) the planner chose `full` for `d3.1-nano` with an estimated peak of 6.92 GiB; with `--memory-budget-gb 6` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path.
+On an Apple M5 Max (36 GB, 17.2 GB free at the time) the planner chose `lora` for `d3.1-nano` on Metal with an estimated peak of 9.31 GiB for a 1,536-token prompt and a 4K screenshot. With `--memory-budget-gb 9.2` it takes `lora_back` (8.87 GiB), with `8` the tail (3.74 GiB), and with `3.5` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path; `--plan-seq-len` and `--plan-max-image-pixels` plan for a known prompt length and screenshot size.
+
+The layer-LoRA estimate adds up the weights, the adapters with their gradients and AdamW state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
+
+| Run | Device | Longest prompt | Largest screenshot | Estimated | Measured | Error |
+|---|---|---:|---:|---:|---:|---:|
+| Full epoch, 1,942 train samples | Metal | 796 tokens | 126 Mpx | 7.51 GiB | 8.16 GiB | −8.0% |
+| 40 Mind2Web samples | Metal | 741 tokens | 126 Mpx | 7.32 GiB | 7.52 GiB | −2.7% |
+| 40 ScreenSpot-Pro samples | Metal | 644 tokens | 20 Mpx | 6.30 GiB | 5.82 GiB | +8.2% |
+| 12 samples, 4 benchmarks | CPU (`F32`) | 682 tokens | – | 8.49 GiB | 8.88 GiB | −4.4% |
 
 ---
 
 ## Benchmark Results
 
-Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are no fine-tuning scores yet.
+### Multi-layer LoRA: measured, not published
+
+One epoch of `lora` (rank 16 on all 24 text layers, 15.6 M parameters, 1,942 `fit` train samples, 4 h on the M5 Max) was measured once on the 1,050-item confirm split ([`reports/lora-v1-report.json`](reports/lora-v1-report.json), predictions in [`reports/lora-v1-predictions.jsonl`](reports/lora-v1-predictions.jsonl)). Macro accuracy, 150 items per benchmark:
+
+| Model | One pass | Shortlist | Every candidate |
+|---|---:|---:|---:|
+| VLX-Decide-2B | 68.86 | 84.48 | 89.24 |
+| d3.1-nano (base) | 55.71 | 84.67 | 86.57 |
+| computer-use-2b-v1 (published) | 58.86 | 83.43 | 87.05 |
+| d3.1-nano + multi-layer LoRA | **72.19** | **88.00** | **92.86** |
+
+Against the published v1 the adapters add +13.33 pp in one pass, +4.57 pp with Shortlist verification and +5.81 pp with every candidate verified (exact McNemar p < 0.001 each); against VLX-Decide-2B +3.33, +3.52 and +3.62 pp (p = 0.024, 0.0033, 0.0002). **They are not published**, for two measured reasons:
+
+- **The `val` gate rejected them.** `val` macro rose from 87.95% to 88.84%, but the holdout benchmarks fell from 85.94% to 83.85% (OmniAct 95.31% → 78.12%). Publishing anyway would let the confirm split overrule `val`.
+- **Part of the gain ignores the instruction.** Given another item's instruction (one pass), the adapters still pick the right box 37.52% of the time, against 21.43% for the base and 21.14% for v1 (+16.09 pp over the base, p ≈ 3e-24), on every benchmark. On the holdout benchmarks Shortlist is 81.11% against the base's 81.33%.
+
+The checkpoint is a plain `BF16` merge that both runtimes load (Python and Rust agree within `6.4e-5`). A next run needs a loss that forbids gains on swapped instructions, as the WSP pointer has, and must pass the `val` gate before confirm decides publication.
 
 ### What the weight edit adds
 
@@ -228,6 +269,15 @@ cargo build --release --features cuda
 cargo test --workspace
 ```
 
+| OS | CPU | Metal | CUDA |
+|---|---|---|---|
+| macOS, Apple Silicon | CI (`macos-15`) | M5 Max: tests incl. finite differences, full training run | – |
+| macOS, Intel | CI (`macos-15-intel`): falls back to CPU | – | – |
+| Linux x86_64 | CI (`ubuntu-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
+| Windows x86_64 | CI (`windows-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
+
+CI runs the CPU training tests on every push: device fallback, Gated DeltaNet backward, training-path parity and LoRA gradients, LoRA train/merge/gate on tiny `sicu-testkit` checkpoints, and the planner's step-down ladder. `--device auto` picks CUDA, then Metal (`BF16`, or `F32` on Apple GPUs without `BF16`), then CPU, and logs why.
+
 ### 2. Run `bench_eval`, `tune`, and `model_publish`
 
 ```bash
@@ -355,11 +405,12 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 
 ## Limits
 
-- **Fine-tuning has not been run on the real benchmarks yet.** It is tested on tiny random models (loss falls, the gate adopts or rolls back, the guard catches `NaN`), not on `d3.1-nano` with real data. No fine-tuning score is claimed.
-- **Fine-tuning covers the decision tail only**: the last layer's MLP, the final norm, and the code readout. The vision encoder and earlier layers are not trained.
+- **The one real multi-layer LoRA run is not published.** Its epoch failed the `val` holdout check and raised accuracy on swapped instructions by 16 pp (see [Benchmark Results](#multi-layer-lora-measured-not-published)). It ran one epoch at one learning rate; no wider search was done.
+- **The vision encoder is never trained.** Layer LoRA adapts the 24 text layers; the tail modes train the last layer's MLP, the final norm and the readout.
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
+- **Training is slow on a laptop**: about 2.5 s per example on an M5 Max with Metal (one epoch of 5,826 examples took 4 h), and many times that on the CPU. CUDA kernels are written but have not been compiled or run.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
-- **Memory estimates are estimates.** On a 2B model inference dominates (about 6.9 GiB estimated with `full`), so every mode fits where inference fits; the in-run budget check and the OOM step-down cover what the estimate misses.
+- **Memory estimates are estimates.** Layer LoRA landed within ±8.2% of the measured peak in the runs above. Screenshots matter: a 1280×58,079 page costs about 0.86 GiB to decode and mark. The in-run budget check and the OOM step-down cover what the estimate misses.
 - **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer, that is the published v1 (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); plain d3.1-nano runs with the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
 - **Verification costs passes.** A verified decision takes several forward passes instead of one (averages in [`reports/mcp-v3-report.json`](reports/mcp-v3-report.json)). With more candidates than the model has answer codes, only the final round between group winners is verified. `verify: "off"` restores the single pass.
 - **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
@@ -376,8 +427,7 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 ## Roadmap (Phase 2)
 
 - **Screen drivers** for macOS and Windows behind `cu_run_task`.
-- **A hybrid-tuning run on real data**: fine-tuning of `d3.1-nano` on the 8 benchmarks, compared with the published v1 under the same procedure, and written over v1 only if it wins.
-- **Wider fine-tuning**: more layers through the engine's own backward pass, once a 2B run shows the tail is the limit.
+- **Instruction-faithful LoRA**: a swapped-instruction hinge in the loss and holdout-aware epoch selection, so the gains measured above pass the `val` gate and the shortcut check before they replace v1.
 - **Continuous local self-improvement**: run `tune_run` on collected local traces on a schedule, with the same planner and holdout protection.
 
 ---
