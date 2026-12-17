@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""Fail when a README compares two arms that ran different inference procedures.
+"""Fail when README.md or a model card drifts from the paper-style results tables.
 
-MEMORY.md rule 6: model scores are compared only between arms that share one
-inference procedure. Arm names in reports/wsp-v2-report.json end in the
-procedure (_single, _short, _full, _swapped). This script finds every
-"`A` vs `B`" / "`A` against `B`" pair in README.md and artifacts/*/README.md
-(or in the files given as arguments) where both A and B are report arms, and
-exits 1 if a pair mixes procedures. The one exception is a pair that keeps
-the weights and changes only the procedure (`wsp_short` vs `wsp_full`): it
-measures what the procedure costs, not what the weights add.
+Every file with a "What the weight edit adds" section, or with a results header, must hold exactly
+two tables under MATRIX_HEADER (Macro Avg (7) with its 95% Wilson CI, then Holdout (3)). Columns are
+inference procedures (MEMORY.md rule 6: scores are compared only within one procedure); rows are in
+paper order, the comparison model first, then the base, then this model last under its public name,
+then the Δ row (this model minus the base per column, `†` where the paired exact McNemar test of the
+score table has p < 0.05). Every cell must equal the report's arm at two decimals, `–` for an arm that
+was not run, with the best of each column in bold.
 
-It also keeps the results laid out as a weights × procedure matrix. Every file
-with a "What the weight edit adds" section, or with a matrix header, must hold
-exactly two matrices under MATRIX_HEADER (Macro Avg (7) with its 95% Wilson CI,
-then Holdout (3)): four rows (base, wsp, v1, vlx) and one column per procedure,
-every cell equal to the report's arm at two decimals, `–` for an arm that was
-not run, and the best of each column in bold. A row per arm
-("| `wsp_single` | ...") is the old layout and fails. The model card generator
-(`generate_model_card_v2` in crates/sicu-publish) writes the same layout.
+Internal arm names (`wsp_single`, `base_full`, a row labelled `` `wsp` ``, ...) stay in
+reports/wsp-v2-report.json: any of them in a checked file fails. The model card generator
+(`generate_model_card_v2` in crates/sicu-publish) writes the same tables.
 """
 
 import json
@@ -27,41 +21,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "reports" / "wsp-v2-report.json"
-PROCEDURES = ("single", "short", "full", "swapped")
-MATRIX_HEADER = (
-    "| Weights | One pass (`single`) | Shortlist verification (`short`) "
-    "| Every candidate verified (`full`) |"
-)
+MATRIX_HEADER = "| Model | One pass | Shortlist verification | Every candidate verified |"
 MATRIX_ALIGN = "|---|---:|---:|---:|"
-MATRIX_WEIGHTS = (
-    ("base", "`base` (d3.1-nano, baseline)"),
-    ("wsp", "`wsp` (this model)"),
-    ("v1", "`v1` (replaced v1 weights)"),
-    ("vlx", "`vlx` (VLX-Decide-2B, external)"),
+# Paper order: comparison model, base, ours last. (arm-name prefix, public label)
+MATRIX_ROWS = (
+    ("vlx", "VLX-Decide-2B"),
+    ("base", "d3.1-nano (base)"),
+    ("wsp", "**computer-use-2b-v1 (ours)**"),
 )
+OURS, BASE = "wsp", "base"
+DELTA_LABEL = "Δ vs. d3.1-nano"
 MATRIX_PROCEDURES = ("single", "short", "full")
-# (report field, cells carry the Wilson CI): the score matrix, then the holdout matrix.
-MATRICES = (("macro_overall_pct", True), ("macro_holdout_pct", False))
+# (report field, cells carry the Wilson CI, Δ carries the significance mark): score, then holdout.
+MATRICES = (("macro_overall_pct", True, True), ("macro_holdout_pct", False, False))
 SECTION = re.compile(r"^#{2,3} What the weight edit adds\s*$")
-ARM_ROW = re.compile(r"^\|\s*`(?:base|wsp|v1|vlx)_(?:single|short|full|swapped)`")
-CELL = re.compile(r"^(\*\*)?(\d+\.\d{2})%(\*\*)?(?: <sub>(\d+\.\d)–(\d+\.\d)</sub>)?$")
-PAIR = re.compile(r"`?\b([A-Za-z0-9_]+)\b`?\s+(?:vs\.?|against)\s+`?\b([A-Za-z0-9_]+)\b`?")
+INTERNAL_ROW = re.compile(r"^\|\s*`(?:base|wsp|v1|vlx)`")
+ORDER = " → ".join(label for _, label in MATRIX_ROWS) + f" → {DELTA_LABEL}"
 
 
-def procedure(arm):
-    suffix = arm.rsplit("_", 1)[-1]
-    return suffix if suffix in PROCEDURES else None
-
-
-def weights(arm):
-    return arm.rsplit("_", 1)[0]
-
-
-def mixed(a, b):
-    pa, pb = procedure(a), procedure(b)
-    if pa is None or pb is None:
-        return True
-    return pa != pb and weights(a) != weights(b)
+def fmt_signed(v):
+    s = f"{abs(v):.2f}"
+    return f"−{s}" if v < 0 and s != "0.00" else f"+{s}"
 
 
 def expected_cell(arms, arm, field, ci, best):
@@ -76,8 +56,22 @@ def expected_cell(arms, arm, field, ci, best):
     return cell
 
 
+def expected_delta(report, proc, field, tested):
+    arms = report["arms"]
+    ours, base = arms.get(f"{OURS}_{proc}", {}).get(field), arms.get(f"{BASE}_{proc}", {}).get(field)
+    if ours is None or base is None:
+        return "–"
+    mark = ""
+    if tested:
+        for c in report.get("paired_comparisons", []):
+            if (c.get("baseline"), c.get("candidate")) == (f"{BASE}_{proc}", f"{OURS}_{proc}") \
+                    and c.get("p_value", 1.0) < 0.05:
+                mark = "†"
+    return fmt_signed(ours - base) + mark
+
+
 def column_best(arms, proc, field):
-    values = [arms[f"{w}_{proc}"][field] for w, _ in MATRIX_WEIGHTS
+    values = [arms[f"{w}_{proc}"][field] for w, _ in MATRIX_ROWS
               if arms.get(f"{w}_{proc}", {}).get(field) is not None]
     return f"{max(values):.2f}" if values else None
 
@@ -86,43 +80,62 @@ def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def check_matrices(rel, lines, arms):
-    """Problems with the weights × procedure matrices of one file (see the module docstring)."""
+def check_names(rel, lines, arms):
+    """Internal arm names belong to the report, never to a public file."""
+    names = re.compile(r"\b(" + "|".join(sorted(map(re.escape, arms), key=len, reverse=True)) + r")\b")
     problems = []
     for lineno, line in enumerate(lines, 1):
-        if ARM_ROW.match(line):
-            problems.append(f"{rel}:{lineno}: one row per arm; use the weights × procedure matrix ({MATRIX_HEADER})")
+        found = sorted(set(names.findall(line)))
+        if found:
+            problems.append(f"{rel}:{lineno}: internal arm name(s) {', '.join(found)}; "
+                            "write the model and procedure names")
+        if INTERNAL_ROW.match(line):
+            problems.append(f"{rel}:{lineno}: row labelled with an internal weights name; "
+                            f"use the public names ({ORDER})")
+    return problems
+
+
+def check_matrices(rel, lines, report):
+    """Problems with the results tables of one file (see the module docstring)."""
+    arms = report["arms"]
+    problems = []
     starts = [i for i, line in enumerate(lines) if line.strip() == MATRIX_HEADER]
     if not starts and not any(SECTION.match(line) for line in lines):
         return problems
     if len(starts) != len(MATRICES):
-        problems.append(f"{rel}: expected {len(MATRICES)} weights × procedure matrices (Macro Avg (7), "
-                        f"Holdout (3)) under `{MATRIX_HEADER}`, found {len(starts)}")
+        problems.append(f"{rel}: expected {len(MATRICES)} results tables (Macro Avg (7), Holdout (3)) "
+                        f"under `{MATRIX_HEADER}`, found {len(starts)}")
         return problems
-    for (field, ci), start in zip(MATRICES, starts):
+    labels = [label for _, label in MATRIX_ROWS] + [DELTA_LABEL]
+    for (field, ci, tested), start in zip(MATRICES, starts):
         if start + 1 >= len(lines) or lines[start + 1].strip() != MATRIX_ALIGN:
-            problems.append(f"{rel}:{start + 2}: matrix alignment row must be `{MATRIX_ALIGN}`")
+            problems.append(f"{rel}:{start + 2}: table alignment row must be `{MATRIX_ALIGN}`")
             continue
         best = {p: column_best(arms, p, field) for p in MATRIX_PROCEDURES}
-        rows = lines[start + 2:start + 2 + len(MATRIX_WEIGHTS)]
-        for offset, (weights, label) in enumerate(MATRIX_WEIGHTS):
+        rows = lines[start + 2:start + 2 + len(labels)]
+        for offset, label in enumerate(labels):
             lineno = start + 3 + offset
             got = cells(rows[offset]) if offset < len(rows) else []
             if not got or got[0] != label:
-                problems.append(f"{rel}:{lineno}: matrix row {offset + 1} must start with `| {label} |`")
+                problems.append(f"{rel}:{lineno}: row {offset + 1} must start with `| {label} |` "
+                                f"(order: {ORDER})")
                 continue
             if len(got) != 1 + len(MATRIX_PROCEDURES):
-                problems.append(f"{rel}:{lineno}: `{weights}` row needs {len(MATRIX_PROCEDURES)} procedure cells")
+                problems.append(f"{rel}:{lineno}: `{label}` row needs {len(MATRIX_PROCEDURES)} procedure cells")
                 continue
             for proc, cell in zip(MATRIX_PROCEDURES, got[1:]):
-                want = expected_cell(arms, f"{weights}_{proc}", field, ci, best[proc])
+                if label == DELTA_LABEL:
+                    want = expected_delta(report, proc, field, tested)
+                else:
+                    weights = MATRIX_ROWS[offset][0]
+                    want = expected_cell(arms, f"{weights}_{proc}", field, ci, best[proc])
                 if cell != want:
-                    problems.append(f"{rel}:{lineno}: `{weights}_{proc}` {field} cell is {cell!r}, "
+                    problems.append(f"{rel}:{lineno}: `{label}` {proc} {field} cell is {cell!r}, "
                                     f"report says {want!r}")
-        after = start + 2 + len(MATRIX_WEIGHTS)
+        after = start + 2 + len(labels)
         if after < len(lines) and lines[after].lstrip().startswith("|"):
-            problems.append(f"{rel}:{after + 1}: a weights × procedure matrix has exactly "
-                            f"{len(MATRIX_WEIGHTS)} rows")
+            problems.append(f"{rel}:{after + 1}: a results table has exactly {len(labels)} rows "
+                            f"({ORDER})")
     return problems
 
 
@@ -130,38 +143,28 @@ def default_files():
     return [ROOT / "README.md"] + sorted(ROOT.glob("artifacts/*/README.md"))
 
 
-def check(files, arms):
-    problems, pairs, matrices = [], 0, 0
+def check(files, report):
+    problems, tables = [], 0
     for path in files:
         lines = path.read_text(encoding="utf-8").splitlines()
         rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-        problems += check_matrices(rel, lines, arms)
-        matrices += sum(line.strip() == MATRIX_HEADER for line in lines)
-        for lineno, line in enumerate(lines, 1):
-            for a, b in PAIR.findall(line):
-                if a not in arms or b not in arms:
-                    continue
-                pairs += 1
-                if mixed(a, b):
-                    pa, pb = procedure(a), procedure(b)
-                    problems.append(
-                        f"{rel}:{lineno}: `{a}` ({pa or 'no procedure'}) compared with "
-                        f"`{b}` ({pb or 'no procedure'}); compare arms of one procedure only"
-                    )
-    return problems, pairs, matrices
+        problems += check_names(rel, lines, report["arms"])
+        problems += check_matrices(rel, lines, report)
+        tables += sum(line.strip() == MATRIX_HEADER for line in lines)
+    return problems, tables
 
 
 def main(argv):
-    arms = json.loads(REPORT.read_text(encoding="utf-8"))["arms"]
+    report = json.loads(REPORT.read_text(encoding="utf-8"))
     files = [Path(p).resolve() for p in argv] or default_files()
-    problems, pairs, matrices = check(files, arms)
+    problems, tables = check(files, report)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
         print(f"check_readme_comparisons: {len(problems)} problem(s)", file=sys.stderr)
         return 1
-    print(f"check_readme_comparisons: {pairs} arm pair(s) in {len(files)} file(s), all same-procedure; "
-          f"{matrices} weights × procedure matrices match the report")
+    print(f"check_readme_comparisons: {len(files)} file(s), no internal arm names; "
+          f"{tables} results tables match the report, ours last")
     return 0
 
 

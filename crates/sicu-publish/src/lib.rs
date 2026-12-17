@@ -636,24 +636,29 @@ cargo build --release --features metal
     md
 }
 
-/// Rows of the weights × procedure matrices: arm-name prefix and the label readers see.
-pub const MATRIX_WEIGHTS: [(&str, &str); 4] = [
-    ("base", "`base` (d3.1-nano, baseline)"),
-    ("wsp", "`wsp` (this model)"),
-    ("v1", "`v1` (replaced v1 weights)"),
-    ("vlx", "`vlx` (VLX-Decide-2B, external)"),
+/// Rows of the results tables in paper order: the comparison model, the base, then this model
+/// last. Arm-name prefix in `reports/wsp-v2-report.json` and the public label readers see; the arm
+/// names stay in the report and never reach README.md or the card.
+pub const MATRIX_ROWS: [(&str, &str); 3] = [
+    ("vlx", "VLX-Decide-2B"),
+    ("base", "d3.1-nano (base)"),
+    ("wsp", "**computer-use-2b-v1 (ours)**"),
 ];
 
-/// Columns of the weights × procedure matrices: arm-name suffix and header label.
+/// Label of the row under the results tables: this model minus the base, per procedure.
+pub const DELTA_LABEL: &str = "Δ vs. d3.1-nano";
+
+/// Columns of the results tables: arm-name suffix and the procedure's public name.
 pub const MATRIX_PROCEDURES: [(&str, &str); 3] = [
-    ("single", "One pass (`single`)"),
-    ("short", "Shortlist verification (`short`)"),
-    ("full", "Every candidate verified (`full`)"),
+    ("single", "One pass"),
+    ("short", "Shortlist verification"),
+    ("full", "Every candidate verified"),
 ];
 
-/// Header row of every weights × procedure matrix. `scripts/check_readme_comparisons.py` checks
-/// README.md and the model card against this layout and against the report's numbers.
-pub const MATRIX_HEADER: &str = "| Weights | One pass (`single`) | Shortlist verification (`short`) | Every candidate verified (`full`) |";
+/// Header row of every results table. `scripts/check_readme_comparisons.py` checks README.md and
+/// the model card against this layout and against the report's numbers.
+pub const MATRIX_HEADER: &str =
+    "| Model | One pass | Shortlist verification | Every candidate verified |";
 
 type Arms = serde_json::Map<String, serde_json::Value>;
 
@@ -661,22 +666,46 @@ fn arm_f64(arms: &Arms, arm: &str, field: &str) -> Option<f64> {
     arms.get(arm)?.get(field)?.as_f64()
 }
 
-/// `field` (a percentage) for every weights × procedure arm: the best of each column in bold
-/// (ties at two decimals both bold), `–` where the arm was not run, and with `ci` the 95% Wilson
-/// interval in small type.
-fn weights_procedure_matrix(arms: &Arms, field: &str, ci: bool) -> String {
+/// `+1.23` / `−1.23` at two decimals, with a true minus sign.
+fn signed(v: f64) -> String {
+    let s = format!("{:.2}", v.abs());
+    if v < 0.0 && s != "0.00" {
+        format!("−{s}")
+    } else {
+        format!("+{s}")
+    }
+}
+
+/// Exact McNemar p of the paired comparison `baseline` → `candidate`, if the report has it.
+fn comparison_p(comps: &[serde_json::Value], baseline: &str, candidate: &str) -> Option<f64> {
+    find_comparison(comps, baseline, candidate)?
+        .get("p_value")?
+        .as_f64()
+}
+
+/// `field` (a percentage) for every model × procedure: the best of each column in bold (ties at
+/// two decimals both bold), `–` where the arm was not run, and with `ci` the 95% Wilson interval in
+/// small type. The last row is this model minus the base; with `tested`, `†` marks a column whose
+/// paired exact McNemar test has p < 0.05.
+fn results_table(
+    arms: &Arms,
+    comps: &[serde_json::Value],
+    field: &str,
+    ci: bool,
+    tested: bool,
+) -> String {
     let mut md = format!("{MATRIX_HEADER}\n|---|---:|---:|---:|\n");
     let best: Vec<Option<String>> = MATRIX_PROCEDURES
         .iter()
         .map(|(p, _)| {
-            MATRIX_WEIGHTS
+            MATRIX_ROWS
                 .iter()
                 .filter_map(|(w, _)| arm_f64(arms, &format!("{w}_{p}"), field))
                 .reduce(f64::max)
                 .map(|v| format!("{v:.2}"))
         })
         .collect();
-    for (w, label) in MATRIX_WEIGHTS {
+    for (w, label) in MATRIX_ROWS {
         md.push_str(&format!("| {label} |"));
         for ((p, _), best) in MATRIX_PROCEDURES.iter().zip(&best) {
             let arm = format!("{w}_{p}");
@@ -702,6 +731,22 @@ fn weights_procedure_matrix(arms: &Arms, field: &str, ci: bool) -> String {
         }
         md.push('\n');
     }
+    md.push_str(&format!("| {DELTA_LABEL} |"));
+    for (p, _) in MATRIX_PROCEDURES {
+        let (base, ours) = (format!("base_{p}"), format!("wsp_{p}"));
+        match (arm_f64(arms, &ours, field), arm_f64(arms, &base, field)) {
+            (Some(o), Some(b)) => {
+                let mark = tested && comparison_p(comps, &base, &ours).is_some_and(|p| p < 0.05);
+                md.push_str(&format!(
+                    " {}{} |",
+                    signed(o - b),
+                    if mark { "†" } else { "" }
+                ));
+            }
+            _ => md.push_str(" – |"),
+        }
+    }
+    md.push('\n');
     md
 }
 
@@ -717,12 +762,12 @@ fn value_range(values: &[f64], prec: usize, unit: &str) -> String {
     }
 }
 
-/// What each procedure costs per question, over the weights measured with it.
+/// What each procedure costs per question, over the models measured with it.
 fn procedure_cost_table(arms: &Arms) -> String {
     let mut md = String::from("| Procedure | Avg passes | Avg latency |\n|---|---:|---:|\n");
     for (p, label) in MATRIX_PROCEDURES {
         let values = |field: &str| -> Vec<f64> {
-            MATRIX_WEIGHTS
+            MATRIX_ROWS
                 .iter()
                 .filter_map(|(w, _)| arm_f64(arms, &format!("{w}_{p}"), field))
                 .collect()
@@ -771,20 +816,39 @@ fn comparison_parts(c: &serde_json::Value) -> (f64, &'static str, String) {
     (delta, verdict, p)
 }
 
-/// The conclusion under the matrices: the weight effect down each column (`wsp_*` vs `base_*`),
-/// then the shortcut check (swapped instructions, box-size heuristics), all read from the report.
+/// The sentence the card's Revision line ends with: the replaced weights against the base, under
+/// the same procedure, or nothing when the report lacks either comparison or one is significant.
+fn replaced_weights_sentence(comps: &[serde_json::Value]) -> String {
+    let parts: Vec<(f64, f64)> = ["single", "full"]
+        .iter()
+        .filter_map(|p| {
+            let c = find_comparison(comps, &format!("base_{p}"), &format!("v1_{p}"))?;
+            Some((
+                c.get("macro_delta_pp")?.as_f64()?,
+                c.get("p_value")?.as_f64()?,
+            ))
+        })
+        .collect();
+    match parts[..] {
+        [(single, p1), (full, p2)] if p1 >= 0.05 && p2 >= 0.05 => format!(
+            " The replaced weights scored the same as d3.1-nano (one pass {} pp, every candidate verified {} pp, not significant).",
+            signed(single),
+            signed(full)
+        ),
+        _ => String::new(),
+    }
+}
+
+/// The conclusion under the tables: this model against the base down each column, then the
+/// shortcut check (swapped instructions, box-size heuristics), all read from the report.
 fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
     let mut md = String::new();
-    for (p, label) in [
-        ("single", "One pass"),
-        ("short", "Shortlist verification"),
-        ("full", "Every candidate verified"),
-    ] {
-        let (base, cand) = (format!("base_{p}"), format!("wsp_{p}"));
-        if let Some(c) = find_comparison(comps, &base, &cand) {
+    for (p, label) in MATRIX_PROCEDURES {
+        if let Some(c) = find_comparison(comps, &format!("base_{p}"), &format!("wsp_{p}")) {
             let (delta, verdict, pv) = comparison_parts(c);
             md.push_str(&format!(
-                "- **{label}**: `{cand}` vs `{base}` `{delta:+.2}` pp, {verdict} (exact McNemar `{pv}`).\n"
+                "- **{label}**: {} pp, {verdict} (exact McNemar {pv}).\n",
+                signed(delta)
             ));
         }
     }
@@ -792,9 +856,10 @@ fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
         let (delta, _, _) = comparison_parts(c);
         let pct = |arm: &str| arm_f64(arms, arm, "macro_overall_pct").unwrap_or(0.0);
         md.push_str(&format!(
-            "- **Shortcut check**: with instructions swapped between samples, `wsp_swapped` vs `base_swapped` is `{delta:+.2}` pp ({:.2}% vs {:.2}%), so the edit learned no instruction-free prior.",
+            "- **Shortcut check**: with instructions swapped between samples, computer-use-2b-v1 scores {:.2}% and d3.1-nano {:.2}% ({} pp), so the edit learned no instruction-free prior.",
             pct("wsp_swapped"),
-            pct("base_swapped")
+            pct("base_swapped"),
+            signed(delta)
         ));
         let heuristic = ["heur_smallest", "heur_largest"]
             .iter()
@@ -812,8 +877,8 @@ fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
     md
 }
 
-/// The card's results section: reading guide, score and holdout matrices, procedure cost, and the
-/// per-column weight effect, every number from the v2 report.
+/// The card's results section: reading guide, score and holdout tables, procedure cost, and this
+/// model against the base per procedure, every number from the v2 report.
 fn weight_edit_section(v2_report: &serde_json::Value) -> String {
     let empty = Arms::new();
     let arms = v2_report
@@ -827,26 +892,34 @@ fn weight_edit_section(v2_report: &serde_json::Value) -> String {
         .unwrap_or(&[]);
     let mut md = String::from(
         "## What the weight edit adds\n\n\
-Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every arm run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
-Rows are weights, columns are inference procedures: compare down a column for the weight effect, across a row for the procedure effect. Each cell is Macro Avg (7) with its 95% Wilson CI in small type; bold is the best in its column, `–` was not measured.\n\n",
+Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured.\n\n",
     );
-    md.push_str(&weights_procedure_matrix(arms, "macro_overall_pct", true));
-    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:\n\n");
-    md.push_str(&weights_procedure_matrix(arms, "macro_holdout_pct", false));
-    md.push_str("\nCost per question, over the weights measured with each procedure:\n\n");
+    md.push_str(&results_table(arms, comps, "macro_overall_pct", true, true));
+    md.push_str("\n† significant, exact McNemar p < 0.05 on the 1,050 paired questions.\n");
+    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:\n\n");
+    md.push_str(&results_table(
+        arms,
+        comps,
+        "macro_holdout_pct",
+        false,
+        false,
+    ));
+    md.push_str("\nCost per question, over the models measured with each procedure:\n\n");
     md.push_str(&procedure_cost_table(arms));
     if let Some(c) = find_comparison(comps, "wsp_full", "wsp_short") {
         let (delta, verdict, pv) = comparison_parts(c);
         md.push_str(&format!(
-            "\nWith the same weights, shortlist verification scores `{delta:+.2}` pp against verifying every candidate ({verdict}; `wsp_short` vs `wsp_full`, exact McNemar `{pv}`).\n"
+            "\nFor computer-use-2b-v1, shortlist verification scores {} pp against verifying every candidate ({verdict}, exact McNemar {pv}).\n",
+            signed(delta)
         ));
     }
     let bullets = weight_effect_bullets(comps, arms);
     if !bullets.is_empty() {
-        md.push_str("\nWeight effect down each column, against `base`:\n\n");
+        md.push_str("\ncomputer-use-2b-v1 against d3.1-nano on the same questions:\n\n");
         md.push_str(&bullets);
     }
-    md.push_str("\nFull per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.\n\n");
+    md.push_str("\nFull per-benchmark results, iteration log, and the replaced weights' val ablation are in `reports/wsp-v2-report.json`.\n\n");
     md
 }
 /// Generate a Hugging Face Model Card `README.md` from a v2 confirmatory report (`wsp-experiment-report/2`).
@@ -857,6 +930,13 @@ pub fn generate_model_card_v2(
     checkpoint_dir: Option<&Path>,
 ) -> String {
     let (mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
+    let replaced = replaced_weights_sentence(
+        v2_report
+            .get("paired_comparisons")
+            .and_then(|v| v.as_array())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]),
+    );
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
@@ -869,7 +949,7 @@ pub fn generate_model_card_v2(
 - **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
 - **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.\n\
-- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.\n\n\
+- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.{replaced}\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):\n\
 {mod_md}\n"
@@ -1313,20 +1393,38 @@ mod tests {
         });
         let card = generate_model_card_v2("preconquer/computer-use-2b-v1", "apache-2.0", &v2, None);
         assert!(card.contains("## What the weight edit adds"));
-        // Weights × procedure matrix: one row per weights, one column per procedure, never one row per arm.
+        // Paper layout: comparison model, base, then this model last under its public name, then Δ.
         assert_eq!(
             card.matches(MATRIX_HEADER).count(),
             2,
-            "score and holdout matrices"
+            "score and holdout tables"
         );
-        assert!(
-            card.contains("| `base` (d3.1-nano, baseline) | 54.00% <sub>51.0–57.0</sub> | – | – |")
-        );
-        assert!(card.contains("| `wsp` (this model) | **61.00%** <sub>58.0–64.0</sub> | – | – |"));
-        assert!(card.contains("| `v1` (replaced v1 weights) | – | – | – |"));
-        assert!(card.contains("| `wsp` (this model) | **55.00%** | – | – |"));
-        assert!(card.contains("| One pass (`single`) | 1.00 | 470 ms |"));
-        assert!(card.contains("- **One pass**: `wsp_single` vs `base_single` `+7.00` pp, significant (exact McNemar `p = 0.0001`)."));
+        let rows = [
+            "| VLX-Decide-2B | – | – | – |",
+            "| d3.1-nano (base) | 54.00% <sub>51.0–57.0</sub> | – | – |",
+            "| **computer-use-2b-v1 (ours)** | **61.00%** <sub>58.0–64.0</sub> | – | – |",
+            "| Δ vs. d3.1-nano | +7.00† | – | – |",
+        ];
+        let at: Vec<usize> = rows.iter().map(|r| card.find(r).expect(r)).collect();
+        assert!(at.windows(2).all(|w| w[0] < w[1]), "row order: {at:?}");
+        // Holdout: same rows; its Δ has no significance test, so no dagger.
+        assert!(card.contains("| **computer-use-2b-v1 (ours)** | **55.00%** | – | – |\n| Δ vs. d3.1-nano | +5.00 | – | – |"));
+        assert!(card.contains("| One pass | 1.00 | 470 ms |"));
+        assert!(card.contains("- **One pass**: +7.00 pp, significant (exact McNemar p = 0.0001)."));
+        for internal in [
+            "`base`",
+            "`wsp`",
+            "`vlx`",
+            "`v1`",
+            "wsp_single",
+            "base_single",
+            "(`single`)",
+        ] {
+            assert!(
+                !card.contains(internal),
+                "internal name {internal} in the card"
+            );
+        }
         assert!(!card.contains("| `base_single` |"));
         assert!(!card.contains("| Arm |"));
         assert!(card.contains("cannot be compared with official leaderboard SOTA"));
