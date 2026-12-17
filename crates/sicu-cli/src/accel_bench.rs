@@ -26,12 +26,16 @@ pub struct AccelBenchArgs {
     model_dir: PathBuf,
     #[arg(long, default_value = "reports/m5-neural-accel-bench.json")]
     output: PathBuf,
-    /// Timed LoRA training steps per side (after two warm-up steps).
-    #[arg(long, default_value_t = 12)]
+    /// Timed LoRA training steps per side and round (after two warm-up steps).
+    #[arg(long, default_value_t = 4)]
     train_steps: usize,
-    /// Timed decisions per mode and side.
-    #[arg(long, default_value_t = 12)]
+    /// Timed decisions per mode, side and round.
+    #[arg(long, default_value_t = 4)]
     decisions: usize,
+    /// Rounds of off/on child processes for training and decisions; their samples are pooled,
+    /// so load that comes and goes falls on both sides.
+    #[arg(long, default_value_t = 4)]
+    rounds: usize,
     /// Repetitions of each matmul product and scan pass.
     #[arg(long, default_value_t = 30)]
     iterations: usize,
@@ -306,6 +310,43 @@ fn hardware() -> Hardware {
     }
 }
 
+/// Child results of several rounds as one: samples of every `keys` section ("" is the top level)
+/// pooled and summarised again, the largest peak footprint, probabilities appended.
+fn pool(runs: &[Value], keys: &[&str]) -> Value {
+    let mut out = runs.first().cloned().unwrap_or(Value::Null);
+    for key in keys {
+        let samples: Vec<f64> = runs
+            .iter()
+            .flat_map(|r| {
+                let sec = if key.is_empty() { r } else { &r[*key] };
+                sec["samples_ms"].as_array().cloned().unwrap_or_default()
+            })
+            .filter_map(|v| v.as_f64())
+            .collect();
+        let mut sec = summary(&samples);
+        sec["rounds"] = json!(runs.len());
+        if key.is_empty() {
+            for (k, v) in sec.as_object().cloned().unwrap_or_default() {
+                out[k] = v;
+            }
+        } else {
+            out[*key] = sec;
+        }
+    }
+    out["peak_footprint_mb"] = json!(runs
+        .iter()
+        .filter_map(|r| r["peak_footprint_mb"].as_f64())
+        .fold(0f64, f64::max));
+    if runs.iter().any(|r| r.get("probabilities").is_some()) {
+        out["probabilities"] = Value::Array(
+            runs.iter()
+                .flat_map(|r| r["probabilities"].as_array().cloned().unwrap_or_default())
+                .collect(),
+        );
+    }
+    out
+}
+
 fn ratio(on: &Value, off: &Value) -> f64 {
     off["median_ms"].as_f64().unwrap_or(f64::NAN) / on["median_ms"].as_f64().unwrap_or(f64::NAN)
 }
@@ -349,10 +390,20 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
     // Off first, then on, for every part: neither side profits from a warmer machine.
     let gdn_off = spawn("gdn", false, &args)?;
     let gdn_on = spawn("gdn", true, &args)?;
-    let train_off = spawn("train", false, &args)?;
-    let train_on = spawn("train", true, &args)?;
-    let dec_off = spawn("decision", false, &args)?;
-    let dec_on = spawn("decision", true, &args)?;
+    let (mut train_runs, mut dec_runs) = ([vec![], vec![]], [vec![], vec![]]);
+    for round in 0..args.rounds.max(1) {
+        tracing::info!(
+            "neural_accel_bench: round {} of {}",
+            round + 1,
+            args.rounds.max(1)
+        );
+        for on in [false, true] {
+            train_runs[on as usize].push(spawn("train", on, &args)?);
+            dec_runs[on as usize].push(spawn("decision", on, &args)?);
+        }
+    }
+    let [train_off, train_on] = train_runs.map(|runs| pool(&runs, &[""]));
+    let [dec_off, dec_on] = dec_runs.map(|runs| pool(&runs, &["single", "shortlist"]));
 
     let table: Vec<Value> = sicu_engine::accel::Op::ALL
         .iter()
@@ -388,8 +439,10 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
             "accel_off": gdn_off,
             "forward_speedup": ratio(&gdn_on["forward"], &gdn_off["forward"]),
             "backward_speedup": ratio(&gdn_on["backward"], &gdn_off["backward"]),
+            "note": "accel_on is the chunked matrix form, accel_off the sequential kernel; forward is timed with the autograd graph kept, as when a layer is recomputed for its backward pass. Forward-only passes keep the sequential kernel on both paths.",
         },
         "train_step": {
+            "rounds": args.rounds.max(1),
             "accel_on_median_ms": train_on["median_ms"],
             "accel_on_p90_ms": train_on["p90_ms"],
             "accel_off_median_ms": train_off["median_ms"],
@@ -417,6 +470,7 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
                 "speedup": ratio(&dec_on["shortlist"], &dec_off["shortlist"]),
                 "max_probability_diff": max_probability_diff(&dec_on, &dec_off, "shortlist"),
             },
+            "probability_note": "Both paths run BF16 weights and differ in summation order, so their probabilities differ by up to the BF16 rounding the model amplifies; the standard path itself is 2e-3 to 3e-2 away from an F32 CPU reference (tests/neural_accel.rs). Shortlist differences are larger when the two paths verify different candidates.",
             "accel_on": strip(dec_on),
             "accel_off": strip(dec_off),
         },
