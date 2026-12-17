@@ -45,9 +45,9 @@ Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inf
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | **89.24%** <sub>87.2–91.0</sub> |
-| d3.1-nano (base) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
-| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | 87.05% <sub>84.9–88.9</sub> |
+| VLX-Decide-2B | **68.86%** <sub>[66.0, 71.6]</sub> | 84.48% <sub>[82.2, 86.5]</sub> | **89.24%** <sub>[87.2, 91.0]</sub> |
+| d3.1-nano (base) | 55.71% <sub>[52.7, 58.7]</sub> | **84.67%** <sub>[82.4, 86.7]</sub> | 86.57% <sub>[84.4, 88.5]</sub> |
+| **computer-use-2b-v1 (ours)** | 58.86% <sub>[55.9, 61.8]</sub> | 83.43% <sub>[81.1, 85.6]</sub> | 87.05% <sub>[84.9, 88.9]</sub> |
 
 With every candidate verified, computer-use-2b-v1 scores −2.19 pp against VLX-Decide-2B (66 lost / 43 won, exact McNemar p = 0.0346): VLX-Decide-2B is significantly better.
 

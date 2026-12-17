@@ -46,7 +46,7 @@ def expected_cell(arms, arm, field, ci, best):
     shown = f"{a[field]:.2f}"
     cell = f"**{shown}%**" if shown == best else f"{shown}%"
     if ci and a.get("wilson_low_pct") is not None and a.get("wilson_high_pct") is not None:
-        cell += f" <sub>{a['wilson_low_pct']:.1f}–{a['wilson_high_pct']:.1f}</sub>"
+        cell += f" <sub>[{a['wilson_low_pct']:.1f}, {a['wilson_high_pct']:.1f}]</sub>"
     return cell
 
 

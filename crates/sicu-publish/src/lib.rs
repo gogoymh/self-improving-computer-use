@@ -674,7 +674,8 @@ fn signed(v: f64) -> String {
 }
 
 /// `field` (a percentage) for every model × procedure: the best of each column in bold (ties at
-/// two decimals both bold) and with `ci` the 95% Wilson interval in small type. A model is measured
+/// two decimals both bold) and with `ci` the 95% Wilson interval in small type as `[lo, hi]`, so
+/// an en dash in a row only ever means a blank cell. A model is measured
 /// with every procedure; an arm missing from the report shows `–`, which
 /// `scripts/check_readme_comparisons.py` rejects. No Δ row: the paired tests are in the text below.
 fn results_table(arms: &Arms, field: &str, ci: bool) -> String {
@@ -708,7 +709,7 @@ fn results_table(arms: &Arms, field: &str, ci: bool) -> String {
                     arm_f64(arms, &arm, "wilson_low_pct"),
                     arm_f64(arms, &arm, "wilson_high_pct"),
                 ) {
-                    cell.push_str(&format!(" <sub>{lo:.1}–{hi:.1}</sub>"));
+                    cell.push_str(&format!(" <sub>[{lo:.1}, {hi:.1}]</sub>"));
                 }
             }
             md.push_str(&format!(" {cell} |"));
@@ -1401,8 +1402,8 @@ mod tests {
         );
         let rows = [
             "| VLX-Decide-2B | – | – | – |",
-            "| d3.1-nano (base) | 54.00% <sub>51.0–57.0</sub> | – | – |",
-            "| **computer-use-2b-v1 (ours)** | **61.00%** <sub>58.0–64.0</sub> | – | – |",
+            "| d3.1-nano (base) | 54.00% <sub>[51.0, 57.0]</sub> | – | – |",
+            "| **computer-use-2b-v1 (ours)** | **61.00%** <sub>[58.0, 64.0]</sub> | – | – |",
             "With every candidate verified, computer-use-2b-v1 scores −1.71 pp against VLX-Decide-2B (30 lost / 12 won, exact McNemar p = 0.0081): VLX-Decide-2B is significantly better.",
         ];
         let at: Vec<usize> = rows.iter().map(|r| card.find(r).expect(r)).collect();
