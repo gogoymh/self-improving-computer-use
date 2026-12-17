@@ -52,6 +52,10 @@ pub struct LayerLoraSettings {
     pub scan_chunk: usize,
     /// Share of the steps with a linearly rising learning rate.
     pub warmup_frac: f64,
+    /// Write every epoch's merged adapters as a `wsp-edit-ir/1` recipe (`epoch-{n}.json`, applied
+    /// with `sicu tune_apply`) here, so an epoch the gate rejects can still be measured.
+    #[serde(default)]
+    pub save_epochs_dir: Option<PathBuf>,
 }
 
 impl Default for LayerLoraSettings {
@@ -68,6 +72,7 @@ impl Default for LayerLoraSettings {
             split_manifest: None,
             scan_chunk: sicu_engine::gdn::DEFAULT_CHUNK,
             warmup_frac: 0.05,
+            save_epochs_dir: None,
         }
     }
 }
@@ -512,7 +517,10 @@ pub fn train_layer_lora(
                 u: f.u,
                 v: f.v,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if let Some(dir) = &settings.save_epochs_dir {
+            save_epoch_recipe(dir, base_dir, mode, epoch + 1, &ops)?;
+        }
         let record = LoraEpoch {
             epoch: epoch + 1,
             mean_loss: loss_sum / n_loss.max(1) as f64,
@@ -577,6 +585,32 @@ pub fn train_layer_lora(
         estimated_peak_bytes: estimated,
         epochs,
     })
+}
+
+/// Write one epoch's adapters as a recipe that `sicu tune_apply` merges into `base_dir`.
+fn save_epoch_recipe(
+    dir: &Path,
+    base_dir: &Path,
+    mode: TuneMode,
+    epoch: usize,
+    ops: &[WeightEditOp],
+) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let base_model = crate::safety::identify_checkpoint(base_dir).unwrap_or_default();
+    let recipe = crate::ir::WeightEditRecipe::new(
+        format!("{}-epoch-{epoch}", mode.as_str()),
+        base_model,
+        format!("{} adapters after epoch {epoch}", mode.as_str()),
+        "sicu-tune",
+        ops.to_vec(),
+    );
+    let path = dir.join(format!("epoch-{epoch}.json"));
+    let tmp = path.with_extension("json.partial");
+    let file = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+    serde_json::to_writer(file, &recipe)?;
+    std::fs::rename(&tmp, &path)?;
+    tracing::info!("lora: wrote epoch {epoch} adapters to {}", path.display());
+    Ok(())
 }
 
 /// The planner's peak for `mode` on `shape`.

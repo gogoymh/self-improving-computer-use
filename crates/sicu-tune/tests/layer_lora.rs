@@ -11,8 +11,8 @@ use sicu_engine::{
     DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel,
 };
 use sicu_tune::{
-    apply_edit_cow, CheckpointEdit, FinetuneConfig, Strategy, TargetFile, TuneConfig, TuneMode,
-    TuneRunner, WeightEditOp,
+    apply_edit_cow, apply_recipe_cow, CheckpointEdit, FinetuneConfig, Strategy, TargetFile,
+    TuneConfig, TuneMode, TuneRunner, WeightEditOp, WeightEditRecipe,
 };
 use std::path::Path;
 
@@ -267,7 +267,9 @@ fn layer_lora_runner_trains_on_train_gates_each_epoch_and_writes_a_loadable_chec
     write_manifest(&manifest, &fit);
 
     let out = tmp.path().join("tuned");
-    let cfg = lora_config(&manifest);
+    let epochs_dir = tmp.path().join("epochs");
+    let mut cfg = lora_config(&manifest);
+    cfg.finetune.layer.save_epochs_dir = Some(epochs_dir.clone());
     let run = TuneRunner::run(&base, &data, &out, &cfg).unwrap();
     assert_eq!(run.plan.chosen, TuneMode::Lora, "{}", run.plan.summary());
     assert!(!run.plan.run_wsp);
@@ -326,6 +328,26 @@ fn layer_lora_runner_trains_on_train_gates_each_epoch_and_writes_a_loadable_chec
         .unwrap()
         .probabilities;
     assert!((p.iter().sum::<f32>() - 1.0).abs() < 1e-4);
+
+    // Every epoch is kept as a recipe, also one the gate rejected, and the adopted epoch's
+    // recipe rebuilds the final weights byte for byte.
+    let model_bytes = |dir: &Path| std::fs::read(dir.join("model.safetensors")).unwrap();
+    for epoch in 1..=2 {
+        let recipe: WeightEditRecipe = serde_json::from_str(
+            &std::fs::read_to_string(epochs_dir.join(format!("epoch-{epoch}.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recipe.ops.len(), lora.adapters);
+        let rebuilt = tmp.path().join(format!("epoch-{epoch}"));
+        assert!(apply_recipe_cow(&base, &rebuilt, &recipe).unwrap().passed);
+        assert_ne!(model_bytes(&rebuilt), model_bytes(&base));
+        if run.layer_lora_epoch == Some(epoch) {
+            assert!(
+                model_bytes(&rebuilt) == model_bytes(&out),
+                "epoch {epoch} differs"
+            );
+        }
+    }
 }
 
 #[test]

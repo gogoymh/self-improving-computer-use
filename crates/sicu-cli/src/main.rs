@@ -183,6 +183,9 @@ enum Commands {
         /// Layer LoRA: train samples per benchmark (default: all)
         #[arg(long)]
         max_train_samples: Option<usize>,
+        /// Layer LoRA: also write every epoch's adapters to DIR/epoch-N.json (a `tune_apply` recipe)
+        #[arg(long)]
+        lora_save_epochs: Option<PathBuf>,
         /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
         #[arg(long)]
         no_test: bool,
@@ -889,6 +892,7 @@ fn main() -> Result<()> {
             verify_weight,
             split_manifest,
             max_train_samples,
+            lora_save_epochs,
             no_test,
             benchmarks,
         } => {
@@ -906,6 +910,7 @@ fn main() -> Result<()> {
                 verify_weight,
                 split_manifest,
                 max_samples_per_benchmark: max_train_samples,
+                save_epochs_dir: lora_save_epochs,
                 ..Default::default()
             };
             if let Some(m) = lora_modules {
