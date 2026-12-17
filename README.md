@@ -93,35 +93,33 @@ Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are
 
 ### What the weight edit adds
 
-Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)), fixed before any score was seen and sharing no sample or screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every model ran once, interleaved on one machine (Apple M5 Max, Metal). Scores are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA. Per-sample outcomes: [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl); summaries and per-benchmark tables: [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
+Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)), fixed before any score was seen and sharing no sample or screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every model ran once, interleaved on one machine (Apple M5 Max, Metal); VLX-Decide-2B with every candidate verified was added on 2026-12-17 on the same machine, rerunning no recorded prediction. Scores are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA. Per-sample outcomes: [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl); summaries and per-benchmark tables: [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
 
-Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured. computer-use-2b-v1 is d3.1-nano plus a rank-64 option pointer, the model `preconquer/computer-use-2b-v1` serves since 2026-12-17.
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure. computer-use-2b-v1 is d3.1-nano plus a rank-64 option pointer, the model `preconquer/computer-use-2b-v1` serves since 2026-12-17.
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
+| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | **89.24%** <sub>87.2–91.0</sub> |
 | d3.1-nano (base) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
-| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
-| Δ vs. d3.1-nano | +3.14† | −1.24 | +0.48 |
+| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | 87.05% <sub>84.9–88.9</sub> |
 
-† significant, exact McNemar p < 0.05 on the 1,050 paired questions. The replaced v1 weights (norm-channel edit) scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
+With every candidate verified, computer-use-2b-v1 scores −2.19 pp against VLX-Decide-2B (66 lost / 43 won, exact McNemar p = 0.0346): VLX-Decide-2B is significantly better. The replaced v1 weights (norm-channel edit) scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
 
-Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:
+Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **63.33%** | 79.56% | – |
-| d3.1-nano (base) | 48.89% | **81.33%** | **82.89%** |
+| VLX-Decide-2B | **63.33%** | 79.56% | **85.56%** |
+| d3.1-nano (base) | 48.89% | **81.33%** | 82.89% |
 | **computer-use-2b-v1 (ours)** | 51.56% | 78.22% | 82.22% |
-| Δ vs. d3.1-nano | +2.67 | −3.11 | −0.67 |
 
-Cost per question, over the models measured with each procedure. For computer-use-2b-v1, shortlist verification takes 0.504× the latency of verifying every candidate and scores −3.62 pp against it (46 lost / 8 won, exact McNemar p < 0.0001); on `val` the same settings cost 0.9 pp.
+Cost per question, over the models measured with each procedure; VLX-Decide-2B's every-candidate latency (1788 ms) comes from its later run, not interleaved with the others. For computer-use-2b-v1, shortlist verification takes 0.504× the latency of verifying every candidate and scores −3.62 pp against it (46 lost / 8 won, exact McNemar p < 0.0001); on `val` the same settings cost 0.9 pp.
 
 | Procedure | Avg passes | Avg latency |
 |---|---:|---:|
 | One pass | 1.00 | 509–515 ms |
 | Shortlist verification | 2.74–4.14 | 849–1166 ms |
-| Every candidate verified | 8.85 | 2122–2130 ms |
+| Every candidate verified | 8.85 | 1788–2130 ms |
 
 computer-use-2b-v1 against d3.1-nano on the same questions:
 
@@ -130,7 +128,7 @@ computer-use-2b-v1 against d3.1-nano on the same questions:
 - **Every candidate verified**: +0.48 pp (14 lost / 19 won, p = 0.4869), not significant.
 - **Shortcut checks**: with instructions swapped between samples, computer-use-2b-v1 scores 21.1% and d3.1-nano 21.4% (−0.29 pp), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
 - **Replaced v1 weights**: their old `+11.52` point margin came from zoom verification, not from the weights; 120 of the 512 edited norm channels did not survive BF16 saving.
-- **Reproduce**: the edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun every model with `sicu confirm_eval`.
+- **Reproduce**: the edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun every model with `sicu confirm_eval` (it resumes per arm, running only the arms a sample still lacks).
 
 <details><summary>History: replaced v1 weights (2026-12-16, mixed procedure)</summary>
 

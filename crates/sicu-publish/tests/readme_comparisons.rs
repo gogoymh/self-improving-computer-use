@@ -1,7 +1,8 @@
 //! README and model cards show results as paper-style tables: columns are inference procedures
 //! (MEMORY.md rule 6), rows are the comparison model, the base, then this model last under its public
-//! name, then a Δ row. The rules live in `scripts/check_readme_comparisons.py`; these tests run it so
-//! `cargo test` fails on an internal arm name, a wrong row order, or a cell that differs from the report.
+//! name, with no Δ row. The rules live in `scripts/check_readme_comparisons.py`; these tests run it so
+//! `cargo test` fails on an internal arm name, a wrong row order, a blank (`–`) model × procedure
+//! cell, or a cell that differs from the report.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -120,18 +121,51 @@ fn matrix_layout_is_enforced() {
     );
     let order = check("order", swapped);
     assert!(order.contains("row 2 must start with `| d3.1-nano (base) |`"));
-    assert!(order.contains("(ours)** → Δ vs. d3.1-nano"));
+    assert!(order.contains("d3.1-nano (base) → **computer-use-2b-v1 (ours)**)"));
 
-    // The Δ row and its significance mark come from the report.
+    // No Δ row under a table: a fourth row fails.
     let delta = check(
         "delta",
         card.replacen(
-            "| Δ vs. d3.1-nano | +3.14† |",
-            "| Δ vs. d3.1-nano | +3.14 |",
+            &format!("{ours_row}\n"),
+            &format!("{ours_row}\n| Δ vs. d3.1-nano | +3.14† | −1.24 | +0.48 |\n"),
             1,
         ),
     );
-    assert!(delta.contains("'+3.14†'"));
+    assert!(delta.contains("a results table has exactly 3 rows"));
+
+    // Every model is measured with every procedure: a blank cell fails (WCD-61).
+    let vlx_row = card
+        .lines()
+        .find(|l| l.starts_with("| VLX-Decide-2B |"))
+        .unwrap();
+    let mut cells: Vec<&str> = vlx_row.trim_matches('|').split('|').collect();
+    let last = cells.len() - 1;
+    cells[last] = " – ";
+    let blank = check(
+        "blank",
+        card.replacen(vlx_row, &format!("|{}|", cells.join("|")), 1),
+    );
+    assert!(blank.contains("`VLX-Decide-2B` full cell is blank"));
+}
+
+/// The committed report holds an arm for every model × procedure cell of the tables.
+#[test]
+fn report_has_every_table_arm() {
+    let report: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root().join("reports/wsp-v2-report.json")).unwrap(),
+    )
+    .unwrap();
+    for (w, label) in sicu_publish::MATRIX_ROWS {
+        for (p, procedure) in sicu_publish::MATRIX_PROCEDURES {
+            let arm = &report["arms"][format!("{w}_{p}")];
+            assert_eq!(
+                arm["sample_count"].as_u64(),
+                Some(1050),
+                "{label} / {procedure} is not measured on all 1,050 confirm samples"
+            );
+        }
+    }
 }
 
 /// The committed v1 card is what `generate_model_card_v2` writes from the

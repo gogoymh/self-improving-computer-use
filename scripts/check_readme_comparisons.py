@@ -5,9 +5,9 @@ Every file with a "What the weight edit adds" section, or with a results header,
 two tables under MATRIX_HEADER (Macro Avg (7) with its 95% Wilson CI, then Holdout (3)). Columns are
 inference procedures (MEMORY.md rule 6: scores are compared only within one procedure); rows are in
 paper order, the comparison model first, then the base, then this model last under its public name,
-then the Δ row (this model minus the base per column, `†` where the paired exact McNemar test of the
-score table has p < 0.05). Every cell must equal the report's arm at two decimals, `–` for an arm that
-was not run, with the best of each column in bold.
+with no Δ row. Every model is measured with every procedure: each model × procedure cell needs its
+arm in the report, a blank cell (`–`) fails, and every cell must equal the report's arm at two
+decimals, with the best of each column in bold.
 
 Internal arm names (`wsp_single`, `base_full`, a row labelled `` `wsp` ``, ...) stay in
 reports/wsp-v2-report.json: any of them in a checked file fails. The model card generator
@@ -29,19 +29,13 @@ MATRIX_ROWS = (
     ("base", "d3.1-nano (base)"),
     ("wsp", "**computer-use-2b-v1 (ours)**"),
 )
-OURS, BASE = "wsp", "base"
-DELTA_LABEL = "Δ vs. d3.1-nano"
 MATRIX_PROCEDURES = ("single", "short", "full")
-# (report field, cells carry the Wilson CI, Δ carries the significance mark): score, then holdout.
-MATRICES = (("macro_overall_pct", True, True), ("macro_holdout_pct", False, False))
+# (report field, cells carry the Wilson CI): score, then holdout.
+MATRICES = (("macro_overall_pct", True), ("macro_holdout_pct", False))
 SECTION = re.compile(r"^#{2,3} What the weight edit adds\s*$")
 INTERNAL_ROW = re.compile(r"^\|\s*`(?:base|wsp|v1|vlx)`")
-ORDER = " → ".join(label for _, label in MATRIX_ROWS) + f" → {DELTA_LABEL}"
-
-
-def fmt_signed(v):
-    s = f"{abs(v):.2f}"
-    return f"−{s}" if v < 0 and s != "0.00" else f"+{s}"
+ORDER = " → ".join(label for _, label in MATRIX_ROWS)
+BLANK = "–"
 
 
 def expected_cell(arms, arm, field, ci, best):
@@ -56,18 +50,10 @@ def expected_cell(arms, arm, field, ci, best):
     return cell
 
 
-def expected_delta(report, proc, field, tested):
-    arms = report["arms"]
-    ours, base = arms.get(f"{OURS}_{proc}", {}).get(field), arms.get(f"{BASE}_{proc}", {}).get(field)
-    if ours is None or base is None:
-        return "–"
-    mark = ""
-    if tested:
-        for c in report.get("paired_comparisons", []):
-            if (c.get("baseline"), c.get("candidate")) == (f"{BASE}_{proc}", f"{OURS}_{proc}") \
-                    and c.get("p_value", 1.0) < 0.05:
-                mark = "†"
-    return fmt_signed(ours - base) + mark
+def missing_arms(arms):
+    """Model × procedure cells of the tables whose arm the report lacks: each is a blank cell."""
+    return [f"{w}_{p}" for w, _ in MATRIX_ROWS for p in MATRIX_PROCEDURES
+            if any(arms.get(f"{w}_{p}", {}).get(f) is None for f, _ in MATRICES)]
 
 
 def column_best(arms, proc, field):
@@ -106,8 +92,8 @@ def check_matrices(rel, lines, report):
         problems.append(f"{rel}: expected {len(MATRICES)} results tables (Macro Avg (7), Holdout (3)) "
                         f"under `{MATRIX_HEADER}`, found {len(starts)}")
         return problems
-    labels = [label for _, label in MATRIX_ROWS] + [DELTA_LABEL]
-    for (field, ci, tested), start in zip(MATRICES, starts):
+    labels = [label for _, label in MATRIX_ROWS]
+    for (field, ci), start in zip(MATRICES, starts):
         if start + 1 >= len(lines) or lines[start + 1].strip() != MATRIX_ALIGN:
             problems.append(f"{rel}:{start + 2}: table alignment row must be `{MATRIX_ALIGN}`")
             continue
@@ -124,11 +110,12 @@ def check_matrices(rel, lines, report):
                 problems.append(f"{rel}:{lineno}: `{label}` row needs {len(MATRIX_PROCEDURES)} procedure cells")
                 continue
             for proc, cell in zip(MATRIX_PROCEDURES, got[1:]):
-                if label == DELTA_LABEL:
-                    want = expected_delta(report, proc, field, tested)
-                else:
-                    weights = MATRIX_ROWS[offset][0]
-                    want = expected_cell(arms, f"{weights}_{proc}", field, ci, best[proc])
+                weights = MATRIX_ROWS[offset][0]
+                if cell == BLANK:
+                    problems.append(f"{rel}:{lineno}: `{label}` {proc} cell is blank (`{BLANK}`); "
+                                    "measure every model with every procedure")
+                    continue
+                want = expected_cell(arms, f"{weights}_{proc}", field, ci, best[proc])
                 if cell != want:
                     problems.append(f"{rel}:{lineno}: `{label}` {proc} {field} cell is {cell!r}, "
                                     f"report says {want!r}")
@@ -158,6 +145,10 @@ def main(argv):
     report = json.loads(REPORT.read_text(encoding="utf-8"))
     files = [Path(p).resolve() for p in argv] or default_files()
     problems, tables = check(files, report)
+    if tables:
+        problems += [f"{REPORT.relative_to(ROOT)}: arms.{arm} is missing, so its table cell would be blank; "
+                     "run it with `sicu confirm_eval` (resume runs only missing arms)"
+                     for arm in missing_arms(report["arms"])]
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

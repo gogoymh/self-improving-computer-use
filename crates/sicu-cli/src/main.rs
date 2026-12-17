@@ -275,7 +275,7 @@ enum Commands {
     #[command(name = "dump_activations", alias = "dump-activations")]
     DumpActivations(dump::DumpArgs),
 
-    /// Run interleaved confirmatory evaluation across all 14 arms and write predictions JSONL
+    /// Run interleaved confirmatory evaluation across all 15 arms and write predictions JSONL
     #[command(name = "confirm_eval", alias = "confirm-eval")]
     ConfirmEval {
         #[arg(long)]
@@ -429,7 +429,8 @@ enum Commands {
     PerfBench(perf_bench::PerfBenchArgs),
 }
 
-/// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present.
+/// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present;
+/// a sample missing some arms (an arm added later, or a run stopped mid-chunk) runs only those arms.
 const CONFIRM_ARMS: &[&str] = &[
     "heur_smallest",
     "heur_largest",
@@ -445,6 +446,55 @@ const CONFIRM_ARMS: &[&str] = &[
     "wsp_swapped",
     "vlx_single",
     "vlx_short",
+    "vlx_full",
+];
+
+/// Inference procedure of one confirmatory model arm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConfirmProc {
+    Single,
+    Short,
+    Full,
+    /// Single pass with another sample's instruction (prior / shortcut probe).
+    Swapped,
+}
+
+/// Model arms in run order per model: base -> v1 -> wsp -> vlx. Every model is measured with every
+/// procedure it is compared on; a model is loaded for a chunk only when one of its arms is missing.
+const CONFIRM_MODEL_ARMS: &[(&str, &[(&str, ConfirmProc)])] = &[
+    (
+        "base",
+        &[
+            ("base_single", ConfirmProc::Single),
+            ("base_short", ConfirmProc::Short),
+            ("base_full", ConfirmProc::Full),
+            ("base_swapped", ConfirmProc::Swapped),
+        ],
+    ),
+    (
+        "v1",
+        &[
+            ("v1_single", ConfirmProc::Single),
+            ("v1_full", ConfirmProc::Full),
+        ],
+    ),
+    (
+        "wsp",
+        &[
+            ("wsp_single", ConfirmProc::Single),
+            ("wsp_short", ConfirmProc::Short),
+            ("wsp_full", ConfirmProc::Full),
+            ("wsp_swapped", ConfirmProc::Swapped),
+        ],
+    ),
+    (
+        "vlx",
+        &[
+            ("vlx_single", ConfirmProc::Single),
+            ("vlx_short", ConfirmProc::Short),
+            ("vlx_full", ConfirmProc::Full),
+        ],
+    ),
 ];
 
 /// Load `wsp_probe` output, either the final JSON object or the resumable JSONL journal.
@@ -503,12 +553,14 @@ fn load_probe_traces(
     Ok((mc, zoom, swapped))
 }
 
-/// Rewrite `path` so it contains only samples that already have every confirmatory arm.
-/// The returned file is positioned at the end for appending the samples still to run.
-fn open_confirm_predictions(
-    path: &Path,
-) -> Result<(std::collections::HashSet<(BenchmarkId, String)>, File)> {
-    use std::collections::HashMap;
+/// Arms already recorded per sample, keyed by (benchmark, sample_id).
+type ConfirmDone =
+    std::collections::HashMap<(BenchmarkId, String), std::collections::HashSet<String>>;
+
+/// Read the arms already in `path` and open it for appending the (sample, arm) pairs still to run.
+/// Lines are kept in their order; the file is rewritten only to drop an unreadable tail or a repeated
+/// (sample, arm), so adding an arm leaves every recorded prediction byte-identical.
+fn open_confirm_predictions(path: &Path) -> Result<(ConfirmDone, File)> {
     use std::io::{BufRead, Write};
 
     if let Some(parent) = path.parent() {
@@ -517,8 +569,9 @@ fn open_confirm_predictions(
         }
     }
 
-    let mut buckets: HashMap<(BenchmarkId, String), HashMap<String, String>> = HashMap::new();
-    let mut order: Vec<(BenchmarkId, String)> = Vec::new();
+    let mut done: ConfirmDone = ConfirmDone::new();
+    let mut kept: Vec<String> = Vec::new();
+    let mut dropped = 0usize;
     if path.is_file() {
         let f = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
         for (i, line) in BufReader::new(f).lines().enumerate() {
@@ -529,6 +582,7 @@ fn open_confirm_predictions(
                         "[confirm_eval] resume stopped at unreadable line {}: {e}",
                         i + 1
                     );
+                    dropped += 1;
                     break;
                 }
             };
@@ -543,50 +597,57 @@ fn open_confirm_predictions(
                         "[confirm_eval] resume dropped unparsable line {}: {e}",
                         i + 1
                     );
+                    dropped += 1;
                     break;
                 }
             };
-            let key = (rec.benchmark, rec.sample_id);
-            if !buckets.contains_key(&key) {
-                order.push(key.clone());
-            }
-            buckets
-                .entry(key)
+            if done
+                .entry((rec.benchmark, rec.sample_id))
                 .or_default()
-                .insert(rec.arm, trimmed.to_string());
-        }
-    }
-
-    let mut done = std::collections::HashSet::new();
-    let mut kept: Vec<String> = Vec::new();
-    for key in &order {
-        let arms = &buckets[key];
-        if CONFIRM_ARMS.iter().all(|arm| arms.contains_key(*arm)) {
-            done.insert(key.clone());
-            for arm in CONFIRM_ARMS {
-                kept.push(arms[*arm].clone());
+                .insert(rec.arm)
+            {
+                kept.push(trimmed.to_string());
+            } else {
+                dropped += 1;
             }
         }
     }
 
-    let tmp = path.with_extension("jsonl.partial");
-    {
-        let mut out =
-            File::create(&tmp).with_context(|| format!("failed to create {}", tmp.display()))?;
-        for line in &kept {
-            writeln!(out, "{line}")?;
+    if dropped > 0 {
+        let tmp = path.with_extension("jsonl.partial");
+        {
+            let mut out = File::create(&tmp)
+                .with_context(|| format!("failed to create {}", tmp.display()))?;
+            for line in &kept {
+                writeln!(out, "{line}")?;
+            }
+            out.sync_all()?;
         }
-        out.sync_all()?;
+        fs::rename(&tmp, path)?;
     }
-    fs::rename(&tmp, path)?;
-    let file = std::fs::OpenOptions::new().append(true).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    let complete = done
+        .values()
+        .filter(|arms| CONFIRM_ARMS.iter().all(|a| arms.contains(*a)))
+        .count();
     eprintln!(
-        "[confirm_eval] resume: {} samples already have all {} arms in {}",
-        done.len(),
+        "[confirm_eval] resume: {} samples already have all {} arms, {} predictions kept, {} dropped in {}",
+        complete,
         CONFIRM_ARMS.len(),
+        kept.len(),
+        dropped,
         path.display()
     );
     Ok((done, file))
+}
+
+/// True when `arm` still has to run for this sample.
+fn confirm_missing(done: &ConfirmDone, sample: &sicu_core::types::EvalSample, arm: &str) -> bool {
+    done.get(&(sample.benchmark, sample.sample_id.clone()))
+        .is_none_or(|arms| !arms.contains(arm))
 }
 
 fn main() -> Result<()> {
@@ -1261,19 +1322,31 @@ fn main() -> Result<()> {
                 datasets.push(ds);
             }
             eprintln!(
-                "[confirm_eval] Loaded {} samples across {} benchmarks. Running 14 arms interleaved (chunk_size={}).",
+                "[confirm_eval] Loaded {} samples across {} benchmarks. {} arms interleaved (chunk_size={}).",
                 items.len(),
                 datasets.len(),
+                CONFIRM_ARMS.len(),
                 chunk_size
             );
 
             let (done, out_file) = open_confirm_predictions(&predictions_out)?;
             let before = items.len();
             items.retain(|(_, sample, _)| {
-                !done.contains(&(sample.benchmark, sample.sample_id.clone()))
+                CONFIRM_ARMS
+                    .iter()
+                    .any(|arm| confirm_missing(&done, sample, arm))
             });
+            for arm in CONFIRM_ARMS {
+                let missing = items
+                    .iter()
+                    .filter(|(_, s, _)| confirm_missing(&done, s, arm))
+                    .count();
+                if missing > 0 {
+                    eprintln!("[confirm_eval] {arm}: {missing} samples to run");
+                }
+            }
             eprintln!(
-                "[confirm_eval] {} of {} samples still to run.",
+                "[confirm_eval] {} of {} samples still miss an arm.",
                 items.len(),
                 before
             );
@@ -1292,6 +1365,9 @@ fn main() -> Result<()> {
                     ("heur_smallest", BoxHeuristic::Smallest),
                     ("heur_largest", BoxHeuristic::Largest),
                 ] {
+                    if !confirm_missing(&done, sample, arm) {
+                        continue;
+                    }
                     let rec = PredictionRecord {
                         benchmark: sample.benchmark,
                         sample_id: sample.sample_id.clone(),
@@ -1316,18 +1392,36 @@ fn main() -> Result<()> {
                     total_chunks,
                     chunk.len()
                 );
-
-                // Base model arms: base_single, base_short, base_full, base_swapped
-                {
-                    let eng = DecisionEngine::load(&base_model_dir, eng_opts.clone())?;
+                for (model, arms) in CONFIRM_MODEL_ARMS {
+                    let needed = chunk.iter().any(|(_, s, _)| {
+                        arms.iter().any(|(arm, _)| confirm_missing(&done, s, arm))
+                    });
+                    if !needed {
+                        continue;
+                    }
+                    let model_dir = match *model {
+                        "base" => &base_model_dir,
+                        "v1" => &v1_model_dir,
+                        "wsp" => &wsp_model_dir,
+                        _ => &vlx_model_dir,
+                    };
+                    eprintln!(
+                        "[confirm_eval] loading {model} from {}",
+                        model_dir.display()
+                    );
+                    let eng = DecisionEngine::load(model_dir, eng_opts.clone())?;
                     for (ds_idx, sample, swapped) in chunk {
                         let base_dir = &datasets[*ds_idx].base_dir;
-                        for (arm, s, cfg) in [
-                            ("base_single", sample, &single_cfg),
-                            ("base_short", sample, &short_cfg),
-                            ("base_full", sample, &full_cfg),
-                            ("base_swapped", swapped, &single_cfg),
-                        ] {
+                        for (arm, proc) in arms.iter() {
+                            if !confirm_missing(&done, sample, arm) {
+                                continue;
+                            }
+                            let (s, cfg) = match proc {
+                                ConfirmProc::Single => (sample, &single_cfg),
+                                ConfirmProc::Short => (sample, &short_cfg),
+                                ConfirmProc::Full => (sample, &full_cfg),
+                                ConfirmProc::Swapped => (swapped, &single_cfg),
+                            };
                             eng.clear_caches();
                             let out = evaluate_single_sample(&eng, s, base_dir, cfg)?;
                             let rec = PredictionRecord {
@@ -1343,78 +1437,6 @@ fn main() -> Result<()> {
                     }
                     drop(eng);
                 }
-
-                // v1 model arms: v1_single, v1_full
-                {
-                    let eng = DecisionEngine::load(&v1_model_dir, eng_opts.clone())?;
-                    for (ds_idx, sample, _) in chunk {
-                        let base_dir = &datasets[*ds_idx].base_dir;
-                        for (arm, cfg) in [("v1_single", &single_cfg), ("v1_full", &full_cfg)] {
-                            eng.clear_caches();
-                            let out = evaluate_single_sample(&eng, sample, base_dir, cfg)?;
-                            let rec = PredictionRecord {
-                                benchmark: sample.benchmark,
-                                sample_id: sample.sample_id.clone(),
-                                arm: arm.to_string(),
-                                correct: out.is_correct,
-                                forward_passes: out.forward_passes,
-                                latency_ms: out.output.latency_ms,
-                            };
-                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
-                        }
-                    }
-                    drop(eng);
-                }
-
-                // wsp (v2) model arms: wsp_single, wsp_short, wsp_full, wsp_swapped
-                {
-                    let eng = DecisionEngine::load(&wsp_model_dir, eng_opts.clone())?;
-                    for (ds_idx, sample, swapped) in chunk {
-                        let base_dir = &datasets[*ds_idx].base_dir;
-                        for (arm, s, cfg) in [
-                            ("wsp_single", sample, &single_cfg),
-                            ("wsp_short", sample, &short_cfg),
-                            ("wsp_full", sample, &full_cfg),
-                            ("wsp_swapped", swapped, &single_cfg),
-                        ] {
-                            eng.clear_caches();
-                            let out = evaluate_single_sample(&eng, s, base_dir, cfg)?;
-                            let rec = PredictionRecord {
-                                benchmark: sample.benchmark,
-                                sample_id: sample.sample_id.clone(),
-                                arm: arm.to_string(),
-                                correct: out.is_correct,
-                                forward_passes: out.forward_passes,
-                                latency_ms: out.output.latency_ms,
-                            };
-                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
-                        }
-                    }
-                    drop(eng);
-                }
-
-                // VLX baseline arms: vlx_single, vlx_short
-                {
-                    let eng = DecisionEngine::load(&vlx_model_dir, eng_opts.clone())?;
-                    for (ds_idx, sample, _) in chunk {
-                        let base_dir = &datasets[*ds_idx].base_dir;
-                        for (arm, cfg) in [("vlx_single", &single_cfg), ("vlx_short", &short_cfg)] {
-                            eng.clear_caches();
-                            let out = evaluate_single_sample(&eng, sample, base_dir, cfg)?;
-                            let rec = PredictionRecord {
-                                benchmark: sample.benchmark,
-                                sample_id: sample.sample_id.clone(),
-                                arm: arm.to_string(),
-                                correct: out.is_correct,
-                                forward_passes: out.forward_passes,
-                                latency_ms: out.output.latency_ms,
-                            };
-                            writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
-                        }
-                    }
-                    drop(eng);
-                }
-
                 writer.flush()?;
             }
             println!(
@@ -1797,4 +1819,72 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod confirm_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn every_confirm_arm_has_one_runner() {
+        let mut planned: Vec<&str> = vec!["heur_smallest", "heur_largest"];
+        for (_, arms) in CONFIRM_MODEL_ARMS {
+            planned.extend(arms.iter().map(|(arm, _)| *arm));
+        }
+        let mut want: Vec<&str> = CONFIRM_ARMS.to_vec();
+        planned.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(planned, want);
+    }
+
+    #[test]
+    fn every_table_model_runs_every_table_procedure() {
+        // README rows: VLX-Decide-2B, d3.1-nano (base), computer-use-2b-v1 (ours); no blank cell.
+        for model in ["vlx", "base", "wsp"] {
+            let arms = CONFIRM_MODEL_ARMS
+                .iter()
+                .find(|(m, _)| *m == model)
+                .map(|(_, a)| *a)
+                .unwrap();
+            for proc in [ConfirmProc::Single, ConfirmProc::Short, ConfirmProc::Full] {
+                assert!(
+                    arms.iter().any(|(_, p)| *p == proc),
+                    "{model} misses {proc:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resume_keeps_recorded_arms_and_runs_only_the_new_one() {
+        let dir = std::env::temp_dir().join(format!("sicu-confirm-resume-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preds.jsonl");
+        let mut body = String::new();
+        for arm in CONFIRM_ARMS.iter().filter(|a| **a != "vlx_full") {
+            body.push_str(&format!(
+                "{{\"benchmark\":\"ScreenSpotV2\",\"sample_id\":\"s1\",\"arm\":\"{arm}\",\"correct\":true,\"forward_passes\":1,\"latency_ms\":1.5}}\n"
+            ));
+        }
+        fs::write(&path, &body).unwrap();
+
+        let (done, mut file) = open_confirm_predictions(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            body,
+            "recorded lines must stay byte-identical"
+        );
+        let arms = &done[&(BenchmarkId::ScreenSpotV2, "s1".to_string())];
+        assert_eq!(arms.len(), CONFIRM_ARMS.len() - 1);
+        assert!(!arms.contains("vlx_full"));
+
+        writeln!(file, "{{\"benchmark\":\"ScreenSpotV2\",\"sample_id\":\"s1\",\"arm\":\"vlx_full\",\"correct\":false,\"forward_passes\":9,\"latency_ms\":2.0}}").unwrap();
+        drop(file);
+        let (done, _) = open_confirm_predictions(&path).unwrap();
+        assert!(CONFIRM_ARMS
+            .iter()
+            .all(|a| done[&(BenchmarkId::ScreenSpotV2, "s1".to_string())].contains(*a)));
+        fs::remove_dir_all(&dir).ok();
+    }
 }

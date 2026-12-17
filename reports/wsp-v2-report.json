@@ -1,6 +1,6 @@
 {
   "schema_version": "wsp-experiment-report/2",
-  "generated_at_utc": "2026-12-16T15:38:04.646227+00:00",
+  "generated_at_utc": "2026-12-17T08:50:24.593346+00:00",
   "split_manifest_path": "reports/split-manifest-v2.json",
   "predictions_path": "reports/wsp-v2-predictions.jsonl",
   "recipe_path": "recipes/wsp-v2-recipe.json",
@@ -1506,6 +1506,83 @@
         }
       }
     },
+    "vlx_full": {
+      "sample_count": 1050,
+      "correct_count": 937,
+      "micro_accuracy_pct": 89.238,
+      "macro_overall_pct": 89.238,
+      "macro_exploration_pct": 92.0,
+      "macro_holdout_pct": 85.556,
+      "wilson_low_pct": 87.219,
+      "wilson_high_pct": 90.972,
+      "avg_forward_passes": 8.85,
+      "avg_latency_ms": 1788.15,
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "sample_count": 150,
+          "correct_count": 134,
+          "accuracy_pct": 89.333,
+          "wilson_low_pct": 83.375,
+          "wilson_high_pct": 93.327,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 1875.37
+        },
+        "OSWorldG": {
+          "sample_count": 150,
+          "correct_count": 138,
+          "accuracy_pct": 92.0,
+          "wilson_low_pct": 86.538,
+          "wilson_high_pct": 95.365,
+          "avg_forward_passes": 7.993,
+          "avg_latency_ms": 1786.79
+        },
+        "OmniAct": {
+          "sample_count": 150,
+          "correct_count": 119,
+          "accuracy_pct": 79.333,
+          "wilson_low_pct": 72.161,
+          "wilson_high_pct": 85.041,
+          "avg_forward_passes": 8.96,
+          "avg_latency_ms": 1830.45
+        },
+        "ScreenSpotPro": {
+          "sample_count": 150,
+          "correct_count": 135,
+          "accuracy_pct": 90.0,
+          "wilson_low_pct": 84.157,
+          "wilson_high_pct": 93.846,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 1887.37
+        },
+        "ScreenSpotV2": {
+          "sample_count": 150,
+          "correct_count": 145,
+          "accuracy_pct": 96.667,
+          "wilson_low_pct": 92.435,
+          "wilson_high_pct": 98.568,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 1656.38
+        },
+        "UiVision": {
+          "sample_count": 150,
+          "correct_count": 127,
+          "accuracy_pct": 84.667,
+          "wilson_low_pct": 78.042,
+          "wilson_high_pct": 89.56,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 1627.07
+        },
+        "VenusBenchGd": {
+          "sample_count": 150,
+          "correct_count": 139,
+          "accuracy_pct": 92.667,
+          "wilson_low_pct": 87.346,
+          "wilson_high_pct": 95.856,
+          "avg_forward_passes": 9.0,
+          "avg_latency_ms": 1853.65
+        }
+      }
+    },
     "vlx_short": {
       "sample_count": 1050,
       "correct_count": 887,
@@ -2125,6 +2202,36 @@
       "p_value": 0.39152830513194203,
       "significant_improvement": false,
       "verdict": "no statistically significant difference"
+    },
+    {
+      "baseline": "vlx_full",
+      "candidate": "wsp_full",
+      "pairs": 1050,
+      "only_baseline_correct": 66,
+      "only_candidate_correct": 43,
+      "macro_baseline_pct": 89.238,
+      "macro_candidate_pct": 87.048,
+      "macro_delta_pp": -2.19,
+      "p_value": 0.03461537053818671,
+      "significant_improvement": false,
+      "verdict": "statistically significant regression"
+    },
+    {
+      "baseline": "vlx_full",
+      "candidate": "base_full",
+      "pairs": 1050,
+      "only_baseline_correct": 71,
+      "only_candidate_correct": 43,
+      "macro_baseline_pct": 89.238,
+      "macro_candidate_pct": 86.571,
+      "macro_delta_pp": -2.667,
+      "p_value": 0.011118593448764594,
+      "significant_improvement": false,
+      "verdict": "statistically significant regression"
     }
-  ]
+  ],
+  "arm_run_notes": {
+    "interleaved": "every arm except vlx_full ran once on 2026-12-16, models interleaved per 64-sample chunk on one Apple M5 Max (Metal)",
+    "vlx_full": "added on 2026-12-17 on the same machine and split with the same full settings; resumed per arm, so no recorded prediction was rerun"
+  }
 }

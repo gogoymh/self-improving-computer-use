@@ -39,35 +39,33 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
 
 ## What the weight edit adds
 
-Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.
+Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine; VLX-Decide-2B with every candidate verified was added afterwards on the same machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.
 
-Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured.
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure.
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | – |
+| VLX-Decide-2B | **68.86%** <sub>66.0–71.6</sub> | 84.48% <sub>82.2–86.5</sub> | **89.24%** <sub>87.2–91.0</sub> |
 | d3.1-nano (base) | 55.71% <sub>52.7–58.7</sub> | **84.67%** <sub>82.4–86.7</sub> | 86.57% <sub>84.4–88.5</sub> |
-| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | **87.05%** <sub>84.9–88.9</sub> |
-| Δ vs. d3.1-nano | +3.14† | −1.24 | +0.48 |
+| **computer-use-2b-v1 (ours)** | 58.86% <sub>55.9–61.8</sub> | 83.43% <sub>81.1–85.6</sub> | 87.05% <sub>84.9–88.9</sub> |
 
-† significant, exact McNemar p < 0.05 on the 1,050 paired questions.
+With every candidate verified, computer-use-2b-v1 scores −2.19 pp against VLX-Decide-2B (66 lost / 43 won, exact McNemar p = 0.0346): VLX-Decide-2B is significantly better.
 
-Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:
+Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **63.33%** | 79.56% | – |
-| d3.1-nano (base) | 48.89% | **81.33%** | **82.89%** |
+| VLX-Decide-2B | **63.33%** | 79.56% | **85.56%** |
+| d3.1-nano (base) | 48.89% | **81.33%** | 82.89% |
 | **computer-use-2b-v1 (ours)** | 51.56% | 78.22% | 82.22% |
-| Δ vs. d3.1-nano | +2.67 | −3.11 | −0.67 |
 
-Cost per question, over the models measured with each procedure:
+Cost per question, over the models measured with each procedure. VLX-Decide-2B's every-candidate latency comes from its later run, not interleaved with the others:
 
 | Procedure | Avg passes | Avg latency |
 |---|---:|---:|
 | One pass | 1.00 | 509–515 ms |
 | Shortlist verification | 2.74–4.14 | 849–1166 ms |
-| Every candidate verified | 8.85 | 2122–2130 ms |
+| Every candidate verified | 8.85 | 1788–2130 ms |
 
 For computer-use-2b-v1, shortlist verification scores −3.62 pp against verifying every candidate (significant regression, exact McNemar p < 0.0001).
 

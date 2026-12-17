@@ -645,9 +645,6 @@ pub const MATRIX_ROWS: [(&str, &str); 3] = [
     ("wsp", "**computer-use-2b-v1 (ours)**"),
 ];
 
-/// Label of the row under the results tables: this model minus the base, per procedure.
-pub const DELTA_LABEL: &str = "Δ vs. d3.1-nano";
-
 /// Columns of the results tables: arm-name suffix and the procedure's public name.
 pub const MATRIX_PROCEDURES: [(&str, &str); 3] = [
     ("single", "One pass"),
@@ -676,24 +673,11 @@ fn signed(v: f64) -> String {
     }
 }
 
-/// Exact McNemar p of the paired comparison `baseline` → `candidate`, if the report has it.
-fn comparison_p(comps: &[serde_json::Value], baseline: &str, candidate: &str) -> Option<f64> {
-    find_comparison(comps, baseline, candidate)?
-        .get("p_value")?
-        .as_f64()
-}
-
 /// `field` (a percentage) for every model × procedure: the best of each column in bold (ties at
-/// two decimals both bold), `–` where the arm was not run, and with `ci` the 95% Wilson interval in
-/// small type. The last row is this model minus the base; with `tested`, `†` marks a column whose
-/// paired exact McNemar test has p < 0.05.
-fn results_table(
-    arms: &Arms,
-    comps: &[serde_json::Value],
-    field: &str,
-    ci: bool,
-    tested: bool,
-) -> String {
+/// two decimals both bold) and with `ci` the 95% Wilson interval in small type. A model is measured
+/// with every procedure; an arm missing from the report shows `–`, which
+/// `scripts/check_readme_comparisons.py` rejects. No Δ row: the paired tests are in the text below.
+fn results_table(arms: &Arms, field: &str, ci: bool) -> String {
     let mut md = format!("{MATRIX_HEADER}\n|---|---:|---:|---:|\n");
     let best: Vec<Option<String>> = MATRIX_PROCEDURES
         .iter()
@@ -731,22 +715,6 @@ fn results_table(
         }
         md.push('\n');
     }
-    md.push_str(&format!("| {DELTA_LABEL} |"));
-    for (p, _) in MATRIX_PROCEDURES {
-        let (base, ours) = (format!("base_{p}"), format!("wsp_{p}"));
-        match (arm_f64(arms, &ours, field), arm_f64(arms, &base, field)) {
-            (Some(o), Some(b)) => {
-                let mark = tested && comparison_p(comps, &base, &ours).is_some_and(|p| p < 0.05);
-                md.push_str(&format!(
-                    " {}{} |",
-                    signed(o - b),
-                    if mark { "†" } else { "" }
-                ));
-            }
-            _ => md.push_str(" – |"),
-        }
-    }
-    md.push('\n');
     md
 }
 
@@ -794,6 +762,36 @@ fn find_comparison<'a>(
         c.get("baseline").and_then(|v| v.as_str()) == Some(baseline)
             && c.get("candidate").and_then(|v| v.as_str()) == Some(candidate)
     })
+}
+
+/// `a lost / b won` for the candidate of one paired comparison.
+fn lost_won(c: &serde_json::Value) -> Option<String> {
+    let lost = c.get("only_baseline_correct")?.as_u64()?;
+    let won = c.get("only_candidate_correct")?.as_u64()?;
+    Some(format!("{lost} lost / {won} won, "))
+}
+
+/// The line under the score table: this model against the comparison model when every candidate
+/// is verified, read from the paired test in the report, whichever way it came out.
+fn versus_comparison_model_sentence(comps: &[serde_json::Value]) -> String {
+    let Some(c) = find_comparison(comps, "vlx_full", "wsp_full") else {
+        return String::new();
+    };
+    let (delta, _, pv) = comparison_parts(c);
+    let significant = c
+        .get("p_value")
+        .and_then(|v| v.as_f64())
+        .is_some_and(|p| p < 0.05);
+    let verdict = match (significant, delta < 0.0) {
+        (true, true) => "VLX-Decide-2B is significantly better",
+        (true, false) => "computer-use-2b-v1 is significantly better",
+        _ => "not significant",
+    };
+    format!(
+        "With every candidate verified, computer-use-2b-v1 scores {} pp against VLX-Decide-2B ({}exact McNemar {pv}): {verdict}.",
+        signed(delta),
+        lost_won(c).unwrap_or_default()
+    )
 }
 
 /// `(delta pp, short verdict, "p = …")` of one paired comparison.
@@ -892,20 +890,21 @@ fn weight_edit_section(v2_report: &serde_json::Value) -> String {
         .unwrap_or(&[]);
     let mut md = String::from(
         "## What the weight edit adds\n\n\
-Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
-Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column; `–` was not measured.\n\n",
+Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine; VLX-Decide-2B with every candidate verified was added afterwards on the same machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure.\n\n",
     );
-    md.push_str(&results_table(arms, comps, "macro_overall_pct", true, true));
-    md.push_str("\n† significant, exact McNemar p < 0.05 on the 1,050 paired questions.\n");
-    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout; Δ here is not significance-tested:\n\n");
-    md.push_str(&results_table(
-        arms,
-        comps,
-        "macro_holdout_pct",
-        false,
-        false,
-    ));
-    md.push_str("\nCost per question, over the models measured with each procedure:\n\n");
+    md.push_str(&results_table(arms, "macro_overall_pct", true));
+    let versus = versus_comparison_model_sentence(comps);
+    if !versus.is_empty() {
+        md.push_str(&format!("\n{versus}\n"));
+    }
+    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:\n\n");
+    md.push_str(&results_table(arms, "macro_holdout_pct", false));
+    md.push_str(if v2_report.pointer("/arm_run_notes/vlx_full").is_some() {
+        "\nCost per question, over the models measured with each procedure. VLX-Decide-2B's every-candidate latency comes from its later run, not interleaved with the others:\n\n"
+    } else {
+        "\nCost per question, over the models measured with each procedure:\n\n"
+    });
     md.push_str(&procedure_cost_table(arms));
     if let Some(c) = find_comparison(comps, "wsp_full", "wsp_short") {
         let (delta, verdict, pv) = comparison_parts(c);
@@ -1388,12 +1387,13 @@ mod tests {
                 "wsp_single": {"macro_overall_pct": 61.0, "micro_accuracy_pct": 61.0, "wilson_low_pct": 58.0, "wilson_high_pct": 64.0, "macro_holdout_pct": 55.0, "avg_forward_passes": 1.0, "avg_latency_ms": 470.0}
             },
             "paired_comparisons": [
-                {"baseline": "base_single", "candidate": "wsp_single", "macro_delta_pp": 7.0, "p_value": 0.0001, "verdict": "statistically significant improvement"}
+                {"baseline": "base_single", "candidate": "wsp_single", "macro_delta_pp": 7.0, "p_value": 0.0001, "verdict": "statistically significant improvement"},
+                {"baseline": "vlx_full", "candidate": "wsp_full", "only_baseline_correct": 30, "only_candidate_correct": 12, "macro_delta_pp": -1.71, "p_value": 0.0081, "verdict": "statistically significant regression"}
             ]
         });
         let card = generate_model_card_v2("preconquer/computer-use-2b-v1", "apache-2.0", &v2, None);
         assert!(card.contains("## What the weight edit adds"));
-        // Paper layout: comparison model, base, then this model last under its public name, then Δ.
+        // Paper layout: comparison model, base, then this model last under its public name; no Δ row.
         assert_eq!(
             card.matches(MATRIX_HEADER).count(),
             2,
@@ -1403,12 +1403,14 @@ mod tests {
             "| VLX-Decide-2B | – | – | – |",
             "| d3.1-nano (base) | 54.00% <sub>51.0–57.0</sub> | – | – |",
             "| **computer-use-2b-v1 (ours)** | **61.00%** <sub>58.0–64.0</sub> | – | – |",
-            "| Δ vs. d3.1-nano | +7.00† | – | – |",
+            "With every candidate verified, computer-use-2b-v1 scores −1.71 pp against VLX-Decide-2B (30 lost / 12 won, exact McNemar p = 0.0081): VLX-Decide-2B is significantly better.",
         ];
         let at: Vec<usize> = rows.iter().map(|r| card.find(r).expect(r)).collect();
         assert!(at.windows(2).all(|w| w[0] < w[1]), "row order: {at:?}");
-        // Holdout: same rows; its Δ has no significance test, so no dagger.
-        assert!(card.contains("| **computer-use-2b-v1 (ours)** | **55.00%** | – | – |\n| Δ vs. d3.1-nano | +5.00 | – | – |"));
+        // Holdout: same rows, ours last, nothing after it.
+        assert!(card.contains("| **computer-use-2b-v1 (ours)** | **55.00%** | – | – |\n\n"));
+        assert!(!card.contains("Δ vs."));
+        assert!(!card.contains('†'));
         assert!(card.contains("| One pass | 1.00 | 470 ms |"));
         assert!(card.contains("- **One pass**: +7.00 pp, significant (exact McNemar p = 0.0001)."));
         for internal in [
