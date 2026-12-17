@@ -719,6 +719,123 @@ fn results_table(arms: &Arms, field: &str, ci: bool) -> String {
     md
 }
 
+/// Columns of the per-benchmark table: the benchmark's key in the report's `arms[*].benchmarks`,
+/// its public name, and whether it is a holdout benchmark (never used for fitting, marked `*`).
+pub const BENCHMARK_COLUMNS: [(&str, &str, bool); 7] = [
+    ("ScreenSpotV2", "ScreenSpot-v2", false),
+    ("ScreenSpotPro", "ScreenSpot-Pro", false),
+    ("OSWorldG", "OSWorld-G", false),
+    ("MultimodalMind2Web", "Mind2Web", false),
+    ("UiVision", "UI-Vision", true),
+    ("VenusBenchGd", "VenusBench-GD", true),
+    ("OmniAct", "OmniAct", true),
+];
+
+/// Header row of the per-benchmark table. `scripts/check_readme_comparisons.py` checks it.
+pub fn benchmark_header() -> String {
+    let mut md = String::from("| Model |");
+    for (_, label, holdout) in BENCHMARK_COLUMNS {
+        md.push_str(&format!(" {label}{} |", if holdout { "*" } else { "" }));
+    }
+    md.push_str(" Avg |");
+    md
+}
+
+fn benchmark_f64(arms: &Arms, arm: &str, bench: &str, field: &str) -> Option<f64> {
+    arms.get(arm)?
+        .get("benchmarks")?
+        .get(bench)?
+        .get(field)?
+        .as_f64()
+}
+
+/// One row of the per-benchmark table: accuracy % per benchmark at one decimal, then Avg (the
+/// report's Macro Avg (7)). `None` when the report lacks any of its cells, so no row is blank.
+fn benchmark_values(arms: &Arms, arm: &str) -> Option<Vec<f64>> {
+    let mut values = BENCHMARK_COLUMNS
+        .iter()
+        .map(|(b, _, _)| benchmark_f64(arms, arm, b, "accuracy_pct"))
+        .collect::<Option<Vec<f64>>>()?;
+    values.push(arm_f64(arms, arm, "macro_overall_pct")?);
+    Some(values)
+}
+
+/// The per-benchmark table under the score table: one bold separator row per procedure, then the
+/// comparison model, the base and this model last, each cell an accuracy % at one decimal with the
+/// best of its column within the procedure in bold (ties at one decimal both bold). A procedure
+/// whose arms the report lacks is left out rather than shown with blank cells.
+fn benchmark_table(arms: &Arms) -> String {
+    let mut md = benchmark_header();
+    md.push_str(&format!(
+        "\n|---|{}\n",
+        "---:|".repeat(BENCHMARK_COLUMNS.len() + 1)
+    ));
+    for (p, procedure) in MATRIX_PROCEDURES {
+        let rows: Option<Vec<(&str, Vec<f64>)>> = MATRIX_ROWS
+            .iter()
+            .map(|(w, label)| Some((*label, benchmark_values(arms, &format!("{w}_{p}"))?)))
+            .collect();
+        let Some(rows) = rows else { continue };
+        md.push_str(&format!(
+            "| **{procedure}** |{}\n",
+            " |".repeat(BENCHMARK_COLUMNS.len() + 1)
+        ));
+        let best: Vec<String> = (0..=BENCHMARK_COLUMNS.len())
+            .map(|i| {
+                let v = rows
+                    .iter()
+                    .map(|(_, v)| v[i])
+                    .fold(f64::NEG_INFINITY, f64::max);
+                format!("{v:.1}")
+            })
+            .collect();
+        for (label, values) in rows {
+            md.push_str(&format!("| {label} |"));
+            for (v, best) in values.iter().zip(&best) {
+                let shown = format!("{v:.1}");
+                if &shown == best {
+                    md.push_str(&format!(" **{shown}** |"));
+                } else {
+                    md.push_str(&format!(" {shown} |"));
+                }
+            }
+            md.push('\n');
+        }
+    }
+    md
+}
+
+/// The line above the per-benchmark table, with the per-benchmark sample count read from the
+/// report (`n = 150` on the confirm split).
+fn benchmark_table_intro(arms: &Arms) -> String {
+    let counts: Vec<u64> = MATRIX_ROWS
+        .iter()
+        .flat_map(|(w, _)| {
+            MATRIX_PROCEDURES
+                .iter()
+                .map(move |(p, _)| format!("{w}_{p}"))
+        })
+        .flat_map(|arm| {
+            BENCHMARK_COLUMNS
+                .iter()
+                .filter_map(|(b, _, _)| benchmark_f64(arms, &arm, b, "sample_count"))
+                .collect::<Vec<_>>()
+        })
+        .map(|n| n as u64)
+        .collect();
+    let n = match counts.first() {
+        Some(&n) if counts.iter().all(|&c| c == n) => format!(", n = {n} per benchmark"),
+        _ => String::new(),
+    };
+    format!(
+        "Per benchmark: accuracy (%){n}. Avg is Macro Avg (7). Rows are grouped by procedure; bold is the best in its column within a procedure.\n"
+    )
+}
+
+/// What sits under the per-benchmark table: the holdout footnote and why GUI-360° is missing.
+pub const BENCHMARK_TABLE_NOTES: &str = "\\* Holdout benchmark, never used for fitting the weights.\n\n\
+GUI-360°, in the earlier `test` split, is not in the confirm split: its samples have no screenshots, and every confirm sample needs a real one (`scripts/prepare_v2_dataset.py`).\n";
+
 /// `lo–hi` at `prec` decimals, or one value when the range collapses at that precision.
 fn value_range(values: &[f64], prec: usize, unit: &str) -> String {
     let lo = values.iter().copied().fold(f64::INFINITY, f64::min);
@@ -899,7 +1016,10 @@ Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inf
     if !versus.is_empty() {
         md.push_str(&format!("\n{versus}\n"));
     }
-    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:\n\n");
+    md.push_str(&format!("\n{}\n", benchmark_table_intro(arms)));
+    md.push_str(&benchmark_table(arms));
+    md.push_str(&format!("\n{BENCHMARK_TABLE_NOTES}"));
+    md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), in the Macro Avg (7) layout:\n\n");
     md.push_str(&results_table(arms, "macro_holdout_pct", false));
     md.push_str(if v2_report.pointer("/arm_run_notes/vlx_full").is_some() {
         "\nCost per question, over the models measured with each procedure. VLX-Decide-2B's every-candidate latency comes from its later run, not interleaved with the others:\n\n"
@@ -1438,5 +1558,59 @@ mod tests {
         assert!(card.contains("**`preconquer/computer-use-2b-v1`**"));
         assert!(!card.contains(concat!("computer-use-2b", "-v2")));
         assert!(!card.contains("ignores that file"));
+    }
+
+    /// The per-benchmark table: a bold separator per procedure, ours last in each group, one
+    /// decimal, bold best per column within a group (ties both bold), and a procedure with an
+    /// unmeasured model left out instead of shown with blank cells.
+    #[test]
+    fn benchmark_table_groups_by_procedure_with_ours_last() {
+        let arm = |accs: [f64; 7], avg: f64| {
+            let keys = BENCHMARK_COLUMNS.map(|(k, _, _)| k);
+            let benchmarks: serde_json::Map<String, serde_json::Value> = keys
+                .iter()
+                .zip(accs)
+                .map(|(k, a)| {
+                    (
+                        k.to_string(),
+                        serde_json::json!({"sample_count": 150, "accuracy_pct": a}),
+                    )
+                })
+                .collect();
+            serde_json::json!({"macro_overall_pct": avg, "benchmarks": benchmarks})
+        };
+        let mut arms = Arms::new();
+        arms.insert(
+            "vlx_single".into(),
+            arm([80.0, 57.333, 76.0, 78.667, 57.333, 74.667, 58.0], 68.857),
+        );
+        arms.insert(
+            "base_single".into(),
+            arm([68.0, 42.0, 65.333, 68.0, 38.667, 57.333, 50.667], 55.714),
+        );
+        arms.insert(
+            "wsp_single".into(),
+            arm([80.04, 48.0, 66.667, 73.333, 44.0, 58.667, 52.0], 60.387),
+        );
+        arms.insert("base_full".into(), arm([97.333; 7], 97.333));
+        arms.insert("wsp_full".into(), arm([96.667; 7], 96.667));
+
+        assert_eq!(
+            benchmark_header(),
+            "| Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |"
+        );
+        assert_eq!(
+            benchmark_table(&arms),
+            "| Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |\n\
+|---|---:|---:|---:|---:|---:|---:|---:|---:|\n\
+| **One pass** | | | | | | | | |\n\
+| VLX-Decide-2B | **80.0** | **57.3** | **76.0** | **78.7** | **57.3** | **74.7** | **58.0** | **68.9** |\n\
+| d3.1-nano (base) | 68.0 | 42.0 | 65.3 | 68.0 | 38.7 | 57.3 | 50.7 | 55.7 |\n\
+| **computer-use-2b-v1 (ours)** | **80.0** | 48.0 | 66.7 | 73.3 | 44.0 | 58.7 | 52.0 | 60.4 |\n"
+        );
+        assert_eq!(
+            benchmark_table_intro(&arms),
+            "Per benchmark: accuracy (%), n = 150 per benchmark. Avg is Macro Avg (7). Rows are grouped by procedure; bold is the best in its column within a procedure.\n"
+        );
     }
 }

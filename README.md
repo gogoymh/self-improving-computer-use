@@ -105,7 +105,28 @@ Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inf
 
 With every candidate verified, computer-use-2b-v1 scores −2.19 pp against VLX-Decide-2B (66 lost / 43 won, exact McNemar p = 0.0346): VLX-Decide-2B is significantly better. The replaced v1 weights (norm-channel edit) scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
 
-Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), same layout:
+Per benchmark: accuracy (%), n = 150 per benchmark. Avg is Macro Avg (7). Rows are grouped by procedure; bold is the best in its column within a procedure.
+
+| Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **One pass** | | | | | | | | |
+| VLX-Decide-2B | **80.0** | **57.3** | **76.0** | **78.7** | **57.3** | **74.7** | **58.0** | **68.9** |
+| d3.1-nano (base) | 68.0 | 42.0 | 65.3 | 68.0 | 38.7 | 57.3 | 50.7 | 55.7 |
+| **computer-use-2b-v1 (ours)** | 69.3 | 48.0 | 66.7 | 73.3 | 44.0 | 58.7 | 52.0 | 58.9 |
+| **Shortlist verification** | | | | | | | | |
+| VLX-Decide-2B | 92.7 | 87.3 | **86.7** | 86.0 | 73.3 | 88.0 | **77.3** | 84.5 |
+| d3.1-nano (base) | **93.3** | **90.0** | 77.3 | 88.0 | **81.3** | **88.7** | 74.0 | **84.7** |
+| **computer-use-2b-v1 (ours)** | 90.7 | 89.3 | 80.0 | **89.3** | 78.0 | 86.0 | 70.7 | 83.4 |
+| **Every candidate verified** | | | | | | | | |
+| VLX-Decide-2B | 96.7 | **90.0** | **92.0** | 89.3 | **84.7** | **92.7** | **79.3** | **89.2** |
+| d3.1-nano (base) | **97.3** | 89.3 | 78.7 | 92.0 | 83.3 | 91.3 | 74.0 | 86.6 |
+| **computer-use-2b-v1 (ours)** | 96.7 | **90.0** | 83.3 | **92.7** | 83.3 | **92.7** | 70.7 | 87.0 |
+
+\* Holdout benchmark, never used for fitting the weights.
+
+GUI-360°, in the earlier `test` split, is not in the confirm split: its samples have no screenshots, and every confirm sample needs a real one (`scripts/prepare_v2_dataset.py`).
+
+Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), in the Macro Avg (7) layout:
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
