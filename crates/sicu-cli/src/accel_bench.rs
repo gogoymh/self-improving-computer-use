@@ -1,0 +1,432 @@
+//! `neural_accel_bench`: the M5 Neural Accelerator path against the standard Metal path.
+//!
+//! Matmul products are timed in one process, switching the path per call. Training steps,
+//! decisions and the Gated DeltaNet scan run in child processes of this binary, one with
+//! `SICU_NEURAL_ACCEL=off` and one without, so that each side has its own peak memory and
+//! pipeline caches. Only measured values are written.
+
+use anyhow::{Context, Result};
+use image::{DynamicImage, Rgb, RgbImage};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sicu_core::prompt::DecisionQuestion;
+use sicu_core::types::CandidateBox;
+use sicu_core::NormalizedBBox;
+use sicu_engine::accel::bench::median_p90;
+use sicu_engine::{
+    verify_decide, AdamWConfig, DecisionEngine, DeviceChoice, EngineOptions, ImageProfile,
+    LoraConfig, LoraModel, VerifyMode, VerifyRequest, VerifySettings,
+};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+#[derive(clap::Args)]
+pub struct AccelBenchArgs {
+    #[arg(long)]
+    model_dir: PathBuf,
+    #[arg(long, default_value = "reports/m5-neural-accel-bench.json")]
+    output: PathBuf,
+    /// Timed LoRA training steps per side (after two warm-up steps).
+    #[arg(long, default_value_t = 12)]
+    train_steps: usize,
+    /// Timed decisions per mode and side.
+    #[arg(long, default_value_t = 12)]
+    decisions: usize,
+    /// Repetitions of each matmul product and scan pass.
+    #[arg(long, default_value_t = 30)]
+    iterations: usize,
+    /// Tokens of the matmul products and of the scan.
+    #[arg(long, default_value_t = 1024)]
+    tokens: usize,
+    /// Internal: run one part in this process and print its JSON.
+    #[arg(long, hide = true)]
+    child: Option<String>,
+}
+
+fn engine(model_dir: &Path) -> Result<DecisionEngine> {
+    DecisionEngine::load(
+        model_dir,
+        EngineOptions {
+            device: DeviceChoice::Metal,
+            image_profile: ImageProfile::FastCpu,
+            load_vision: true,
+        },
+    )
+}
+
+fn fill(img: &mut RgbImage, b: NormalizedBBox, color: [u8; 3]) {
+    let p = b.to_pixels(img.width(), img.height());
+    for y in p.y1..p.y2.min(img.height()) {
+        for x in p.x1..p.x2.min(img.width()) {
+            img.put_pixel(x, y, Rgb(color));
+        }
+    }
+}
+
+const LABELS: [&str; 8] = [
+    "Network", "Close", "Search", "Save", "Back", "Help", "Display", "Sound",
+];
+
+fn boxes() -> Vec<NormalizedBBox> {
+    (0..LABELS.len())
+        .map(|i| {
+            let (x, y) = (0.05 + 0.11 * i as f32, 0.15 + 0.09 * (i % 4) as f32);
+            NormalizedBBox::new(x, y, x + 0.08, y + 0.06)
+        })
+        .collect()
+}
+
+/// A desktop-like 1920x1200 screenshot with eight buttons; `tint` makes another screen.
+fn screenshot(tint: u8) -> DynamicImage {
+    let mut img = RgbImage::from_fn(1920, 1200, |x, y| {
+        Rgb([tint, (x * 120 / 1920) as u8, (y * 160 / 1200) as u8])
+    });
+    fill(
+        &mut img,
+        NormalizedBBox::new(0.01, 0.01, 0.99, 0.95),
+        [238, 238, 242],
+    );
+    for (i, b) in boxes().into_iter().enumerate() {
+        fill(&mut img, b, [40, 60 + 20 * i as u8, 200 - 15 * i as u8]);
+    }
+    DynamicImage::ImageRgb8(img)
+}
+
+fn question(task: &str) -> DecisionQuestion {
+    DecisionQuestion {
+        state: "Desktop GUI. Window: Settings.".into(),
+        instructions: task.into(),
+        options: LABELS
+            .iter()
+            .zip(boxes())
+            .enumerate()
+            .map(|(i, (l, b))| {
+                (
+                    format!("elem_{i}"),
+                    format!("{l} at bbox {}", b.to_1000_str()),
+                )
+            })
+            .collect(),
+    }
+}
+
+fn summary(samples: &[f64]) -> Value {
+    let (median, p90) = median_p90(samples);
+    json!({"iterations": samples.len(), "median_ms": median, "p90_ms": p90, "samples_ms": samples})
+}
+
+/// Multi-layer LoRA (every layer and projection, rank 16, checkpointing): one example per step.
+fn train_part(model_dir: &Path, steps: usize) -> Result<Value> {
+    let engine = engine(model_dir)?;
+    let mut model = LoraModel::new(
+        &engine.model,
+        LoraConfig::default(),
+        engine.decision_cfg.attention_mode,
+        engine.decision_cfg.temperature,
+    )?;
+    let opt = AdamWConfig::default();
+    let mut times = Vec::new();
+    let mut tokens = 0;
+    for i in 0..steps + 2 {
+        let task = format!("Click the element to: open item {}", i % 8);
+        let img = screenshot((i * 37 % 200) as u8);
+        let t = sicu_engine::with_autorelease_pool(|| -> Result<f64> {
+            let input = engine.prepare_train_input(&question(&task), Some(&img))?;
+            tokens = input.ids.len();
+            let start = Instant::now();
+            let mut grads = model.new_grads()?;
+            model.accumulate(&input, &[i % 8], 8, 1.0, &mut grads)?;
+            model.step(&mut grads, &opt)?;
+            engine.model.device.synchronize()?;
+            Ok(start.elapsed().as_secs_f64() * 1e3)
+        })?;
+        if i >= 2 {
+            times.push(t);
+        }
+    }
+    let mut out = summary(&times);
+    out["tokens"] = json!(tokens);
+    out["lora"] = json!({"rank": 16, "layers": "all", "modules": "all", "batch": 1});
+    out["peak_footprint_mb"] = json!(sicu_core::peak_footprint_bytes() as f64 / 1048576.0);
+    Ok(out)
+}
+
+/// One decision on a new screen (no cache), in one pass and with shortlist verification.
+fn decision_part(model_dir: &Path, runs: usize) -> Result<Value> {
+    let engine = engine(model_dir)?;
+    let candidates: Vec<CandidateBox> = LABELS
+        .iter()
+        .zip(boxes())
+        .enumerate()
+        .map(|(i, (l, b))| CandidateBox {
+            id: format!("elem_{i}"),
+            label: l.to_string(),
+            bbox: b,
+        })
+        .collect();
+    let codes = engine.decision_cfg.codes.clone();
+    let mut single = Vec::new();
+    let mut shortlist = Vec::new();
+    let mut probabilities = Vec::new();
+    for i in 0..runs + 2 {
+        let img = screenshot((i * 53 % 200) as u8);
+        let task = format!("Click the element to: open item {}", i % 8);
+        engine.clear_caches();
+        let start = Instant::now();
+        let out = engine.decide(&question(&task), Some(&img), false)?;
+        let t_single = start.elapsed().as_secs_f64() * 1e3;
+        engine.clear_caches();
+        let req = VerifyRequest {
+            global_state: "Desktop GUI. Window: Settings.",
+            verify_state: "Desktop GUI. Window: Settings.",
+            instruction: &task,
+            candidates: &candidates,
+            codes: &codes,
+            screenshot: Some(&img),
+            capture_hidden: false,
+        };
+        let settings = VerifySettings {
+            mode: VerifyMode::Shortlist,
+            zoom_weight: 0.75,
+            shortlist_k: 3,
+            // Always verify, so both sides do the same work.
+            early_exit: 2.0,
+            verify_cap: f32::INFINITY,
+        };
+        let start = Instant::now();
+        let mut scorer = &engine;
+        let verified = verify_decide(&mut scorer, &req, &settings)?;
+        let t_shortlist = start.elapsed().as_secs_f64() * 1e3;
+        if i >= 2 {
+            single.push(t_single);
+            shortlist.push(t_shortlist);
+            probabilities.push(json!({"single": out.probabilities, "shortlist": verified.output.probabilities, "shortlist_passes": verified.forward_passes}));
+        }
+    }
+    Ok(json!({
+        "single": summary(&single),
+        "shortlist": summary(&shortlist),
+        "probabilities": probabilities,
+        "peak_footprint_mb": sicu_core::peak_footprint_bytes() as f64 / 1048576.0,
+    }))
+}
+
+/// The Gated DeltaNet training scan of one d3.1-nano layer (16 heads of 128) on `tokens` tokens.
+fn gdn_part(tokens: usize, iters: usize) -> Result<Value> {
+    let device = DeviceChoice::Metal.resolve()?.0;
+    let (fwd, bwd) = sicu_engine::model::train::gdn_scan_bench(&device, tokens, iters)?;
+    Ok(
+        json!({"tokens": tokens, "heads": 16, "dk": 128, "dv": 128, "forward": summary(&fwd), "backward": summary(&bwd)}),
+    )
+}
+
+fn child(part: &str, args: &AccelBenchArgs) -> Result<Value> {
+    let mut v = match part {
+        "train" => train_part(&args.model_dir, args.train_steps)?,
+        "decision" => decision_part(&args.model_dir, args.decisions)?,
+        "gdn" => gdn_part(args.tokens, args.iterations)?,
+        other => anyhow::bail!("unknown part {other}"),
+    };
+    let s = sicu_engine::accel::status();
+    v["path"] = json!(s.path());
+    v["accel_status"] = json!(s.reason);
+    Ok(v)
+}
+
+/// Run `part` in a child process with the accelerator on or off and read its JSON.
+fn spawn(part: &str, on: bool, args: &AccelBenchArgs) -> Result<Value> {
+    let exe = std::env::current_exe()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("neural_accel_bench")
+        .arg("--model-dir")
+        .arg(&args.model_dir)
+        .arg("--train-steps")
+        .arg(args.train_steps.to_string())
+        .arg("--decisions")
+        .arg(args.decisions.to_string())
+        .arg("--iterations")
+        .arg(args.iterations.to_string())
+        .arg("--tokens")
+        .arg(args.tokens.to_string())
+        .arg("--child")
+        .arg(part)
+        .stderr(std::process::Stdio::inherit());
+    if on {
+        cmd.env_remove("SICU_NEURAL_ACCEL");
+    } else {
+        cmd.env("SICU_NEURAL_ACCEL", "off");
+    }
+    tracing::info!(
+        "neural_accel_bench: {part} with the accelerator {}",
+        if on { "on" } else { "off" }
+    );
+    let out = cmd
+        .output()
+        .context("failed to start the benchmark child")?;
+    anyhow::ensure!(out.status.success(), "benchmark child {part} failed");
+    let text = String::from_utf8(out.stdout)?;
+    let line = text
+        .lines()
+        .last()
+        .context("benchmark child printed nothing")?;
+    Ok(serde_json::from_str(line)?)
+}
+
+fn cmd(program: &str, args: &[&str]) -> String {
+    std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+#[derive(Serialize)]
+struct Hardware {
+    chip: String,
+    model: String,
+    memory_gb: f64,
+    macos: String,
+    macos_build: String,
+    cpu_load_1m_at_start: String,
+}
+
+fn hardware() -> Hardware {
+    Hardware {
+        chip: cmd("sysctl", &["-n", "machdep.cpu.brand_string"]),
+        model: cmd("sysctl", &["-n", "hw.model"]),
+        memory_gb: cmd("sysctl", &["-n", "hw.memsize"])
+            .parse::<f64>()
+            .unwrap_or(0.0)
+            / 1e9,
+        macos: cmd("sw_vers", &["-productVersion"]),
+        macos_build: cmd("sw_vers", &["-buildVersion"]),
+        cpu_load_1m_at_start: cmd("sysctl", &["-n", "vm.loadavg"]),
+    }
+}
+
+fn ratio(on: &Value, off: &Value) -> f64 {
+    off["median_ms"].as_f64().unwrap_or(f64::NAN) / on["median_ms"].as_f64().unwrap_or(f64::NAN)
+}
+
+fn max_probability_diff(on: &Value, off: &Value, key: &str) -> f64 {
+    let (Some(a), Some(b)) = (
+        on["probabilities"].as_array(),
+        off["probabilities"].as_array(),
+    ) else {
+        return f64::NAN;
+    };
+    let mut worst = 0f64;
+    for (x, y) in a.iter().zip(b) {
+        let (Some(x), Some(y)) = (x[key].as_array(), y[key].as_array()) else {
+            continue;
+        };
+        for (p, q) in x.iter().zip(y) {
+            worst = worst.max((p.as_f64().unwrap_or(0.0) - q.as_f64().unwrap_or(0.0)).abs());
+        }
+    }
+    worst
+}
+
+pub fn run(args: AccelBenchArgs) -> Result<()> {
+    if let Some(part) = &args.child {
+        let v = child(part, &args)?;
+        println!("{}", serde_json::to_string(&v)?);
+        return Ok(());
+    }
+    let status = sicu_engine::accel::status();
+    let hw = hardware();
+    tracing::info!(
+        "neural_accel_bench: {} on {} macOS {}",
+        status.reason,
+        hw.chip,
+        hw.macos
+    );
+    let device = DeviceChoice::Metal.resolve()?.0;
+    let matmul = sicu_engine::accel::bench::matmul_suite(&device, args.tokens, args.iterations)?;
+    drop(device);
+    // Off first, then on, for every part: neither side profits from a warmer machine.
+    let gdn_off = spawn("gdn", false, &args)?;
+    let gdn_on = spawn("gdn", true, &args)?;
+    let train_off = spawn("train", false, &args)?;
+    let train_on = spawn("train", true, &args)?;
+    let dec_off = spawn("decision", false, &args)?;
+    let dec_on = spawn("decision", true, &args)?;
+
+    let table: Vec<Value> = sicu_engine::accel::Op::ALL
+        .iter()
+        .map(|&op| {
+            let cases: Vec<&sicu_engine::accel::bench::MatmulCase> =
+                matmul.iter().filter(|c| c.op == op.name()).collect();
+            let on: f64 = cases.iter().map(|c| c.accel_on.median_ms).sum();
+            let off: f64 = cases.iter().map(|c| c.accel_off.median_ms).sum();
+            json!({
+                "op": op.name(),
+                "measured_speedup": off / on,
+                "uses_accelerator": sicu_engine::accel::prefers_accel(op),
+            })
+        })
+        .collect();
+    let strip = |mut v: Value| {
+        if let Some(o) = v.as_object_mut() {
+            o.remove("probabilities");
+        }
+        v
+    };
+    let report = json!({
+        "schema_version": "sicu-neural-accel-bench/1",
+        "generated_at_utc": chrono::Utc::now().to_rfc3339(),
+        "hardware": hw,
+        "neural_accelerators_detected": status.on,
+        "detection": status.reason,
+        "model": args.model_dir.display().to_string(),
+        "note": "accel_on = MetalPerformancePrimitives matmul2d on the Neural Accelerators where the per-op table picks it; accel_off = SICU_NEURAL_ACCEL=off, candle's Metal kernels. Medians and p90 of measured runs only.",
+        "matmul": {"tokens": args.tokens, "cases": matmul, "per_op_table": table},
+        "gdn_scan": {
+            "accel_on": gdn_on,
+            "accel_off": gdn_off,
+            "forward_speedup": ratio(&gdn_on["forward"], &gdn_off["forward"]),
+            "backward_speedup": ratio(&gdn_on["backward"], &gdn_off["backward"]),
+        },
+        "train_step": {
+            "accel_on_median_ms": train_on["median_ms"],
+            "accel_on_p90_ms": train_on["p90_ms"],
+            "accel_off_median_ms": train_off["median_ms"],
+            "accel_off_p90_ms": train_off["p90_ms"],
+            "speedup": ratio(&train_on, &train_off),
+            "accel_on_peak_footprint_mb": train_on["peak_footprint_mb"],
+            "accel_off_peak_footprint_mb": train_off["peak_footprint_mb"],
+            "accel_on": train_on,
+            "accel_off": train_off,
+        },
+        "decision_latency": {
+            "single": {
+                "accel_on_median_ms": dec_on["single"]["median_ms"],
+                "accel_on_p90_ms": dec_on["single"]["p90_ms"],
+                "accel_off_median_ms": dec_off["single"]["median_ms"],
+                "accel_off_p90_ms": dec_off["single"]["p90_ms"],
+                "speedup": ratio(&dec_on["single"], &dec_off["single"]),
+                "max_probability_diff": max_probability_diff(&dec_on, &dec_off, "single"),
+            },
+            "shortlist": {
+                "accel_on_median_ms": dec_on["shortlist"]["median_ms"],
+                "accel_on_p90_ms": dec_on["shortlist"]["p90_ms"],
+                "accel_off_median_ms": dec_off["shortlist"]["median_ms"],
+                "accel_off_p90_ms": dec_off["shortlist"]["p90_ms"],
+                "speedup": ratio(&dec_on["shortlist"], &dec_off["shortlist"]),
+                "max_probability_diff": max_probability_diff(&dec_on, &dec_off, "shortlist"),
+            },
+            "accel_on": strip(dec_on),
+            "accel_off": strip(dec_off),
+        },
+    });
+    let text = serde_json::to_string_pretty(&report)?;
+    if let Some(parent) = args.output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&args.output, format!("{text}\n"))
+        .with_context(|| format!("failed to write {}", args.output.display()))?;
+    tracing::info!("neural_accel_bench: wrote {}", args.output.display());
+    Ok(())
+}

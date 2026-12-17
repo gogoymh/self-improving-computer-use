@@ -162,6 +162,10 @@ impl Backend for EngineBackend {
             "model_dir": self.model_dir,
             "loaded": self.engine.is_some(),
             "device": self.engine.as_ref().map(|e| &e.device_name),
+            "accelerator": self.engine.as_ref().map(|e| {
+                let a = sicu_engine::accel::status_for(&e.model.device);
+                json!({"path": a.path(), "reason": a.reason})
+            }),
             "peak_rss_mb": self.engine.as_ref().map(|e| e.memory.peak_mb().round()),
             "cache": self.engine.as_ref().map(|e| e.cache_stats()),
         })

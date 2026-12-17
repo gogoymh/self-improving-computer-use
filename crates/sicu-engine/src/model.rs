@@ -1,3 +1,4 @@
+use crate::accel::{Linear, Op};
 use crate::config::{AttentionMode, ModelConfig, TextConfig};
 use crate::scan::{self, fused_scan, ScanInput, ScanState, ScanWeights};
 #[cfg(all(feature = "metal", target_os = "macos"))]
@@ -6,10 +7,18 @@ use crate::tensor_file::{EmbeddingRows, TensorFile};
 use crate::vision::Qwen35VisionModel;
 use anyhow::{Context, Result};
 use candle_core::{DType, Device, Module, Tensor, D};
-use candle_nn::{linear_no_bias, Linear, VarBuilder};
+use candle_nn::VarBuilder;
 use std::time::Instant;
 
 pub mod train;
+
+/// A text-layer projection without bias, on the Neural Accelerators when they are on.
+fn linear_no_bias(inp: usize, out: usize, vb: VarBuilder) -> candle_core::Result<Linear> {
+    Ok(Linear::new(
+        candle_nn::linear_no_bias(inp, out, vb)?,
+        Op::TextLinear,
+    ))
+}
 
 /// Zero-centered RMSNorm used by Qwen3.5 (`x_norm * (1.0 + weight)`).
 struct RmsNorm1Plus {
@@ -539,14 +548,17 @@ impl FullAttention {
         let k = repeat_kv(&k, repeat)?;
         let v = repeat_kv(&v, repeat)?;
 
-        let scores =
-            (q.matmul(&k.transpose(2, 3)?.contiguous()?)? * self.scaling)?.to_dtype(DType::F32)?;
+        let scores = (crate::accel::matmul(Op::Attention, &q, &k.transpose(2, 3)?.contiguous()?)?
+            * self.scaling)?
+            .to_dtype(DType::F32)?;
         let scores = match attn_mask {
             Some(m) => scores.broadcast_add(m)?,
             None => scores,
         };
         let probs = candle_nn::ops::softmax_last_dim(&scores)?.to_dtype(v.dtype())?;
-        let attn = probs.matmul(&v)?.transpose(1, 2)?.contiguous()?;
+        let attn = crate::accel::matmul(Op::Attention, &probs, &v)?
+            .transpose(1, 2)?
+            .contiguous()?;
 
         // Output gate: attn * sigmoid(gate)
         let gate_sig =
@@ -595,14 +607,17 @@ impl FullAttention {
         let k = repeat_kv(&k, repeat)?;
         let v = repeat_kv(&v, repeat)?;
 
-        let scores =
-            (q.matmul(&k.transpose(2, 3)?.contiguous()?)? * self.scaling)?.to_dtype(DType::F32)?;
+        let scores = (crate::accel::matmul(Op::Attention, &q, &k.transpose(2, 3)?.contiguous()?)?
+            * self.scaling)?
+            .to_dtype(DType::F32)?;
         let scores = match attn_mask {
             Some(m) => scores.broadcast_add(m)?,
             None => scores,
         };
         let probs = candle_nn::ops::softmax_last_dim(&scores)?.to_dtype(v.dtype())?;
-        let attn = probs.matmul(&v)?.transpose(1, 2)?.contiguous()?;
+        let attn = crate::accel::matmul(Op::Attention, &probs, &v)?
+            .transpose(1, 2)?
+            .contiguous()?;
 
         let gate_sig =
             candle_nn::ops::sigmoid(&gate.to_dtype(DType::F32)?)?.to_dtype(attn.dtype())?;

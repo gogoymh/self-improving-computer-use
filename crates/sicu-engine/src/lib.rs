@@ -1,7 +1,9 @@
+pub mod accel;
 pub mod cache;
 pub mod config;
 pub mod fingerprint;
 pub mod gdn;
+pub mod gdn_chunked;
 pub mod image_prep;
 pub mod model;
 pub mod runtime;

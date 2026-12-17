@@ -1,3 +1,4 @@
+mod accel_bench;
 mod dump;
 mod mcp_measure;
 mod perf_bench;
@@ -473,6 +474,11 @@ enum Commands {
     /// Measure speed and memory against the original implementation on a synthetic screenshot
     #[command(name = "perf_bench", alias = "perf-bench")]
     PerfBench(perf_bench::PerfBenchArgs),
+
+    /// Measure the M5 Neural Accelerator path against the standard Metal path
+    /// (writes reports/m5-neural-accel-bench.json)
+    #[command(name = "neural_accel_bench", alias = "neural-accel-bench")]
+    NeuralAccelBench(accel_bench::AccelBenchArgs),
 }
 
 /// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present;
@@ -968,6 +974,10 @@ fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&plan)?);
                 return Ok(());
             }
+            let (dev, _, _) = cfg.device.resolve()?;
+            let accel = sicu_engine::accel::status_for(&dev);
+            eprintln!("compute path: {} ({})", accel.path(), accel.reason);
+            drop(dev);
             let run = TuneRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
 
             for path in [&recipe_out, &report_out] {
@@ -1955,6 +1965,7 @@ fn main() -> Result<()> {
         }
 
         Commands::PerfBench(args) => perf_bench::run(args)?,
+        Commands::NeuralAccelBench(args) => accel_bench::run(args)?,
     }
 
     Ok(())

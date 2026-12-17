@@ -721,15 +721,7 @@ fn apply_op_f32(buf: &mut [f32], shape: &[usize], op: &WeightEditOp) -> Result<(
                 v.len(),
                 cols * r
             );
-            use rayon::prelude::*;
-            buf.par_chunks_mut(cols).enumerate().for_each(|(i, row)| {
-                let ui = &u[i * r..(i + 1) * r];
-                for (j, w) in row.iter_mut().enumerate() {
-                    let vj = &v[j * r..(j + 1) * r];
-                    let dot: f32 = ui.iter().zip(vj).map(|(a, b)| a * b).sum();
-                    *w += (*scale) * dot;
-                }
-            });
+            sicu_engine::accel::add_low_rank(buf, u, v, (rows, cols, r), *scale)?;
         }
         WeightEditOp::PruneMagnitude { threshold, .. } => {
             let th = threshold.abs();
