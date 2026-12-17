@@ -63,7 +63,8 @@ impl Op {
 /// Whether the accelerator kernel is faster than candle's Metal matmul for `op`, from the M5 Max
 /// measurements in `reports/m5-neural-accel-bench.json` (`matmul.per_op_table`). The BF16
 /// products run 1.3x to 3.1x faster there; the F32 ones (LoRA, the merge, the GDN chunk products)
-/// ran at 0.80x to 0.98x, so they stay on candle. Re-measure when this changes.
+/// showed no consistent gain (0.73x to 1.05x over three runs), so they stay on the existing path.
+/// Re-measure when this changes.
 pub fn prefers_accel(op: Op) -> bool {
     match op {
         Op::TextLinear | Op::Attention | Op::VisionLinear => true,

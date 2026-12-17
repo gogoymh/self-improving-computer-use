@@ -347,6 +347,20 @@ fn pool(runs: &[Value], keys: &[&str]) -> Value {
     out
 }
 
+/// `owner/name@revision` for a Hugging Face cache directory, else the directory's name: the report
+/// is published, so it carries no local path.
+fn model_label(dir: &Path) -> String {
+    let parts: Vec<String> = dir
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let last = parts.last().cloned().unwrap_or_default();
+    match parts.iter().find_map(|p| p.strip_prefix("models--")) {
+        Some(repo) => format!("{}@{last}", repo.replacen("--", "/", 1)),
+        None => last,
+    }
+}
+
 fn ratio(on: &Value, off: &Value) -> f64 {
     off["median_ms"].as_f64().unwrap_or(f64::NAN) / on["median_ms"].as_f64().unwrap_or(f64::NAN)
 }
@@ -447,7 +461,7 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
         "cpu_load_at_end": cmd("sysctl", &["-n", "vm.loadavg"]),
         "neural_accelerators_detected": status.on,
         "detection": status.reason,
-        "model": args.model_dir.display().to_string(),
+        "model": model_label(&args.model_dir),
         "note": "accel_on = MetalPerformancePrimitives matmul2d on the Neural Accelerators where the per-op table picks it; accel_off = SICU_NEURAL_ACCEL=off, candle's Metal kernels. Medians and p90 of measured runs only.",
         "matmul": {"tokens": args.tokens, "cases": matmul, "per_op_table": table},
         "gdn_scan": {
