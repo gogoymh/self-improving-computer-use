@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -67,6 +68,10 @@ def main() -> int:
     ap.add_argument("--tune-report", type=Path, required=True)
     ap.add_argument("--time-log", type=Path)
     ap.add_argument("--checkpoint", type=Path, help="merged checkpoint directory (hashes)")
+    ap.add_argument("--base-model-dir", type=Path, help="base checkpoint, to recompute the planner estimate")
+    ap.add_argument("--max-image-pixels", type=int, help="largest train screenshot of the run (pixels)")
+    ap.add_argument("--device", default="metal")
+    ap.add_argument("--notes", type=Path, help="JSON object of run notes to include")
     ap.add_argument("--recipe", type=Path, default=ROOT / "recipes/lora-v1-recipe.json")
     ap.add_argument("--out", type=Path, default=ROOT / "reports/lora-v1-report.json")
     args = ap.parse_args()
@@ -108,8 +113,22 @@ def main() -> int:
         if find("wsp", proc)["p_value"] < 0.05 and find("wsp", proc)["macro_delta_pp"] < 0
     ]
     shortlist_wins = short_v1["significant_improvement"]
-    publish = shortlist_wins and not worse_vs_v1
+    confirm_rule = shortlist_wins and not worse_vs_v1
+    tune_early = json.loads(args.tune_report.read_text()).get("tuning", {})
+    val_adopted = tune_early.get("layer_lora_epoch") is not None
+    swapped_base = find("base", "swapped")
+    shortcut = swapped_base["p_value"] < 0.05 and swapped_base["macro_delta_pp"] > 0
+    publish = confirm_rule and val_adopted and not shortcut
     reasons = []
+    if not val_adopted:
+        reasons.append(
+            "the val gate rejected the checkpoint; publishing it would let the confirm split overrule val selection"
+        )
+    if shortcut:
+        reasons.append(
+            f"shortcut check: swapped-instruction accuracy rose {swapped_base['macro_delta_pp']:+.2f} pp over the base "
+            f"(p = {swapped_base['p_value']:.2g}), so part of the gain does not depend on the instruction"
+        )
     if not shortlist_wins:
         reasons.append(
             f"Shortlist vs current v1: {short_v1['macro_delta_pp']:+.2f} pp, p = {short_v1['p_value']:.4f} "
@@ -124,6 +143,25 @@ def main() -> int:
     layer = tuning.get("layer_lora") or {}
     measured = int(layer["peak_bytes"])
     estimated = int(layer["estimated_peak_bytes"])
+    estimate_command = None
+    if args.base_model_dir:
+        # The current planner on the run's shape (the run logged the estimate of its own build).
+        cmd = [
+            str(ROOT / "target/release/sicu"), "tune", "--strategy", "finetune", "--dry-run",
+            "--base-model-dir", str(args.base_model_dir), "--device", args.device,
+            "--memory-budget-gb", "64", "--batch-size", str(layer.get("batch_size", 16)),
+            "--plan-seq-len", str(layer["max_seq_len"]),
+        ]
+        if args.max_image_pixels is not None:
+            cmd += ["--plan-max-image-pixels", str(args.max_image_pixels)]
+        plan = json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
+        lora_est = next(e for e in plan["estimates"] if e["mode"] == layer.get("mode", "lora"))
+        shown = ["sicu", *cmd[1:]]
+        shown[shown.index("--base-model-dir") + 1] = "<d3.1-nano>"
+        estimate_command = " ".join(shown)
+        estimate_parts = {name: int(b) for name, b in lora_est["parts"]}
+        logged = estimated
+        estimated = int(lora_est["peak_bytes"])
     memory = {
         "device": layer.get("device"),
         "dtype": layer.get("dtype"),
@@ -136,6 +174,14 @@ def main() -> int:
         "longest prompt",
         "relative_error": round((estimated - measured) / measured, 4),
     }
+    if estimate_command:
+        memory["estimate_command"] = estimate_command
+        memory["estimate_parts_bytes"] = estimate_parts
+        memory["estimate_logged_by_the_run_bytes"] = logged
+        memory["estimate_logged_by_the_run_note"] = (
+            "the run's own build counted neither the GPU pool nor the screenshot pipeline; both were "
+            "measured after the run and added to the planner"
+        )
     if args.time_log and args.time_log.is_file():
         memory["ru_maxrss_bytes"] = max_rss_from_time_log(args.time_log)
 
@@ -186,14 +232,22 @@ def main() -> int:
         "paired_comparisons": comparisons,
         "publish": {
             "rule": "publish only if Shortlist is significantly better than the current v1 (p < 0.05) and no "
-            "other procedure is significantly worse than it",
+            "other procedure is significantly worse than it, for a checkpoint the val gate adopted that passes the "
+            "swapped-instruction shortcut check (swapped accuracy not significantly above the base)",
+            "confirm_comparison_met": confirm_rule,
+            "val_gate_adopted": val_adopted,
+            "shortcut_detected": shortcut,
             "published": publish,
             "reasons": reasons,
         },
     }
+    if args.notes and args.notes.is_file():
+        report["notes"] = json.loads(args.notes.read_text())
     if args.checkpoint and args.checkpoint.is_dir():
         report["checkpoint_hashes"] = checkpoint_hashes(args.checkpoint)
-    args.out.write_text(json.dumps(report, indent=1) + "\n")
+    # Local paths name the user's home; keep them relative to it.
+    text = json.dumps(report, indent=1).replace(str(Path.home()), "~")
+    args.out.write_text(text + "\n")
     print(f"wrote {args.out}")
     for c in comparisons:
         print(

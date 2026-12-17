@@ -99,13 +99,38 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 ./target/release/sicu tune --strategy auto --dry-run --base-model-dir /path/to/d3.1-nano
 ```
 
-On an Apple M5 Max (36 GB, 20.7 GB free at the time) the planner chose `lora` for `d3.1-nano` on Metal with an estimated peak of 6.43 GiB at a 1,536-token prompt. With `--memory-budget-gb 6.3` it takes `lora_back` (6.11 GiB), and with `--memory-budget-gb 3.5` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path.
+On an Apple M5 Max (36 GB, 17.2 GB free at the time) the planner chose `lora` for `d3.1-nano` on Metal with an estimated peak of 9.31 GiB for a 1,536-token prompt and a 4K screenshot. With `--memory-budget-gb 9.2` it takes `lora_back` (8.87 GiB), with `8` the tail (3.74 GiB), and with `3.5` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path; `--plan-seq-len` and `--plan-max-image-pixels` plan for a known prompt length and screenshot size.
+
+The layer-LoRA estimate adds up the weights, the adapters with their gradients and AdamW state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
+
+| Run | Device | Longest prompt | Largest screenshot | Estimated | Measured | Error |
+|---|---|---:|---:|---:|---:|---:|
+| Full epoch, 1,942 train samples | Metal | 796 tokens | 126 Mpx | 7.51 GiB | 8.16 GiB | −8.0% |
+| 40 Mind2Web samples | Metal | 741 tokens | 126 Mpx | 7.32 GiB | 7.52 GiB | −2.7% |
+| 40 ScreenSpot-Pro samples | Metal | 644 tokens | 20 Mpx | 6.30 GiB | 5.82 GiB | +8.2% |
+| 12 samples, 4 benchmarks | CPU (`F32`) | 682 tokens | – | 8.49 GiB | 8.88 GiB | −4.4% |
 
 ---
 
 ## Benchmark Results
 
-Hybrid fine-tuning has **not yet been run on the real benchmarks**, so there are no fine-tuning scores yet.
+### Multi-layer LoRA: measured, not published
+
+One epoch of `lora` (rank 16 on all 24 text layers, 15.6 M parameters, 1,942 `fit` train samples, 4 h on the M5 Max) was measured once on the 1,050-item confirm split ([`reports/lora-v1-report.json`](reports/lora-v1-report.json), predictions in [`reports/lora-v1-predictions.jsonl`](reports/lora-v1-predictions.jsonl)). Macro accuracy, 150 items per benchmark:
+
+| Model | One pass | Shortlist | Every candidate |
+|---|---:|---:|---:|
+| VLX-Decide-2B | 68.86 | 84.48 | 89.24 |
+| d3.1-nano (base) | 55.71 | 84.67 | 86.57 |
+| computer-use-2b-v1 (published) | 58.86 | 83.43 | 87.05 |
+| d3.1-nano + multi-layer LoRA | **72.19** | **88.00** | **92.86** |
+
+Against the published v1 the adapters add +13.33 pp in one pass, +4.57 pp with Shortlist verification and +5.81 pp with every candidate verified (exact McNemar p < 0.001 each); against VLX-Decide-2B +3.33, +3.52 and +3.62 pp (p = 0.024, 0.0033, 0.0002). **They are not published**, for two measured reasons:
+
+- **The `val` gate rejected them.** `val` macro rose from 87.95% to 88.84%, but the holdout benchmarks fell from 85.94% to 83.85% (OmniAct 95.31% → 78.12%). Publishing anyway would let the confirm split overrule `val`.
+- **Part of the gain ignores the instruction.** Given another item's instruction (one pass), the adapters still pick the right box 37.52% of the time, against 21.43% for the base and 21.14% for v1 (+16.09 pp over the base, p ≈ 3e-24), on every benchmark. On the holdout benchmarks Shortlist is 81.11% against the base's 81.33%.
+
+The checkpoint is a plain `BF16` merge that both runtimes load (Python and Rust agree within `6.4e-5`). A next run needs a loss that forbids gains on swapped instructions, as the WSP pointer has, and must pass the `val` gate before confirm decides publication.
 
 ### What the weight edit adds
 
@@ -380,11 +405,12 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 
 ## Limits
 
-- **Fine-tuning has not been run on the real benchmarks yet.** It is tested on tiny random models (loss falls, the gate adopts or rolls back, the guard catches `NaN`), not on `d3.1-nano` with real data. No fine-tuning score is claimed.
-- **Fine-tuning covers the decision tail only**: the last layer's MLP, the final norm, and the code readout. The vision encoder and earlier layers are not trained.
+- **The one real multi-layer LoRA run is not published.** Its epoch failed the `val` holdout check and raised accuracy on swapped instructions by 16 pp (see [Benchmark Results](#multi-layer-lora-measured-not-published)). It ran one epoch at one learning rate; no wider search was done.
+- **The vision encoder is never trained.** Layer LoRA adapts the 24 text layers; the tail modes train the last layer's MLP, the final norm and the readout.
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
+- **Training is slow on a laptop**: about 2.5 s per example on an M5 Max with Metal (one epoch of 5,826 examples took 4 h), and many times that on the CPU. CUDA kernels are written but have not been compiled or run.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
-- **Memory estimates are estimates.** On a 2B model inference dominates (about 6.9 GiB estimated with `full`), so every mode fits where inference fits; the in-run budget check and the OOM step-down cover what the estimate misses.
+- **Memory estimates are estimates.** Layer LoRA landed within ±8.2% of the measured peak in the runs above. Screenshots matter: a 1280×58,079 page costs about 0.86 GiB to decode and mark. The in-run budget check and the OOM step-down cover what the estimate misses.
 - **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer, that is the published v1 (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); plain d3.1-nano runs with the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
 - **Verification costs passes.** A verified decision takes several forward passes instead of one (averages in [`reports/mcp-v3-report.json`](reports/mcp-v3-report.json)). With more candidates than the model has answer codes, only the final round between group winners is verified. `verify: "off"` restores the single pass.
 - **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
@@ -401,8 +427,7 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 ## Roadmap (Phase 2)
 
 - **Screen drivers** for macOS and Windows behind `cu_run_task`.
-- **A hybrid-tuning run on real data**: fine-tuning of `d3.1-nano` on the 8 benchmarks, compared with the published v1 under the same procedure, and written over v1 only if it wins.
-- **Wider fine-tuning**: more layers through the engine's own backward pass, once a 2B run shows the tail is the limit.
+- **Instruction-faithful LoRA**: a swapped-instruction hinge in the loss and holdout-aware epoch selection, so the gains measured above pass the `val` gate and the shortcut check before they replace v1.
 - **Continuous local self-improvement**: run `tune_run` on collected local traces on a schedule, with the same planner and holdout protection.
 
 ---
