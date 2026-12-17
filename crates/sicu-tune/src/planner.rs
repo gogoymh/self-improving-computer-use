@@ -307,6 +307,12 @@ pub struct TrainShape {
     pub lora_rank: u64,
     /// Tokens per chunk of the Gated DeltaNet backward pass (layer LoRA).
     pub scan_chunk: u64,
+    /// Pixels of the largest raw screenshot a training example decodes (layer LoRA).
+    #[serde(default)]
+    pub max_image_pixels: u64,
+    /// Training runs on a GPU whose allocator pools buffers (candle Metal and CUDA).
+    #[serde(default)]
+    pub gpu_pool: bool,
 }
 
 impl Default for TrainShape {
@@ -318,6 +324,9 @@ impl Default for TrainShape {
             samples: 512,
             lora_rank: 16,
             scan_chunk: 64,
+            // A 4K screen; training measures the real largest screenshot of its data.
+            max_image_pixels: 3840 * 2160,
+            gpu_pool: false,
         }
     }
 }
@@ -598,6 +607,18 @@ fn layer_lora_parts(
     // Backward holds the gradients of the largest tensors next to the graph.
     let graph = graph + graph / 2;
     let saved_inputs = (end - first + 1) * seq * h * wb;
+    // candle's GPU pool rounds every buffer up to a power of two and frees nothing until the
+    // layer's sync, so the per-pass parts take more than their live bytes. Measured on an M5 Max
+    // (d3.1-nano, 691 tokens): 2.64 GiB above the steady state against 1.26 GiB of live bytes.
+    let pooled = |b: u64| {
+        if shape.gpu_pool {
+            b * GPU_POOL_NUM / GPU_POOL_DEN
+        } else {
+            b
+        }
+    };
+    let (activations, graph, saved_inputs) =
+        (pooled(activations), pooled(graph), pooled(saved_inputs));
     let mut parts = vec![
         ("backbone weights".to_string(), weights),
         ("vision + prompt activations".into(), activations),
@@ -613,12 +634,22 @@ fn layer_lora_parts(
     if any_gdn {
         parts.push((
             "scan chunk states".into(),
-            scan_chunk_state_bytes(fp, shape),
+            pooled(scan_chunk_state_bytes(fp, shape)),
         ));
     }
+    // Decoding, marking and resizing one screenshot on the CPU: measured 0.86 GiB for a
+    // 2168x58079 page (126 Mpx), about 7 bytes per raw pixel; the allocator keeps it after.
+    parts.push((
+        "screenshot decode + marks".into(),
+        SCREENSHOT_BYTES_PER_PIXEL * shape.max_image_pixels,
+    ));
     parts.push(("writer".into(), writer));
     parts
 }
+
+const SCREENSHOT_BYTES_PER_PIXEL: u64 = 7;
+const GPU_POOL_NUM: u64 = 21;
+const GPU_POOL_DEN: u64 = 10;
 
 fn inference_activations(fp: &ModelFootprint, shape: &TrainShape) -> u64 {
     shape.seq_len * (12 * fp.hidden + 3 * fp.intermediate) * 4
@@ -948,6 +979,40 @@ mod tests {
     }
 
     /// Shape where training, not inference, is the peak, so modes differ in memory.
+    #[test]
+    fn layer_lora_estimate_counts_the_gpu_pool_and_the_largest_screenshot() {
+        let part = |shape: &TrainShape, name: &str| -> u64 {
+            let e = estimate_modes(&nano(), shape)
+                .into_iter()
+                .find(|e| e.mode == TuneMode::Lora)
+                .unwrap();
+            e.parts.iter().find(|(n, _)| n == name).unwrap().1
+        };
+        let cpu = TrainShape {
+            max_image_pixels: 0,
+            ..bf16()
+        };
+        let gpu = TrainShape {
+            gpu_pool: true,
+            ..cpu
+        };
+        // The pool takes 2.1x the live bytes of one layer's graph; weights are not pooled.
+        let graph = "one layer's autograd graph";
+        assert_eq!(part(&gpu, graph), part(&cpu, graph) * 21 / 10);
+        assert_eq!(
+            part(&gpu, "backbone weights"),
+            part(&cpu, "backbone weights")
+        );
+        // A 2168x58079 page (the largest Multimodal-Mind2Web train screenshot) costs ~0.85 GiB.
+        let page = TrainShape {
+            max_image_pixels: 2168 * 58079,
+            ..cpu
+        };
+        let screenshot = part(&page, "screenshot decode + marks");
+        assert!((800 << 20..900 << 20).contains(&screenshot), "{screenshot}");
+        assert_eq!(part(&cpu, "screenshot decode + marks"), 0);
+    }
+
     fn training_bound() -> (ModelFootprint, TrainShape) {
         let fp = ModelFootprint {
             total_params: 250_000_000,
@@ -966,6 +1031,8 @@ mod tests {
             samples: 512,
             lora_rank: 16,
             scan_chunk: 64,
+            max_image_pixels: 0,
+            gpu_pool: false,
         };
         (fp, shape)
     }

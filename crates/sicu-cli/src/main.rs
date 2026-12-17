@@ -113,6 +113,12 @@ enum Commands {
         /// Plan as if this many GiB were available instead of measuring free memory
         #[arg(long)]
         memory_budget_gb: Option<f64>,
+        /// Plan for prompts of this many tokens (default 1536)
+        #[arg(long)]
+        plan_seq_len: Option<u64>,
+        /// Plan for screenshots of this many pixels (default: a 4K screen)
+        #[arg(long)]
+        plan_max_image_pixels: Option<u64>,
         #[arg(long, default_value = "data/benchmarks")]
         data_root: PathBuf,
         #[arg(long, default_value = "artifacts/tune")]
@@ -863,6 +869,8 @@ fn main() -> Result<()> {
             strategy,
             dry_run,
             memory_budget_gb,
+            plan_seq_len,
+            plan_max_image_pixels,
             data_root,
             out_dir,
             report_out,
@@ -933,6 +941,8 @@ fn main() -> Result<()> {
                 zoom_early_exit,
                 zoom_verify_cap,
                 finetune_mode: mode.as_deref().map(TuneMode::from_str_name).transpose()?,
+                plan_seq_len,
+                plan_max_image_pixels,
                 allow_missing_images,
                 finetune: FinetuneConfig {
                     epochs,

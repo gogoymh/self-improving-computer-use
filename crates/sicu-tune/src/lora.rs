@@ -241,6 +241,14 @@ fn load_train_samples(
     Ok((out, counts))
 }
 
+/// True when the sample's screenshot file exists (a verify example needs it).
+fn has_screenshot(s: &Sample) -> bool {
+    s.sample
+        .image_path
+        .as_ref()
+        .is_some_and(|rel| s.base_dir.join(rel).is_file())
+}
+
 /// The question, its image, the options that count as correct, and the option count.
 fn build_example(
     s: &Sample,
@@ -392,6 +400,23 @@ pub fn train_layer_lora(
         engine.decision_cfg.temperature,
     )?;
     let (samples, per_benchmark) = load_train_samples(data_root, benchmarks, cfg.seed, settings)?;
+    // Header reads only: the largest screenshot bounds the CPU side of one example.
+    let max_image_pixels = samples
+        .iter()
+        .filter_map(|s| {
+            let rel = s.sample.image_path.as_ref()?;
+            // By content: some datasets store JPEG data under a .png name.
+            let (w, h) = image::ImageReader::open(s.base_dir.join(rel))
+                .ok()?
+                .with_guessed_format()
+                .ok()?
+                .into_dimensions()
+                .ok()?;
+            Some(u64::from(w) * u64::from(h))
+        })
+        .max()
+        .unwrap_or(0);
+    tracing::info!("lora: largest train screenshot {max_image_pixels} px");
     let codes = engine.decision_cfg.codes.clone();
     let lr = cfg
         .learning_rate
@@ -425,20 +450,27 @@ pub fn train_layer_lora(
         let (mut dec_n, mut dec_ok, mut ver_n, mut ver_ok) = (0usize, 0usize, 0usize, 0usize);
         for chunk in plan.chunks(batch) {
             let mut grads = model.new_grads()?;
-            let mut weights = Vec::with_capacity(chunk.len());
-            let mut built = Vec::with_capacity(chunk.len());
+            // Examples are built one at a time, right before their pass: a full-page screenshot
+            // takes up to ~0.7 GiB to decode and mark, and a batch holding 16 of them at once
+            // added gigabytes to the peak. Weights only need the kinds.
+            let weight = |kind: Kind| match kind {
+                Kind::Verify { .. } => f64::from(settings.verify_weight),
+                _ => 1.0,
+            };
+            let wsum: f64 = chunk
+                .iter()
+                .filter(|(i, kind)| {
+                    !matches!(kind, Kind::Verify { .. }) || has_screenshot(&samples[*i])
+                })
+                .map(|(_, kind)| weight(*kind))
+                .sum::<f64>()
+                .max(1e-9);
             for &(i, kind) in chunk {
-                if let Some(ex) = build_example(&samples[i], kind, &codes, use_som)? {
-                    let w = match kind {
-                        Kind::Verify { .. } => f64::from(settings.verify_weight),
-                        _ => 1.0,
-                    };
-                    weights.push(w);
-                    built.push((kind, ex));
-                }
-            }
-            let wsum: f64 = weights.iter().sum::<f64>().max(1e-9);
-            for ((kind, (q, img, labels, k)), w) in built.into_iter().zip(weights) {
+                let Some((q, img, labels, k)) = build_example(&samples[i], kind, &codes, use_som)?
+                else {
+                    continue;
+                };
+                let w = weight(kind);
                 // One pool per example: Metal command buffers are autoreleased (see
                 // `with_autorelease_pool`).
                 let (seq, out) = sicu_engine::with_autorelease_pool(|| -> Result<_> {
@@ -560,6 +592,8 @@ pub fn train_layer_lora(
             samples: samples.len() as u64,
             lora_rank: lora_cfg.rank as u64,
             scan_chunk: lora_cfg.scan_chunk as u64,
+            max_image_pixels,
+            gpu_pool: !engine.model.device.is_cpu(),
         },
     )?;
     tracing::info!(

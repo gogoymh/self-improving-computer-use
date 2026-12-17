@@ -78,6 +78,10 @@ pub struct TuneConfig {
     pub zoom_verify_cap: f32,
     /// Start the fine-tune ladder at this mode (`--mode`) instead of the strongest that fits.
     pub finetune_mode: Option<TuneMode>,
+    /// Plan for prompts of this many tokens instead of the default shape (dry runs, reports).
+    pub plan_seq_len: Option<u64>,
+    /// Plan for screenshots of this many pixels instead of a 4K screen.
+    pub plan_max_image_pixels: Option<u64>,
     /// Leave samples without a screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
     pub finetune: FinetuneConfig,
@@ -110,6 +114,8 @@ impl Default for TuneConfig {
             zoom_early_exit: 0.90,
             zoom_verify_cap: f32::INFINITY,
             finetune_mode: None,
+            plan_seq_len: None,
+            plan_max_image_pixels: None,
             allow_missing_images: false,
             finetune: FinetuneConfig::default(),
             memory_budget_bytes: None,
@@ -210,7 +216,13 @@ pub fn plan_for(base_model_dir: &Path, cfg: &TuneConfig) -> Result<TunePlan> {
         batch: cfg.finetune.batch_size.max(1) as u64,
         lora_rank: cfg.finetune.lora_rank.max(1) as u64,
         scan_chunk: cfg.finetune.layer.scan_chunk.max(1) as u64,
+        gpu_pool: matches!(cfg.device.resolve(), Ok((device, ..)) if !device.is_cpu()),
         ..TrainShape::default()
+    };
+    let shape = TrainShape {
+        seq_len: cfg.plan_seq_len.unwrap_or(shape.seq_len),
+        max_image_pixels: cfg.plan_max_image_pixels.unwrap_or(shape.max_image_pixels),
+        ..shape
     };
     let budget = match cfg.memory_budget_bytes {
         Some(bytes) => MemoryBudget::fixed(bytes),
