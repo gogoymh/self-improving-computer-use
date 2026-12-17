@@ -19,7 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-13, macos-14]
+        # macos-15-intel is the Intel Mac (CPU fallback); macos-15 is Apple Silicon. GitHub retired
+        # the macos-13 and macos-14 images, which no longer get a runner.
+        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

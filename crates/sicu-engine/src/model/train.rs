@@ -114,11 +114,23 @@ struct Adapter {
 }
 
 /// Gradients summed over the examples of one optimizer step, two per adapter (`A`, `B`).
-pub struct LoraGrads(Vec<Option<Tensor>>);
+///
+/// The sums live in buffers allocated once, right after a GPU sync, and are updated in place.
+/// candle's Metal pool hands a new tensor the smallest free buffer that fits, so a small gradient
+/// computed in the middle of a backward pass can land in a large activation buffer; keeping it
+/// across layers would keep that buffer.
+pub struct LoraGrads {
+    sums: Vec<Var>,
+    touched: Vec<bool>,
+}
 
 impl LoraGrads {
     pub fn is_empty(&self) -> bool {
-        self.0.iter().all(|g| g.is_none())
+        !self.touched.iter().any(|&t| t)
+    }
+
+    fn get(&self, i: usize) -> Option<&Tensor> {
+        self.touched[i].then(|| self.sums[i].as_tensor())
     }
 }
 
@@ -321,16 +333,36 @@ impl<'m> LoraModel<'m> {
         self.adapters.len()
     }
 
+    /// Wait for the GPU, so the buffers of the layer just computed return to the pool. candle's
+    /// Metal allocator only reuses a buffer once no command buffer in flight holds it, so without
+    /// this a whole backward pass keeps every buffer it ever allocated.
+    fn release(&self) -> Result<()> {
+        if !self.model.device.is_cpu() {
+            self.model.device.synchronize()?;
+        }
+        Ok(())
+    }
+
     fn first_adapter_layer(&self) -> usize {
         self.adapters.iter().map(|a| a.layer).min().unwrap_or(0)
     }
 
-    pub fn new_grads(&self) -> LoraGrads {
-        LoraGrads(vec![None; 2 * self.adapters.len()])
+    pub fn new_grads(&self) -> Result<LoraGrads> {
+        self.release()?;
+        let sums = self
+            .adapters
+            .iter()
+            .flat_map(|a| [&a.a, &a.b])
+            .map(|v| Var::zeros(v.shape(), DType::F32, v.device()))
+            .collect::<candle_core::Result<Vec<_>>>()?;
+        Ok(LoraGrads {
+            touched: vec![false; sums.len()],
+            sums,
+        })
     }
 
     fn lin(&self, layer: usize, module: &str, base: &Linear, x: &Tensor) -> Result<Tensor> {
-        let y = base.forward(x)?;
+        let y = frozen_linear(base, x)?;
         let Some(&i) = self.by_layer[layer].get(module) else {
             return Ok(y);
         };
@@ -353,8 +385,8 @@ impl<'m> LoraModel<'m> {
         let (nh, dv) = (w.num_heads, w.head_v_dim);
         let f32 = |y: Tensor| -> Result<Tensor> { Ok(y.squeeze(0)?.to_dtype(DType::F32)?) };
         let qkv = f32(self.lin(l, "in_proj_qkv", &g.in_proj_qkv, x)?)?;
-        let a = f32(g.in_proj_a.forward(x)?)?;
-        let b = f32(g.in_proj_b.forward(x)?)?;
+        let a = f32(frozen_linear(&g.in_proj_a, x)?)?;
+        let b = f32(frozen_linear(&g.in_proj_b, x)?)?;
         let (conv, a_log, dt_bias) = self.gdn_consts[l]
             .as_ref()
             .context("layer has no Gated DeltaNet constants")?;
@@ -508,6 +540,7 @@ impl<'m> LoraModel<'m> {
         let mut h = hidden;
         for l in 0..first {
             h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            self.release()?;
         }
         if !self.cfg.checkpointing {
             let x = Var::from_tensor(&h)?;
@@ -525,6 +558,7 @@ impl<'m> LoraModel<'m> {
         for l in first..n_layers {
             saved.push(h.clone());
             h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            self.release()?;
         }
         let top = Var::from_tensor(&h)?;
         let (loss, out) = self.loss(top.as_tensor(), labels, options)?;
@@ -532,7 +566,8 @@ impl<'m> LoraModel<'m> {
         let mut grad = store
             .get(top.as_tensor())
             .context("no gradient reached the last layer")?
-            .to_dtype(DType::F32)?;
+            .to_dtype(DType::F32)?
+            .detach();
         drop(store);
         // Backward: one layer at a time, from the top.
         for l in (first..n_layers).rev() {
@@ -545,8 +580,11 @@ impl<'m> LoraModel<'m> {
                 grad = store
                     .get(x.as_tensor())
                     .context("no gradient reached a layer input")?
-                    .to_dtype(DType::F32)?;
+                    .to_dtype(DType::F32)?
+                    .detach();
             }
+            drop((store, y, surrogate, x));
+            self.release()?;
         }
         Ok(out)
     }
@@ -597,11 +635,14 @@ impl<'m> LoraModel<'m> {
                 let Some(g) = store.get(var.as_tensor()) else {
                     continue;
                 };
-                let slot = &mut grads.0[2 * i + j];
-                *slot = Some(match slot.take() {
-                    Some(acc) => (acc + g)?,
-                    None => g.clone(),
-                });
+                let k = 2 * i + j;
+                let sum = &grads.sums[k];
+                if grads.touched[k] {
+                    sum.set(&(sum.as_tensor() + g)?.detach())?;
+                } else {
+                    sum.set(&g.detach())?;
+                    grads.touched[k] = true;
+                }
             }
         }
         Ok(())
@@ -611,8 +652,10 @@ impl<'m> LoraModel<'m> {
     /// before clipping.
     pub fn step(&mut self, grads: &mut LoraGrads, opt: &AdamWConfig) -> Result<f32> {
         let mut sq = 0f64;
-        for g in grads.0.iter().flatten() {
-            sq += f64::from(g.sqr()?.sum_all()?.to_scalar::<f32>()?);
+        for k in 0..grads.sums.len() {
+            if let Some(g) = grads.get(k) {
+                sq += f64::from(g.sqr()?.sum_all()?.to_scalar::<f32>()?);
+            }
         }
         let norm = sq.sqrt();
         anyhow::ensure!(norm.is_finite(), "gradient norm is {norm}");
@@ -625,13 +668,10 @@ impl<'m> LoraModel<'m> {
         let t = self.steps as i32;
         let (bc1, bc2) = (1.0 - opt.beta1.powi(t), 1.0 - opt.beta2.powi(t));
         let vars: Vec<&Var> = self.adapters.iter().flat_map(|a| [&a.a, &a.b]).collect();
-        for ((var, slot), mom) in vars
-            .into_iter()
-            .zip(grads.0.iter_mut())
-            .zip(&mut self.moments)
-        {
-            let Some(g) = slot.take() else { continue };
-            let g = (g * clip)?;
+        for (k, (var, mom)) in vars.into_iter().zip(&mut self.moments).enumerate() {
+            let Some(g) = grads.get(k) else { continue };
+            // The sums are variables; detached so the moments do not record the update graph.
+            let g = (g.detach() * clip)?;
             mom.m = ((&mom.m * opt.beta1)? + (&g * (1.0 - opt.beta1))?)?;
             mom.v = ((&mom.v * opt.beta2)? + (g.sqr()? * (1.0 - opt.beta2))?)?;
             let update = ((&mom.m / bc1)? / ((&mom.v / bc2)?.sqrt()? + opt.eps)?)?;
@@ -641,6 +681,7 @@ impl<'m> LoraModel<'m> {
             }
             var.set(&(next - (update * opt.lr)?)?)?;
         }
+        grads.touched.fill(false);
         Ok(norm as f32)
     }
 
@@ -717,7 +758,84 @@ impl<'m> LoraModel<'m> {
     }
 
     pub fn grad<'g>(&self, grads: &'g LoraGrads, adapter: usize, b: bool) -> Option<&'g Tensor> {
-        grads.0[2 * adapter + usize::from(b)].as_ref()
+        grads.get(2 * adapter + usize::from(b))
+    }
+}
+
+/// `x W^T` of a frozen projection whose backward pass computes only the input gradient. candle's
+/// matmul backward also builds the gradient of the right-hand side, which for a frozen weight is
+/// a weight-sized tensor per projection that nothing reads.
+fn frozen_linear(base: &Linear, x: &Tensor) -> Result<Tensor> {
+    let values = base.forward(&x.detach())?;
+    if !x.track_op() {
+        return Ok(values);
+    }
+    let route = x.apply_op1_arc(std::sync::Arc::new(Box::new(InputGrad {
+        weight: base.weight().clone(),
+    })))?;
+    Ok((values + route)?)
+}
+
+/// Zeros of the projection's output shape in the forward pass; `grad W` in the backward pass.
+struct InputGrad {
+    weight: Tensor,
+}
+
+impl InputGrad {
+    fn out_shape(&self, layout: &candle_core::Layout) -> candle_core::Shape {
+        let mut dims = layout.dims().to_vec();
+        if let Some(last) = dims.last_mut() {
+            *last = self.weight.dim(0).unwrap_or(0);
+        }
+        dims.into()
+    }
+}
+
+impl candle_core::CustomOp1 for InputGrad {
+    fn name(&self) -> &'static str {
+        "frozen-linear-input-grad"
+    }
+
+    fn cpu_fwd(
+        &self,
+        storage: &candle_core::CpuStorage,
+        layout: &candle_core::Layout,
+    ) -> candle_core::Result<(candle_core::CpuStorage, candle_core::Shape)> {
+        use candle_core::backend::{BackendDevice, BackendStorage};
+        let shape = self.out_shape(layout);
+        Ok((storage.device().zeros_impl(&shape, storage.dtype())?, shape))
+    }
+
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    fn metal_fwd(
+        &self,
+        storage: &candle_core::MetalStorage,
+        layout: &candle_core::Layout,
+    ) -> candle_core::Result<(candle_core::MetalStorage, candle_core::Shape)> {
+        use candle_core::backend::{BackendDevice, BackendStorage};
+        let shape = self.out_shape(layout);
+        Ok((storage.device().zeros_impl(&shape, storage.dtype())?, shape))
+    }
+
+    #[cfg(feature = "cuda")]
+    fn cuda_fwd(
+        &self,
+        storage: &candle_core::CudaStorage,
+        layout: &candle_core::Layout,
+    ) -> candle_core::Result<(candle_core::CudaStorage, candle_core::Shape)> {
+        use candle_core::backend::{BackendDevice, BackendStorage};
+        let shape = self.out_shape(layout);
+        Ok((storage.device().zeros_impl(&shape, storage.dtype())?, shape))
+    }
+
+    fn bwd(
+        &self,
+        _arg: &Tensor,
+        _res: &Tensor,
+        grad_res: &Tensor,
+    ) -> candle_core::Result<Option<Tensor>> {
+        let w = self.weight.to_dtype(grad_res.dtype())?;
+        Ok(Some(grad_res.broadcast_matmul(&w)?))
     }
 }
 

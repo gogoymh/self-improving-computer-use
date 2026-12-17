@@ -130,7 +130,7 @@ fn lora_gradients_match_finite_differences_with_and_without_checkpointing() {
         );
         // Non-zero B, so the gradient of A is not zero by construction.
         model.randomize_b(0.3, 17).unwrap();
-        let mut grads = model.new_grads();
+        let mut grads = model.new_grads().unwrap();
         let out = model
             .accumulate(&input, &[label], q.options.len(), 1.0, &mut grads)
             .unwrap();
@@ -230,7 +230,7 @@ fn lora_training_lowers_the_loss_and_back_layers_train_only_their_adapters() {
         };
         let before = loss(&model);
         for _ in 0..8 {
-            let mut grads = model.new_grads();
+            let mut grads = model.new_grads().unwrap();
             for (x, l) in &examples {
                 model.accumulate(x, &[*l], 4, 0.5, &mut grads).unwrap();
             }
@@ -250,4 +250,38 @@ fn lora_training_lowers_the_loss_and_back_layers_train_only_their_adapters() {
         }
         assert!(factors.iter().any(|f| f.u.iter().any(|v| *v != 0.0)));
     }
+}
+
+/// Optimizer steps must not keep anything alive between steps: the Adam moments once recorded the
+/// op graph of the gradient sums, which kept every previous step's tensors on the GPU.
+#[cfg(all(feature = "metal", target_os = "macos"))]
+#[test]
+fn lora_steps_keep_gpu_memory_flat_on_metal() {
+    let dir = tempfile::tempdir().unwrap();
+    sicu_testkit::write_checkpoint(dir.path(), 13).unwrap();
+    let engine = engine(dir.path(), DeviceChoice::Metal);
+    let Device::Metal(metal) = engine.model.device.clone() else {
+        panic!("metal engine without a metal device");
+    };
+    let mut model = lora(&engine, LoraConfig::default());
+    let input = engine
+        .prepare_train_input(&question("Open the network panel.", 4), None)
+        .unwrap();
+    let opt = AdamWConfig::default();
+    let mut allocated = || {
+        let mut grads = model.new_grads().unwrap();
+        model.accumulate(&input, &[1], 4, 1.0, &mut grads).unwrap();
+        model.step(&mut grads, &opt).unwrap();
+        drop(grads);
+        engine.model.device.synchronize().unwrap();
+        metal.device().current_allocated_size()
+    };
+    // The pool settles within a few steps and then moves by a few 32 KiB pages; the leak this
+    // guards against added about 1.4 MiB per step on this checkpoint.
+    let warm = (0..8).map(|_| allocated()).last().unwrap();
+    let later = (0..12).map(|_| allocated()).last().unwrap();
+    assert!(
+        later < warm + (1 << 20),
+        "GPU allocation grew from {warm} to {later} bytes over 12 steps"
+    );
 }

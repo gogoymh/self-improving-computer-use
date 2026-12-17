@@ -310,13 +310,19 @@ enum Commands {
     #[command(name = "confirm_eval", alias = "confirm-eval")]
     ConfirmEval {
         #[arg(long)]
-        base_model_dir: PathBuf,
+        base_model_dir: Option<PathBuf>,
         #[arg(long)]
-        v1_model_dir: PathBuf,
+        v1_model_dir: Option<PathBuf>,
         #[arg(long)]
-        wsp_model_dir: PathBuf,
+        wsp_model_dir: Option<PathBuf>,
         #[arg(long)]
-        vlx_model_dir: PathBuf,
+        vlx_model_dir: Option<PathBuf>,
+        /// Layer-LoRA checkpoint (arms `lora_*`)
+        #[arg(long)]
+        lora_model_dir: Option<PathBuf>,
+        /// Arm groups to run: heur, base, v1, wsp, vlx, lora. Each model group needs its directory.
+        #[arg(long, default_value = "heur,base,v1,wsp,vlx")]
+        models: String,
         #[arg(long, default_value = "data/benchmarks_v2")]
         data_root: PathBuf,
         #[arg(long)]
@@ -462,6 +468,7 @@ enum Commands {
 
 /// Arms written for every confirmatory sample. Resume treats a sample as done only when all are present;
 /// a sample missing some arms (an arm added later, or a run stopped mid-chunk) runs only those arms.
+#[cfg(test)]
 const CONFIRM_ARMS: &[&str] = &[
     "heur_smallest",
     "heur_largest",
@@ -478,6 +485,10 @@ const CONFIRM_ARMS: &[&str] = &[
     "vlx_single",
     "vlx_short",
     "vlx_full",
+    "lora_single",
+    "lora_short",
+    "lora_full",
+    "lora_swapped",
 ];
 
 /// Inference procedure of one confirmatory model arm.
@@ -526,7 +537,35 @@ const CONFIRM_MODEL_ARMS: &[(&str, &[(&str, ConfirmProc)])] = &[
             ("vlx_full", ConfirmProc::Full),
         ],
     ),
+    (
+        "lora",
+        &[
+            ("lora_single", ConfirmProc::Single),
+            ("lora_short", ConfirmProc::Short),
+            ("lora_full", ConfirmProc::Full),
+            ("lora_swapped", ConfirmProc::Swapped),
+        ],
+    ),
 ];
+
+/// Arms of the groups named in `models` (`heur` and the models of [`CONFIRM_MODEL_ARMS`]).
+fn confirm_arms_for(models: &[&str]) -> Result<Vec<&'static str>> {
+    let mut arms = Vec::new();
+    for m in models {
+        if *m == "heur" {
+            arms.extend(["heur_smallest", "heur_largest"]);
+            continue;
+        }
+        let (_, model_arms) = CONFIRM_MODEL_ARMS
+            .iter()
+            .find(|(name, _)| name == m)
+            .with_context(|| {
+                format!("unknown --models entry '{m}' (heur, base, v1, wsp, vlx, lora)")
+            })?;
+        arms.extend(model_arms.iter().map(|(arm, _)| *arm));
+    }
+    Ok(arms)
+}
 
 /// Load `wsp_probe` output, either the final JSON object or the resumable JSONL journal.
 fn load_probe_traces(
@@ -591,7 +630,7 @@ type ConfirmDone =
 /// Read the arms already in `path` and open it for appending the (sample, arm) pairs still to run.
 /// Lines are kept in their order; the file is rewritten only to drop an unreadable tail or a repeated
 /// (sample, arm), so adding an arm leaves every recorded prediction byte-identical.
-fn open_confirm_predictions(path: &Path) -> Result<(ConfirmDone, File)> {
+fn open_confirm_predictions(path: &Path, arms: &[&str]) -> Result<(ConfirmDone, File)> {
     use std::io::{BufRead, Write};
 
     if let Some(parent) = path.parent() {
@@ -662,12 +701,12 @@ fn open_confirm_predictions(path: &Path) -> Result<(ConfirmDone, File)> {
         .open(path)?;
     let complete = done
         .values()
-        .filter(|arms| CONFIRM_ARMS.iter().all(|a| arms.contains(*a)))
+        .filter(|done_arms| arms.iter().all(|a| done_arms.contains(*a)))
         .count();
     eprintln!(
         "[confirm_eval] resume: {} samples already have all {} arms, {} predictions kept, {} dropped in {}",
         complete,
-        CONFIRM_ARMS.len(),
+        arms.len(),
         kept.len(),
         dropped,
         path.display()
@@ -1315,6 +1354,8 @@ fn main() -> Result<()> {
             v1_model_dir,
             wsp_model_dir,
             vlx_model_dir,
+            lora_model_dir,
+            models,
             data_root,
             benchmarks,
             eval_split,
@@ -1335,6 +1376,27 @@ fn main() -> Result<()> {
             let split = DatasetSplit::from_str_name(&eval_split).with_context(|| {
                 format!("invalid --eval-split: {eval_split} (expected train|val|test|confirm)")
             })?;
+            let groups: Vec<&str> = models
+                .split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .collect();
+            let confirm_arms = confirm_arms_for(&groups)?;
+            let model_dirs: Vec<(&str, &PathBuf)> = groups
+                .iter()
+                .filter(|m| **m != "heur")
+                .map(|m| {
+                    let dir = match *m {
+                        "base" => base_model_dir.as_ref(),
+                        "v1" => v1_model_dir.as_ref(),
+                        "wsp" => wsp_model_dir.as_ref(),
+                        "vlx" => vlx_model_dir.as_ref(),
+                        _ => lora_model_dir.as_ref(),
+                    };
+                    dir.map(|d| (*m, d))
+                        .with_context(|| format!("--models {m} needs --{m}-model-dir"))
+                })
+                .collect::<Result<_>>()?;
             let dev_choice = DeviceChoice::from_str_name(&device)?;
             let img_prof = ImageProfile::from_str_name(&image_profile)?;
             let eng_opts = EngineOptions {
@@ -1390,18 +1452,18 @@ fn main() -> Result<()> {
                 "[confirm_eval] Loaded {} samples across {} benchmarks. {} arms interleaved (chunk_size={}).",
                 items.len(),
                 datasets.len(),
-                CONFIRM_ARMS.len(),
+                confirm_arms.len(),
                 chunk_size
             );
 
-            let (done, out_file) = open_confirm_predictions(&predictions_out)?;
+            let (done, out_file) = open_confirm_predictions(&predictions_out, &confirm_arms)?;
             let before = items.len();
             items.retain(|(_, sample, _)| {
-                CONFIRM_ARMS
+                confirm_arms
                     .iter()
                     .any(|arm| confirm_missing(&done, sample, arm))
             });
-            for arm in CONFIRM_ARMS {
+            for arm in &confirm_arms {
                 let missing = items
                     .iter()
                     .filter(|(_, s, _)| confirm_missing(&done, s, arm))
@@ -1430,7 +1492,7 @@ fn main() -> Result<()> {
                     ("heur_smallest", BoxHeuristic::Smallest),
                     ("heur_largest", BoxHeuristic::Largest),
                 ] {
-                    if !confirm_missing(&done, sample, arm) {
+                    if !confirm_arms.contains(&arm) || !confirm_missing(&done, sample, arm) {
                         continue;
                     }
                     let rec = PredictionRecord {
@@ -1458,18 +1520,15 @@ fn main() -> Result<()> {
                     chunk.len()
                 );
                 for (model, arms) in CONFIRM_MODEL_ARMS {
+                    let Some((_, model_dir)) = model_dirs.iter().find(|(m, _)| m == model) else {
+                        continue;
+                    };
                     let needed = chunk.iter().any(|(_, s, _)| {
                         arms.iter().any(|(arm, _)| confirm_missing(&done, s, arm))
                     });
                     if !needed {
                         continue;
                     }
-                    let model_dir = match *model {
-                        "base" => &base_model_dir,
-                        "v1" => &v1_model_dir,
-                        "wsp" => &wsp_model_dir,
-                        _ => &vlx_model_dir,
-                    };
                     eprintln!(
                         "[confirm_eval] loading {model} from {}",
                         model_dir.display()
@@ -1904,6 +1963,17 @@ mod confirm_tests {
     }
 
     #[test]
+    fn models_select_their_arms_and_reject_unknown_groups() {
+        assert_eq!(
+            confirm_arms_for(&["lora"]).unwrap(),
+            ["lora_single", "lora_short", "lora_full", "lora_swapped"]
+        );
+        let all = confirm_arms_for(&["heur", "base", "v1", "wsp", "vlx", "lora"]).unwrap();
+        assert_eq!(all.len(), CONFIRM_ARMS.len());
+        assert!(confirm_arms_for(&["v2"]).is_err());
+    }
+
+    #[test]
     fn every_table_model_runs_every_table_procedure() {
         // README rows: VLX-Decide-2B, d3.1-nano (base), computer-use-2b-v1 (ours); no blank cell.
         for model in ["vlx", "base", "wsp"] {
@@ -1934,7 +2004,7 @@ mod confirm_tests {
         }
         fs::write(&path, &body).unwrap();
 
-        let (done, mut file) = open_confirm_predictions(&path).unwrap();
+        let (done, mut file) = open_confirm_predictions(&path, CONFIRM_ARMS).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             body,
@@ -1946,7 +2016,7 @@ mod confirm_tests {
 
         writeln!(file, "{{\"benchmark\":\"ScreenSpotV2\",\"sample_id\":\"s1\",\"arm\":\"vlx_full\",\"correct\":false,\"forward_passes\":9,\"latency_ms\":2.0}}").unwrap();
         drop(file);
-        let (done, _) = open_confirm_predictions(&path).unwrap();
+        let (done, _) = open_confirm_predictions(&path, CONFIRM_ARMS).unwrap();
         assert!(CONFIRM_ARMS
             .iter()
             .all(|a| done[&(BenchmarkId::ScreenSpotV2, "s1".to_string())].contains(*a)));

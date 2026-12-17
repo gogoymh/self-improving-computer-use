@@ -110,6 +110,9 @@ pub struct LayerLoraOutput {
     pub seconds: f64,
     /// Peak of the process while training (physical footprint on macOS, RSS elsewhere).
     pub peak_bytes: u64,
+    /// Planner estimate of the peak for this run's longest prompt, dtype, rank and layers.
+    #[serde(default)]
+    pub estimated_peak_bytes: u64,
     pub epochs: Vec<LoraEpoch>,
 }
 
@@ -358,6 +361,11 @@ pub fn train_layer_lora(
     let settings = &cfg.layer;
     let started = Instant::now();
     let engine = DecisionEngine::load(base_dir, engine_opts.clone())?;
+    let fmt = crate::planner::fmt_bytes;
+    tracing::info!(
+        "lora: model loaded, footprint {}",
+        fmt(sicu_core::current_footprint_bytes())
+    );
     let n_layers = engine.model.cfg.text_config.num_hidden_layers;
     let layers = settings.layers.unwrap_or_else(|| {
         let (a, b) = mode.lora_layers(n_layers as u64);
@@ -411,7 +419,7 @@ pub fn train_layer_lora(
         let (mut loss_sum, mut n_loss) = (0f64, 0usize);
         let (mut dec_n, mut dec_ok, mut ver_n, mut ver_ok) = (0usize, 0usize, 0usize, 0usize);
         for chunk in plan.chunks(batch) {
-            let mut grads = model.new_grads();
+            let mut grads = model.new_grads()?;
             let mut weights = Vec::with_capacity(chunk.len());
             let mut built = Vec::with_capacity(chunk.len());
             for &(i, kind) in chunk {
@@ -471,6 +479,13 @@ pub fn train_layer_lora(
                 .map_err(|e| AttemptFailure::Diverged(format!("{e:#}")))?;
             step += 1;
             guard.check(&format!("lora step {step}"))?;
+            if step <= 3 {
+                tracing::info!(
+                    "lora: step {step}: max {max_seq} tokens so far, footprint {} (peak {})",
+                    fmt(sicu_core::current_footprint_bytes()),
+                    fmt(sicu_core::peak_footprint_bytes())
+                );
+            }
             if step % 25 == 0 || step == total_steps {
                 let elapsed = started.elapsed().as_secs_f64();
                 tracing::info!(
@@ -522,6 +537,24 @@ pub fn train_layer_lora(
         epochs.push(record);
     }
     let peak = sicu_core::peak_footprint_bytes();
+    let estimated = estimate_peak(
+        base_dir,
+        mode,
+        &crate::planner::TrainShape {
+            weight_bytes: engine.model.dtype.size_in_bytes() as u64,
+            seq_len: max_seq as u64,
+            batch: batch as u64,
+            samples: samples.len() as u64,
+            lora_rank: lora_cfg.rank as u64,
+            scan_chunk: lora_cfg.scan_chunk as u64,
+        },
+    )?;
+    tracing::info!(
+        "lora: peak {} vs planner estimate {} at {max_seq} tokens ({:+.1}%)",
+        fmt(peak),
+        fmt(estimated),
+        100.0 * (estimated as f64 - peak as f64) / peak.max(1) as f64
+    );
     Ok(LayerLoraOutput {
         mode,
         layers,
@@ -541,8 +574,23 @@ pub fn train_layer_lora(
         dtype: format!("{:?}", engine.model.dtype).to_lowercase(),
         seconds: started.elapsed().as_secs_f64(),
         peak_bytes: peak,
+        estimated_peak_bytes: estimated,
         epochs,
     })
+}
+
+/// The planner's peak for `mode` on `shape`.
+fn estimate_peak(
+    base_dir: &Path,
+    mode: TuneMode,
+    shape: &crate::planner::TrainShape,
+) -> Result<u64> {
+    let fp = crate::planner::ModelFootprint::from_checkpoint(base_dir)?;
+    crate::planner::estimate_modes(&fp, shape)
+        .into_iter()
+        .find(|e| e.mode == mode)
+        .map(|e| e.peak_bytes)
+        .context("the planner has no estimate for this mode")
 }
 
 #[cfg(test)]
