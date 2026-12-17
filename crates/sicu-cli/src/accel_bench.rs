@@ -351,6 +351,21 @@ fn ratio(on: &Value, off: &Value) -> f64 {
     off["median_ms"].as_f64().unwrap_or(f64::NAN) / on["median_ms"].as_f64().unwrap_or(f64::NAN)
 }
 
+/// On how many of the pooled decisions both paths picked the same option, as `[same, all]`.
+fn same_choice(on: &Value, off: &Value, key: &str) -> [usize; 2] {
+    let best = |v: &Value| {
+        let p = v[key].as_array()?;
+        (0..p.len()).max_by(|&i, &j| {
+            let at = |k: usize| p[k].as_f64().unwrap_or(0.0);
+            at(i).total_cmp(&at(j))
+        })
+    };
+    let rows = |v: &Value| v["probabilities"].as_array().cloned().unwrap_or_default();
+    let (a, b) = (rows(on), rows(off));
+    let same = a.iter().zip(&b).filter(|(x, y)| best(x) == best(y)).count();
+    [same, a.len().min(b.len())]
+}
+
 fn max_probability_diff(on: &Value, off: &Value, key: &str) -> f64 {
     let (Some(a), Some(b)) = (
         on["probabilities"].as_array(),
@@ -429,6 +444,7 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
         "schema_version": "sicu-neural-accel-bench/1",
         "generated_at_utc": chrono::Utc::now().to_rfc3339(),
         "hardware": hw,
+        "cpu_load_at_end": cmd("sysctl", &["-n", "vm.loadavg"]),
         "neural_accelerators_detected": status.on,
         "detection": status.reason,
         "model": args.model_dir.display().to_string(),
@@ -461,6 +477,7 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
                 "accel_off_p90_ms": dec_off["single"]["p90_ms"],
                 "speedup": ratio(&dec_on["single"], &dec_off["single"]),
                 "max_probability_diff": max_probability_diff(&dec_on, &dec_off, "single"),
+                "same_choice": same_choice(&dec_on, &dec_off, "single"),
             },
             "shortlist": {
                 "accel_on_median_ms": dec_on["shortlist"]["median_ms"],
@@ -469,6 +486,7 @@ pub fn run(args: AccelBenchArgs) -> Result<()> {
                 "accel_off_p90_ms": dec_off["shortlist"]["p90_ms"],
                 "speedup": ratio(&dec_on["shortlist"], &dec_off["shortlist"]),
                 "max_probability_diff": max_probability_diff(&dec_on, &dec_off, "shortlist"),
+                "same_choice": same_choice(&dec_on, &dec_off, "shortlist"),
             },
             "probability_note": "Both paths run BF16 weights and differ in summation order, so their probabilities differ by up to the BF16 rounding the model amplifies; the standard path itself is 2e-3 to 3e-2 away from an F32 CPU reference (tests/neural_accel.rs). Shortlist differences are larger when the two paths verify different candidates.",
             "accel_on": strip(dec_on),

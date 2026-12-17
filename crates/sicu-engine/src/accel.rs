@@ -137,6 +137,14 @@ pub fn status_for(device: &candle_core::Device) -> AccelStatus {
     }
 }
 
+/// [`status_for`] the device that `choice` will run on, before a model is loaded.
+pub fn status_for_choice(choice: crate::DeviceChoice) -> AccelStatus {
+    match choice {
+        crate::DeviceChoice::Auto | crate::DeviceChoice::Metal => status(),
+        _ => status_for(&candle_core::Device::Cpu),
+    }
+}
+
 thread_local! {
     static OVERRIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
