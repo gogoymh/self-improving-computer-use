@@ -14,13 +14,15 @@
 //! are never recomputed.
 
 use super::{FullAttention, GatedDeltaNet, LayerAttn, Qwen35DecisionModel};
+use crate::accel::{self, Linear, Op};
 use crate::config::AttentionMode;
 use crate::gdn::{gdn_scan, DEFAULT_CHUNK};
 use anyhow::{Context, Result};
 use candle_core::{DType, Device, Tensor, Var, D};
-use candle_nn::{Linear, Module};
+use candle_nn::Module;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::time::Instant;
 
 /// Every projection an adapter can be put on. Full-attention layers have the first four, Gated
 /// DeltaNet layers the next three, and every layer the MLP's three.
@@ -369,12 +371,9 @@ impl<'m> LoraModel<'m> {
         let ad = &self.adapters[i];
         let (b, t, inp) = x.dims3()?;
         let out = y.dim(2)?;
-        let delta = x
-            .to_dtype(DType::F32)?
-            .reshape((b * t, inp))?
-            .matmul(&ad.a.as_tensor().t()?)?
-            .matmul(&ad.b.as_tensor().t()?)?
-            .reshape((b, t, out))?;
+        let x = x.to_dtype(DType::F32)?.reshape((b * t, inp))?;
+        let down = accel::matmul(Op::Lora, &x, &ad.a.as_tensor().t()?)?;
+        let delta = accel::matmul(Op::Lora, &down, &ad.b.as_tensor().t()?)?.reshape((b, t, out))?;
         let delta = (delta * self.cfg.scale())?.to_dtype(y.dtype())?;
         Ok((y + delta)?)
     }
@@ -441,14 +440,17 @@ impl<'m> LoraModel<'m> {
         let k = fa.apply_partial_rope(&k, cos, sin)?;
         let k = super::repeat_kv(&k, nh / nkv)?;
         let v = super::repeat_kv(&v, nh / nkv)?;
-        let scores =
-            (q.matmul(&k.transpose(2, 3)?.contiguous()?)? * fa.scaling)?.to_dtype(DType::F32)?;
+        let scores = (accel::matmul(Op::Attention, &q, &k.transpose(2, 3)?.contiguous()?)?
+            * fa.scaling)?
+            .to_dtype(DType::F32)?;
         let scores = match mask {
             Some(m) => scores.broadcast_add(m)?,
             None => scores,
         };
         let probs = softmax(&scores)?.to_dtype(v.dtype())?;
-        let attn = probs.matmul(&v)?.transpose(1, 2)?.contiguous()?;
+        let attn = accel::matmul(Op::Attention, &probs, &v)?
+            .transpose(1, 2)?
+            .contiguous()?;
         let gate_sig = sigmoid(&gate.to_dtype(DType::F32)?)?.to_dtype(attn.dtype())?;
         let gated = (attn * gate_sig)?.reshape((b, seq_len, nh * hd))?;
         self.lin(l, "o_proj", &fa.o_proj, &gated)
@@ -539,7 +541,7 @@ impl<'m> LoraModel<'m> {
         let n_layers = self.model.layers.len();
         let mut h = hidden;
         for l in 0..first {
-            h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            h = forward_only(|| self.layer(l, &h, &cos, &sin, mask.as_ref()))?.detach();
             self.release()?;
         }
         if !self.cfg.checkpointing {
@@ -557,7 +559,7 @@ impl<'m> LoraModel<'m> {
         let mut saved = Vec::with_capacity(n_layers - first);
         for l in first..n_layers {
             saved.push(h.clone());
-            h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            h = forward_only(|| self.layer(l, &h, &cos, &sin, mask.as_ref()))?.detach();
             self.release()?;
         }
         let top = Var::from_tensor(&h)?;
@@ -772,6 +774,7 @@ fn frozen_linear(base: &Linear, x: &Tensor) -> Result<Tensor> {
     }
     let route = x.apply_op1_arc(std::sync::Arc::new(Box::new(InputGrad {
         weight: base.weight().clone(),
+        op: base.op(),
     })))?;
     Ok((values + route)?)
 }
@@ -779,6 +782,7 @@ fn frozen_linear(base: &Linear, x: &Tensor) -> Result<Tensor> {
 /// Zeros of the projection's output shape in the forward pass; `grad W` in the backward pass.
 struct InputGrad {
     weight: Tensor,
+    op: Op,
 }
 
 impl InputGrad {
@@ -835,7 +839,7 @@ impl candle_core::CustomOp1 for InputGrad {
         grad_res: &Tensor,
     ) -> candle_core::Result<Option<Tensor>> {
         let w = self.weight.to_dtype(grad_res.dtype())?;
-        Ok(Some(grad_res.broadcast_matmul(&w)?))
+        Ok(Some(accel::matmul(self.op, grad_res, &w)?))
     }
 }
 
@@ -865,6 +869,20 @@ fn sigmoid(x: &Tensor) -> Result<Tensor> {
 /// `log(1 + exp(x))` without overflow: `max(x, 0) + log(1 + exp(-|x|))`.
 fn softplus(x: &Tensor) -> Result<Tensor> {
     Ok((x.relu()? + (x.abs()?.neg()?.exp()? + 1.0)?.log()?)?)
+}
+
+thread_local! {
+    /// Set while a checkpointed forward pass runs whose graph is dropped: its scan needs no
+    /// backward, so it takes the kernel that is faster forward.
+    static FORWARD_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` as a forward pass whose gradient is never taken (see [`FORWARD_ONLY`]).
+fn forward_only<T>(f: impl FnOnce() -> T) -> T {
+    let before = FORWARD_ONLY.with(|c| c.replace(true));
+    let out = f();
+    FORWARD_ONLY.with(|c| c.set(before));
+    out
 }
 
 /// One Gated DeltaNet layer from its raw projections to the scan output `[T, heads, dv]`, all F32
@@ -910,13 +928,77 @@ pub fn gdn_core(
     };
     let q = (q.broadcast_mul(&inv_norm(&q)?)? * (dk as f64).powf(-0.5))?;
     let k = k.broadcast_mul(&inv_norm(&k)?)?;
-    let decay = softplus(&a.broadcast_add(dt_bias)?)?
-        .broadcast_mul(&a_log.exp()?.neg()?)?
-        .exp()?;
+    let log_decay = softplus(&a.broadcast_add(dt_bias)?)?.broadcast_mul(&a_log.exp()?.neg()?)?;
     let beta = sigmoid(b)?;
+    let needs_grad = !FORWARD_ONLY.with(|f| f.get())
+        && [qkv, a, b, conv, a_log, dt_bias]
+            .iter()
+            .any(|t| t.track_op());
+    if needs_grad && accel::chunked_gdn_scan(qkv) {
+        // Chunked matrix form, on the accelerator path: the same recurrence. Its backward pass
+        // is the faster one; a pass without gradients keeps the sequential kernel, which is
+        // faster forward (reports/m5-neural-accel-bench.json).
+        let heads_first = |x: &Tensor| -> Result<Tensor> { Ok(x.transpose(0, 1)?.contiguous()?) };
+        let o = crate::gdn_chunked::gdn_chunked(
+            &heads_first(&q)?,
+            &heads_first(&k)?,
+            &heads_first(&v)?,
+            &heads_first(&log_decay)?,
+            &heads_first(&beta)?,
+            chunk,
+        )?;
+        return Ok(o.transpose(0, 1)?.contiguous()?);
+    }
+    let decay = log_decay.exp()?;
     let qk = Tensor::cat(&[&q, &k], 2)?.transpose(0, 1)?;
     let vab = Tensor::cat(&[&v, &decay.unsqueeze(2)?, &beta.unsqueeze(2)?], 2)?.transpose(0, 1)?;
     Ok(gdn_scan(&qk, &vab, chunk)?.transpose(0, 1)?.contiguous()?)
+}
+
+/// Forward and backward times (ms) of [`gdn_core`] for one d3.1-nano layer (16 heads, dk = dv =
+/// 128, 4 taps) on `tokens` random tokens, for `neural_accel_bench`.
+pub fn gdn_scan_bench(
+    device: &Device,
+    tokens: usize,
+    iters: usize,
+) -> Result<(Vec<f64>, Vec<f64>)> {
+    let (nh, dk, dv, taps) = (16usize, 128usize, 128usize, 4usize);
+    let width = nh * (2 * dk + dv);
+    let qkv = Var::from_tensor(&Tensor::randn(0f32, 1.0, (tokens, width), device)?)?;
+    let a = Var::from_tensor(&Tensor::randn(0f32, 1.0, (tokens, nh), device)?)?;
+    let b = Var::from_tensor(&Tensor::randn(0f32, 1.0, (tokens, nh), device)?)?;
+    let conv = (Tensor::randn(0f32, 1.0, (taps, width), device)? * 0.5)?;
+    let a_log = (Tensor::randn(0f32, 1.0, nh, device)? * 0.1)?;
+    let dt_bias = (Tensor::randn(0f32, 1.0, nh, device)? * 0.1)?;
+    let probe = Tensor::randn(0f32, 1.0, (tokens, nh, dv), device)?;
+    let core = || {
+        gdn_core(
+            qkv.as_tensor(),
+            a.as_tensor(),
+            b.as_tensor(),
+            &conv,
+            &a_log,
+            &dt_bias,
+            (nh, dk, dv),
+            DEFAULT_CHUNK,
+        )
+    };
+    let (mut fwd, mut bwd) = (Vec::new(), Vec::new());
+    for i in 0..iters + 2 {
+        let start = Instant::now();
+        let y = core()?;
+        device.synchronize()?;
+        let mid = Instant::now();
+        let grads = (y * &probe)?.sum_all()?.backward()?;
+        device.synchronize()?;
+        let end = Instant::now();
+        drop(grads);
+        if i >= 2 {
+            fwd.push((mid - start).as_secs_f64() * 1e3);
+            bwd.push((end - mid).as_secs_f64() * 1e3);
+        }
+    }
+    Ok((fwd, bwd))
 }
 
 #[cfg(test)]

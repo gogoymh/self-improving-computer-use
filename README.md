@@ -59,12 +59,12 @@ flowchart LR
 | Crate | Purpose |
 |---|---|
 | `crates/sicu-core` | Core types, normalized `[0..1]` & `[0..1000]` coordinates, macOS Retina 2x & Windows DPI 100%–200% scaling, Set-of-Marks renderer & zoom crop, `d3` chat prompt formatter, cross-platform peak RSS tracker, total & available system memory (macOS, Linux cgroups, Windows, NVIDIA VRAM) |
-| `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, tensor-by-tensor loading, screen caches, injection-safe tokenization |
+| `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, M5 Neural Accelerator matrix products, tensor-by-tensor loading, screen caches, injection-safe tokenization |
 | `crates/sicu-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
 | `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (multi-layer LoRA with a from-scratch Gated DeltaNet backward, tail, head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
 | `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces, self-improvement on the same planner |
 | `crates/sicu-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
-| `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `model_publish`, and `parity_check` |
+| `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `neural_accel_bench`, `model_publish`, and `parity_check` |
 | `crates/sicu-testkit` | Tiny random checkpoints for fast tests, plus the fine-tune smoke test |
 
 ---
@@ -401,6 +401,38 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 ./target/release/sicu perf_bench --model-dir /path/to/d3.1-nano --device metal --check
 ```
 
+### Platforms
+
+| Platform | Device | Matrix products |
+|---|---|---|
+| Apple M5 family, macOS 26+ | Metal | **Neural Accelerators** (`MetalPerformancePrimitives` `matmul2d`, BF16 in, F32 accumulation) where measured faster; candle elsewhere |
+| Apple M1–M4, or macOS before 26 | Metal | candle's Metal kernels |
+| Intel Mac | CPU | candle CPU |
+| Windows, Linux | CPU (CUDA written, not yet run) | candle |
+
+The accelerator path turns itself on when the GPU is in family Apple10, supports Metal 4 and compiles and passes a small self-test product; the log says `metal: neural accelerators on (Apple M5 Max)` or why not (`gpu family < apple10`, `no metal 4`). `SICU_NEURAL_ACCEL=off` switches it off. `sicu tune` prints the path, and `cu_status` reports it under `model.accelerator`.
+
+### M5 Neural Accelerators
+
+`neural_accel_bench` on an Apple M5 Max (36 GB, macOS 26.7.3) shared with other jobs (load 19–35 on 18 cores, so absolute times are high), accelerator path against `SICU_NEURAL_ACCEL=off` ([report](reports/m5-neural-accel-bench.json)). Training and decisions alternate off/on child processes over 4 rounds; medians of all rounds. An earlier run at load 9–13 gave 1.24x for the train step and 1.55x for one pass.
+
+| d3.1-nano | Standard Metal | Neural Accelerators | |
+|---|---:|---:|---:|
+| MLP down projection, 1024 tokens (BF16) | 10.5 TFLOPS | 30.7 TFLOPS | **2.92x** |
+| MLP input gradient `dY W` (BF16) | 10.2 TFLOPS | 31.9 TFLOPS | **3.12x** |
+| Gated DeltaNet scan backward, one layer | 81.0 ms | 55.1 ms | **1.47x** |
+| Gated DeltaNet scan forward with gradients, one layer | 14.1 ms | 23.6 ms | 0.60x |
+| Multi-layer LoRA train step, 569 tokens | 3,098 ms | 2,581 ms | **1.20x** |
+| Decision on a new screen, one pass | 475 ms | 302 ms | **1.57x** |
+| Decision on a new screen, shortlist verification | 1,060 ms | 690 ms | **1.54x** |
+| Peak memory, train step | 5,823 MB | 6,091 MB | +5% |
+
+Each kind of product takes the faster side, from the same report (`matmul.per_op_table`, set in `prefers_accel`): text projections (2.29x), full attention (1.46x) and vision projections (2.06x) run on the accelerators; the F32 products (LoRA 0.88x, the Gated DeltaNet chunk products 0.84x, the LoRA merge 0.76x) are not faster there and stay on the existing path. Training also switches the Gated DeltaNet scan to a chunked matrix form whose backward pass is faster; forward-only passes keep the sequential kernel, which is faster there.
+
+```bash
+./target/release/sicu neural_accel_bench --model-dir /path/to/d3.1-nano   # writes reports/m5-neural-accel-bench.json
+```
+
 ---
 
 ## Limits
@@ -408,6 +440,7 @@ Through MCP on Metal, a six-step task on the simulated screen took 0.6 s and one
 - **The one real multi-layer LoRA run is not published.** Its epoch failed the `val` holdout check and raised accuracy on swapped instructions by 16 pp (see [Benchmark Results](#multi-layer-lora-measured-not-published)). It ran one epoch at one learning rate; no wider search was done.
 - **The vision encoder is never trained.** Layer LoRA adapts the 24 text layers; the tail modes train the last layer's MLP, the final norm and the readout.
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
+- **BF16 decisions differ slightly between paths.** The accelerator and candle sum in different orders, so on d3.1-nano option probabilities differed by up to 0.016 in one pass and 0.34 with shortlist verification, where the two paths can verify different candidates. Both paths picked the same option in all 16 benchmark decisions of each kind. The standard path is itself 0.002 to 0.03 from an F32 reference in one pass. Tests require the same choice and no loss of accuracy against F32, not identical numbers.
 - **Training is slow on a laptop**: about 2.5 s per example on an M5 Max with Metal (one epoch of 5,826 examples took 4 h), and many times that on the CPU. CUDA kernels are written but have not been compiled or run.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
 - **Memory estimates are estimates.** Layer LoRA landed within ±8.2% of the measured peak in the runs above. Screenshots matter: a 1280×58,079 page costs about 0.86 GiB to decode and mark. The in-run budget check and the OOM step-down cover what the estimate misses.

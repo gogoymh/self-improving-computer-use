@@ -75,6 +75,10 @@ pub fn run_stdio(args: ServeArgs) -> Result<()> {
     });
     let gates = crate::gate::Book::load(extra.as_deref())?;
     tracing::info!("gate calibration: {} entries", gates.entries.len());
+    if !args.demo {
+        let accel = sicu_engine::accel::status_for_choice(device);
+        tracing::info!("compute path: {} ({})", accel.path(), accel.reason);
+    }
     let backend: Box<dyn Backend> = if args.demo {
         Box::<KeywordBackend>::default()
     } else {

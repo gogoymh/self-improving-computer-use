@@ -1,7 +1,16 @@
+use crate::accel::{Linear, Op};
 use crate::config::VisionConfig;
 use anyhow::Result;
 use candle_core::{DType, Device, Module, Tensor, D};
-use candle_nn::{layer_norm, linear, LayerNorm, Linear, VarBuilder};
+use candle_nn::{layer_norm, LayerNorm, VarBuilder};
+
+/// A vision encoder projection with bias, on the Neural Accelerators when they are on.
+fn linear(inp: usize, out: usize, vb: VarBuilder) -> candle_core::Result<Linear> {
+    Ok(Linear::new(
+        candle_nn::linear(inp, out, vb)?,
+        Op::VisionLinear,
+    ))
+}
 
 fn gelu_pytorch_tanh(x: &Tensor) -> candle_core::Result<Tensor> {
     x.gelu()
@@ -352,8 +361,7 @@ impl Qwen35VisionModel {
         let dtype = self.patch_weight.dtype();
 
         let pv = pixel_values.to_dtype(dtype)?;
-        let mut x = pv
-            .matmul(&self.patch_weight.t()?)?
+        let mut x = crate::accel::matmul(Op::VisionLinear, &pv, &self.patch_weight.t()?)?
             .broadcast_add(&self.patch_bias)?;
 
         let pos = self.interpolate_pos_embed(grid_h, grid_w, device)?;

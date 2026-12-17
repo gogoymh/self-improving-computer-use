@@ -1,0 +1,818 @@
+{
+  "cpu_load_at_end": "{ 19.20 24.19 26.03 }",
+  "decision_latency": {
+    "accel_off": {
+      "accel_status": "neural accelerators off (SICU_NEURAL_ACCEL=off)",
+      "path": "standard",
+      "peak_footprint_mb": 4693.424942016602,
+      "shortlist": {
+        "iterations": 16,
+        "median_ms": 1060.302042,
+        "p90_ms": 1111.233583,
+        "rounds": 4,
+        "samples_ms": [
+          1111.233583,
+          1089.464792,
+          1087.357792,
+          1080.143167,
+          1060.302042,
+          1022.894375,
+          1041.456083,
+          1033.684625,
+          1056.57325,
+          1045.360209,
+          1035.557167,
+          1031.228083,
+          1120.814667,
+          1104.782666,
+          1046.8718749999998,
+          1074.710125
+        ]
+      },
+      "single": {
+        "iterations": 16,
+        "median_ms": 475.030334,
+        "p90_ms": 494.96525,
+        "rounds": 4,
+        "samples_ms": [
+          494.004041,
+          489.699917,
+          482.485375,
+          481.902167,
+          475.030334,
+          457.122083,
+          451.360125,
+          463.972167,
+          474.1547910000001,
+          466.954417,
+          465.115041,
+          458.110833,
+          505.084417,
+          494.96525,
+          487.467625,
+          464.537292
+        ]
+      }
+    },
+    "accel_on": {
+      "accel_status": "neural accelerators on (Apple M5 Max)",
+      "path": "neural-accelerator",
+      "peak_footprint_mb": 4692.862396240234,
+      "shortlist": {
+        "iterations": 16,
+        "median_ms": 689.574083,
+        "p90_ms": 780.3412920000001,
+        "rounds": 4,
+        "samples_ms": [
+          692.021917,
+          679.422375,
+          667.109916,
+          659.5020000000001,
+          666.5160420000001,
+          661.820042,
+          656.551292,
+          649.384333,
+          711.9126660000001,
+          692.0148750000001,
+          689.574083,
+          684.3572919999999,
+          780.3412920000001,
+          782.39075,
+          734.407916,
+          751.491
+        ]
+      },
+      "single": {
+        "iterations": 16,
+        "median_ms": 301.938875,
+        "p90_ms": 345.57570799999996,
+        "rounds": 4,
+        "samples_ms": [
+          302.740291,
+          297.342292,
+          292.2725,
+          286.216458,
+          287.935375,
+          286.057166,
+          283.53704200000004,
+          279.845625,
+          313.262208,
+          306.76995800000003,
+          301.938875,
+          298.023667,
+          346.66225000000003,
+          345.57570799999996,
+          320.312125,
+          324.70920800000005
+        ]
+      }
+    },
+    "probability_note": "Both paths run BF16 weights and differ in summation order, so their probabilities differ by up to the BF16 rounding the model amplifies; the standard path itself is 2e-3 to 3e-2 away from an F32 CPU reference (tests/neural_accel.rs). Shortlist differences are larger when the two paths verify different candidates.",
+    "shortlist": {
+      "accel_off_median_ms": 1060.302042,
+      "accel_off_p90_ms": 1111.233583,
+      "accel_on_median_ms": 689.574083,
+      "accel_on_p90_ms": 780.3412920000001,
+      "max_probability_diff": 0.33577629551291466,
+      "same_choice": [
+        16,
+        16
+      ],
+      "speedup": 1.5376187535748789
+    },
+    "single": {
+      "accel_off_median_ms": 475.030334,
+      "accel_off_p90_ms": 494.96525,
+      "accel_on_median_ms": 301.938875,
+      "accel_on_p90_ms": 345.57570799999996,
+      "max_probability_diff": 0.01570206880569458,
+      "same_choice": [
+        16,
+        16
+      ],
+      "speedup": 1.5732665560206516
+    }
+  },
+  "detection": "neural accelerators on (Apple M5 Max)",
+  "gdn_scan": {
+    "accel_off": {
+      "accel_status": "neural accelerators off (SICU_NEURAL_ACCEL=off)",
+      "backward": {
+        "iterations": 30,
+        "median_ms": 81.00512499999999,
+        "p90_ms": 92.990208,
+        "samples_ms": [
+          84.127584,
+          81.969583,
+          65.220583,
+          88.395709,
+          65.6245,
+          82.847292,
+          65.786917,
+          73.11525,
+          72.267,
+          83.3285,
+          78.662292,
+          75.163,
+          73.576583,
+          82.757166,
+          93.150792,
+          81.00512499999999,
+          75.913667,
+          90.257375,
+          73.106875,
+          92.92875,
+          72.141042,
+          95.48925,
+          72.828208,
+          92.623959,
+          92.990208,
+          92.899041,
+          95.979125,
+          75.460542,
+          78.398792,
+          74.67966600000001
+        ]
+      },
+      "dk": 128,
+      "dv": 128,
+      "forward": {
+        "iterations": 30,
+        "median_ms": 14.112584,
+        "p90_ms": 14.844208,
+        "samples_ms": [
+          13.197208,
+          13.265,
+          13.127083,
+          13.172416,
+          13.099,
+          13.264917,
+          13.098,
+          13.280333,
+          13.184833,
+          13.885542,
+          13.078958,
+          14.079125,
+          14.268917,
+          12.639334,
+          14.459375,
+          14.222542,
+          16.522,
+          18.237167,
+          12.582583,
+          14.239084,
+          14.336375,
+          14.111624999999998,
+          14.176,
+          14.538125,
+          14.55875,
+          14.112584,
+          14.45975,
+          14.497541,
+          14.844208,
+          14.882834
+        ]
+      },
+      "heads": 16,
+      "path": "standard",
+      "tokens": 1024
+    },
+    "accel_on": {
+      "accel_status": "neural accelerators on (Apple M5 Max)",
+      "backward": {
+        "iterations": 30,
+        "median_ms": 55.126625,
+        "p90_ms": 57.224041,
+        "samples_ms": [
+          50.588292,
+          51.705167,
+          49.406417,
+          50.253791,
+          50.49775,
+          50.522333,
+          52.087833,
+          51.669542,
+          54.242958,
+          56.028584,
+          53.368917,
+          55.126625,
+          65.57766600000001,
+          55.911375,
+          58.564792,
+          56.121584,
+          57.224041,
+          56.742917,
+          56.10475,
+          57.109833,
+          57.31775,
+          52.022959,
+          54.415666,
+          55.309875,
+          56.831624999999995,
+          54.957209,
+          56.251250000000006,
+          53.988083,
+          55.58625,
+          54.247125
+        ]
+      },
+      "dk": 128,
+      "dv": 128,
+      "forward": {
+        "iterations": 30,
+        "median_ms": 23.600833,
+        "p90_ms": 24.392459,
+        "samples_ms": [
+          18.848792,
+          19.042582999999997,
+          19.595042,
+          19.532709,
+          20.73025,
+          20.647125,
+          20.758208,
+          20.990292,
+          21.642542,
+          21.932083,
+          22.064708,
+          22.259,
+          21.796167,
+          28.454333,
+          26.171666,
+          23.868416,
+          24.0865,
+          24.025625,
+          24.379417,
+          24.055584,
+          24.392459,
+          24.792833,
+          23.931583999999997,
+          23.617042,
+          23.741667,
+          23.600833,
+          23.177667,
+          23.621625,
+          23.575709,
+          23.756958
+        ]
+      },
+      "heads": 16,
+      "path": "neural-accelerator",
+      "tokens": 1024
+    },
+    "backward_speedup": 1.4694374088745683,
+    "forward_speedup": 0.5979697411527805,
+    "note": "accel_on is the chunked matrix form, accel_off the sequential kernel; forward is timed with the autograd graph kept, as when a layer is recomputed for its backward pass. Forward-only passes keep the sequential kernel on both paths."
+  },
+  "generated_at_utc": "2026-12-17T23:17:41.341425+00:00",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "cpu_load_1m_at_start": "{ 25.66 35.03 29.74 }",
+    "macos": "26.7.3",
+    "macos_build": "25G342",
+    "memory_gb": 38.654705664,
+    "model": "Mac17,6"
+  },
+  "matmul": {
+    "cases": [
+      {
+        "accel_off": {
+          "median_ms": 3.1449160000000003,
+          "p90_ms": 3.734,
+          "tflops": 8.194115129307109
+        },
+        "accel_on": {
+          "median_ms": 1.790875,
+          "p90_ms": 1.9684580000000003,
+          "tflops": 14.389504446709012
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0037313431967049837,
+        "name": "mlp_up x W^T",
+        "op": "text_linear",
+        "shape": [
+          1,
+          1024,
+          2048,
+          6144
+        ],
+        "speedup": 1.756077894883786
+      },
+      {
+        "accel_off": {
+          "median_ms": 2.4485,
+          "p90_ms": 2.512042,
+          "tflops": 10.524730968347967
+        },
+        "accel_on": {
+          "median_ms": 0.8392090000000001,
+          "p90_ms": 0.9235,
+          "tflops": 30.70725382592417
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0022935778833925724,
+        "name": "mlp_down x W^T",
+        "op": "text_linear",
+        "shape": [
+          1,
+          1024,
+          6144,
+          2048
+        ],
+        "speedup": 2.9176283857775593
+      },
+      {
+        "accel_off": {
+          "median_ms": 2.791375,
+          "p90_ms": 2.84725,
+          "tflops": 9.23193901786754
+        },
+        "accel_on": {
+          "median_ms": 1.21525,
+          "p90_ms": 1.2724170000000001,
+          "tflops": 21.20535180086402
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0033783784601837397,
+        "name": "gdn_qkv x W^T",
+        "op": "text_linear",
+        "shape": [
+          1,
+          1024,
+          2048,
+          6144
+        ],
+        "speedup": 2.296955358979634
+      },
+      {
+        "accel_off": {
+          "median_ms": 2.520833,
+          "p90_ms": 2.5646660000000003,
+          "tflops": 10.222733428196156
+        },
+        "accel_on": {
+          "median_ms": 0.808584,
+          "p90_ms": 0.859334,
+          "tflops": 31.8702865453682
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0023809524718672037,
+        "name": "mlp_up dX = dY W",
+        "op": "text_linear",
+        "shape": [
+          1,
+          1024,
+          6144,
+          2048
+        ],
+        "speedup": 3.1175895145093153
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.347959,
+          "p90_ms": 0.3795,
+          "tflops": 1.1571857144088815
+        },
+        "accel_on": {
+          "median_ms": 0.26425,
+          "p90_ms": 0.3095,
+          "tflops": 1.5237585014191106
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0012690355069935322,
+        "name": "decode-size x W^T",
+        "op": "text_linear",
+        "shape": [
+          1,
+          16,
+          2048,
+          6144
+        ],
+        "speedup": 1.316779564806055
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.299875,
+          "p90_ms": 0.31525,
+          "tflops": 0.22378945894122548
+        },
+        "accel_on": {
+          "median_ms": 0.380791,
+          "p90_ms": 0.395583,
+          "tflops": 0.1762354257322258
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "lora x A^T",
+        "op": "lora",
+        "shape": [
+          1,
+          1024,
+          2048,
+          16
+        ],
+        "speedup": 0.7875054820098164
+      },
+      {
+        "accel_off": {
+          "median_ms": 1.06725,
+          "p90_ms": 1.121834,
+          "tflops": 0.18864051721714686
+        },
+        "accel_on": {
+          "median_ms": 1.1421249999999998,
+          "p90_ms": 1.19575,
+          "tflops": 0.1762736933347926
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "lora (xA^T) B^T",
+        "op": "lora",
+        "shape": [
+          1,
+          1024,
+          16,
+          6144
+        ],
+        "speedup": 0.9344423771478605
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.24229199999999998,
+          "p90_ms": 0.261834,
+          "tflops": 0.8309254618394335
+        },
+        "accel_on": {
+          "median_ms": 0.296125,
+          "p90_ms": 0.338792,
+          "tflops": 0.6798702980160404
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "lora dB = dY^T (xA^T)",
+        "op": "lora",
+        "shape": [
+          1,
+          6144,
+          1024,
+          16
+        ],
+        "speedup": 0.8182085268045587
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.21637499999999998,
+          "p90_ms": 0.229791,
+          "tflops": 0.3101507290583478
+        },
+        "accel_on": {
+          "median_ms": 0.26279199999999997,
+          "p90_ms": 0.273708,
+          "tflops": 0.2553687479070901
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "lora dA = dH^T x",
+        "op": "lora",
+        "shape": [
+          1,
+          16,
+          1024,
+          2048
+        ],
+        "speedup": 0.8233698133885354
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.9514579999999999,
+          "p90_ms": 0.984792,
+          "tflops": 4.514090265676467
+        },
+        "accel_on": {
+          "median_ms": 0.708791,
+          "p90_ms": 0.753875,
+          "tflops": 6.0595680475626805
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0012820513220503926,
+        "name": "attn Q K^T",
+        "op": "attention",
+        "shape": [
+          8,
+          1024,
+          256,
+          1024
+        ],
+        "speedup": 1.342367496201278
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.661084,
+          "p90_ms": 0.705125,
+          "tflops": 6.496855612902444
+        },
+        "accel_on": {
+          "median_ms": 0.39608299999999996,
+          "p90_ms": 0.44741699999999995,
+          "tflops": 10.84360423446601
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.0031847134232521057,
+        "name": "attn P V",
+        "op": "attention",
+        "shape": [
+          8,
+          1024,
+          1024,
+          256
+        ],
+        "speedup": 1.6690542133845685
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.299375,
+          "p90_ms": 0.30975,
+          "tflops": 0.8966528801670146
+        },
+        "accel_on": {
+          "median_ms": 0.36408399999999996,
+          "p90_ms": 0.41162499999999996,
+          "tflops": 0.7372899001329364
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "gdn chunk K K^T",
+        "op": "gdn_chunk",
+        "shape": [
+          256,
+          64,
+          128,
+          64
+        ],
+        "speedup": 0.82226903681568
+      },
+      {
+        "accel_off": {
+          "median_ms": 0.674875,
+          "p90_ms": 0.718709,
+          "tflops": 0.7955116310427857
+        },
+        "accel_on": {
+          "median_ms": 0.798042,
+          "p90_ms": 0.867083,
+          "tflops": 0.6727351593023926
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 0.0,
+        "name": "gdn chunk K^T U",
+        "op": "gdn_chunk",
+        "shape": [
+          256,
+          128,
+          64,
+          128
+        ],
+        "speedup": 0.8456635114442598
+      },
+      {
+        "accel_off": {
+          "median_ms": 4.01925,
+          "p90_ms": 4.140750000000001,
+          "tflops": 8.548793523169746
+        },
+        "accel_on": {
+          "median_ms": 1.865041,
+          "p90_ms": 1.949417,
+          "tflops": 18.42304719735384
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.00200803205370903,
+        "name": "vision_mlp x W^T",
+        "op": "vision_linear",
+        "shape": [
+          1,
+          4096,
+          1024,
+          4096
+        ],
+        "speedup": 2.1550464574237247
+      },
+      {
+        "accel_off": {
+          "median_ms": 3.2872090000000003,
+          "p90_ms": 3.366959,
+          "tflops": 7.839417504636912
+        },
+        "accel_on": {
+          "median_ms": 1.6835,
+          "p90_ms": 1.7614589999999999,
+          "tflops": 15.30727875022275
+        },
+        "dtype": "bf16",
+        "iterations": 30,
+        "max_rel_diff": 0.002793296007439494,
+        "name": "vision_qkv x W^T",
+        "op": "vision_linear",
+        "shape": [
+          1,
+          4096,
+          1024,
+          3072
+        ],
+        "speedup": 1.9526040986040987
+      },
+      {
+        "accel_off": {
+          "median_ms": 3.294625,
+          "p90_ms": 3.536916,
+          "tflops": 0.12221517896573965
+        },
+        "accel_on": {
+          "median_ms": 4.3331669999999995,
+          "p90_ms": 4.646959,
+          "tflops": 0.09292353237251184
+        },
+        "dtype": "f32",
+        "iterations": 30,
+        "max_rel_diff": 1.820074260194815e-7,
+        "name": "merge W += s B A (cpu weight, gpu vs cpu threads)",
+        "op": "lora_merge",
+        "shape": [
+          1,
+          6144,
+          16,
+          2048
+        ],
+        "speedup": 0.7603272617925874
+      }
+    ],
+    "per_op_table": [
+      {
+        "measured_speedup": 2.288165634032835,
+        "op": "text_linear",
+        "uses_accelerator": true
+      },
+      {
+        "measured_speedup": 0.8770117487810022,
+        "op": "lora",
+        "uses_accelerator": false
+      },
+      {
+        "measured_speedup": 0.7603272617925874,
+        "op": "lora_merge",
+        "uses_accelerator": false
+      },
+      {
+        "measured_speedup": 0.8383342253765943,
+        "op": "gdn_chunk",
+        "uses_accelerator": false
+      },
+      {
+        "measured_speedup": 1.4594804475442449,
+        "op": "attention",
+        "uses_accelerator": true
+      },
+      {
+        "measured_speedup": 2.0590036863037513,
+        "op": "vision_linear",
+        "uses_accelerator": true
+      }
+    ],
+    "tokens": 1024
+  },
+  "model": "vllm-sr/d3.1-nano@2235850e24a41221d669e87578e87f845dd3388b",
+  "neural_accelerators_detected": true,
+  "note": "accel_on = MetalPerformancePrimitives matmul2d on the Neural Accelerators where the per-op table picks it; accel_off = SICU_NEURAL_ACCEL=off, candle's Metal kernels. Medians and p90 of measured runs only.",
+  "schema_version": "sicu-neural-accel-bench/1",
+  "train_step": {
+    "accel_off": {
+      "accel_status": "neural accelerators off (SICU_NEURAL_ACCEL=off)",
+      "iterations": 16,
+      "lora": {
+        "batch": 1,
+        "layers": "all",
+        "modules": "all",
+        "rank": 16
+      },
+      "median_ms": 3098.470459,
+      "p90_ms": 3452.950542,
+      "path": "standard",
+      "peak_footprint_mb": 5822.893852233887,
+      "rounds": 4,
+      "samples_ms": [
+        3098.470459,
+        3016.246292,
+        3110.158958,
+        2893.5543749999997,
+        2764.401,
+        2866.5411249999997,
+        2968.477833,
+        3205.0326670000004,
+        3246.142625,
+        3083.700084,
+        3039.809125,
+        2888.645417,
+        3479.0057079999997,
+        3342.898458,
+        3452.950542,
+        3353.482667
+      ],
+      "tokens": 569
+    },
+    "accel_off_median_ms": 3098.470459,
+    "accel_off_p90_ms": 3452.950542,
+    "accel_off_peak_footprint_mb": 5822.893852233887,
+    "accel_on": {
+      "accel_status": "neural accelerators on (Apple M5 Max)",
+      "iterations": 16,
+      "lora": {
+        "batch": 1,
+        "layers": "all",
+        "modules": "all",
+        "rank": 16
+      },
+      "median_ms": 2580.553625,
+      "p90_ms": 3527.338709,
+      "path": "neural-accelerator",
+      "peak_footprint_mb": 6090.862602233887,
+      "rounds": 4,
+      "samples_ms": [
+        2487.8393330000004,
+        2442.479334,
+        2529.982125,
+        2614.3991250000004,
+        2532.806666,
+        2321.516083,
+        2445.363333,
+        2331.635667,
+        2580.553625,
+        2583.292125,
+        2624.797917,
+        2446.913,
+        2801.946667,
+        3296.337292,
+        3527.338709,
+        3861.358875
+      ],
+      "tokens": 569
+    },
+    "accel_on_median_ms": 2580.553625,
+    "accel_on_p90_ms": 3527.338709,
+    "accel_on_peak_footprint_mb": 6090.862602233887,
+    "rounds": 4,
+    "speedup": 1.2006998920628902
+  }
+}

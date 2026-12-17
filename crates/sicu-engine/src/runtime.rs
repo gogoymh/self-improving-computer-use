@@ -56,6 +56,8 @@ impl DeviceChoice {
             other => anyhow::bail!("{other:?} was selected but is not compiled in"),
         };
         let name = plan.kind.name();
+        // Detects the Neural Accelerators once per process and logs which path runs.
+        crate::accel::status_for(&device);
         if let Ok(mut seen) = LOGGED.lock() {
             if !seen.contains(&(self, name, plan.dtype)) {
                 seen.push((self, name, plan.dtype));
