@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  cpu:
+    name: cpu (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-13, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Platform
+        shell: bash
+        run: |
+          uname -a || true
+          rustc -vV
+      # Tiny random checkpoints from sicu-testkit only: no model downloads, no benchmark runs.
+      - name: Device fallback
+        run: cargo test --release -p sicu-engine device_fallback -- --nocapture
+      - name: Gated DeltaNet backward
+        run: cargo test --release -p sicu-engine gdn_backward
+      - name: Training path parity and LoRA gradients
+        run: cargo test --release -p sicu-engine --test lora_train
+      - name: Multi-layer LoRA train, merge and gate
+        run: cargo test --release -p sicu-tune --test layer_lora
+      - name: Planner and OOM ladder
+        run: cargo test --release -p sicu-tune --lib planner
