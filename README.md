@@ -241,6 +241,7 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
 ```
 
 Omit `--dry-run` with `$HF_TOKEN` set to upload. The published v1 is [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1).
+After changing the card or the banner, upload them again and confirm with `python3 scripts/check_hf_sync.py` (the Hub card must match `artifacts/v1/README.md` byte for byte).
 
 ### 3. Load the Published Model in Python (`transformers`)
 
