@@ -19,11 +19,11 @@
 
 > [!WARNING]
 > **🚧 Work in progress: benchmark results are under re-evaluation.**
-> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit, and the effect of the weights alone has not been measured on this split.
+> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit. Measured like-for-like on the v2 confirm split, v1's weights alone change one-pass accuracy by -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000).
 > - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
 > - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
 >
-> Like-for-like results are now in [What the weight edit adds](#what-the-weight-edit-adds). With the same procedure for every model, v1's weights add nothing and the v2 edit adds +3.1 points on one-pass selection.
+> Like-for-like results are now in [What the weight edit adds](#what-the-weight-edit-adds). With the same procedure for every model, v1's weights add nothing, and the v2 edit adds +3.1 points on one-pass selection but no significant gain once verification is on.
 
 ---
 
@@ -108,6 +108,8 @@ All numbers below are **real measured outputs** from native Rust `candle` execut
 
 Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)). The split was fixed before any score was seen. It shares no sample id with the v1 splits and no screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every arm ran once, interleaved on one machine (Apple M5 Max, Metal). Scores are **multiple-choice candidate selection**, not each benchmark's official metric. Per-sample outcomes are in [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl). Summaries, per-benchmark tables and the iteration log are in [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
 
+Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block.
+
 | Arm | Procedure | Macro avg (7) | 95% Wilson CI | Holdout (3) | Passes | Latency |
 |---|---|---:|---:|---:|---:|---:|
 | `base_single` | d3.1-nano, one pass | 55.7% | 52.7–58.7% | 48.9% | 1.00 | 0.51 s |
@@ -117,13 +119,16 @@ Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each
 | `base_short` | d3.1-nano, shortlist verification | 84.7% | 82.4–86.7% | 81.3% | 4.14 | 1.17 s |
 | `wsp_short` | v2 weights, shortlist verification | 83.4% | 81.1–85.6% | 78.2% | 3.67 | 1.07 s |
 | `vlx_short` | VLX-Decide-2B, shortlist verification | 84.5% | 82.2–86.5% | 79.6% | 2.74 | 0.85 s |
+| `base_full` | d3.1-nano, every candidate verified | 86.6% | 84.4–88.5% | 82.9% | 8.85 | 2.12 s |
 | `v1_full` | v1 weights, every candidate verified | 86.5% | 84.3–88.4% | 82.7% | 8.85 | 2.11 s |
 | `wsp_full` | v2 weights, every candidate verified | 87.0% | 84.9–88.9% | 82.2% | 8.85 | 2.13 s |
 
 - **Weights alone (one pass)**: v2 against the base +3.14 pp (35 lost / 68 won, exact McNemar p = 0.0015); against v1 +3.24 pp (37 lost / 71 won, exact McNemar p = 0.0014). The three benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct) rise by +2.67 pp on average. This is below the +5 pp target.
+- **Weights with shortlist verification (the MCP server path)**: `wsp_short` against `base_short` is -1.24 pp (38 lost / 25 won, exact McNemar p = 0.1299), not a significant difference.
 - **v1 weights add nothing**: on `val`, single pass 56.92% → 56.70%, zoom verification 87.28% → 87.05%; on confirm -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000). The old `+11.52` point margin came from zoom verification, not from the weights. 120 of the 512 edited norm channels did not survive BF16 saving.
-- **Verification**: zoom verification adds about 30 pp to d3.1-nano and its derivatives. With every candidate verified, v2 against v1 is +0.57 pp (14 lost / 20 won, exact McNemar p = 0.3915), not a significant difference. With verification, v2 is not better than v1: `wsp_short` against `v1_full` is -3.05 pp (55 lost / 23 won, exact McNemar p = 0.0004).
+- **Verification**: zoom verification adds about 30 pp to d3.1-nano and its derivatives. With every candidate verified, `wsp_full` against `base_full` is +0.48 pp (14 lost / 19 won, exact McNemar p = 0.4869) and against `v1_full` +0.57 pp (14 lost / 20 won, exact McNemar p = 0.3915); neither difference is significant.
 - **Shortlist verification**: it verifies candidates in first-pass order and stops once no unverified candidate can win. It uses 3.67 passes instead of 8.85, and 0.504× the latency of verifying every candidate. Against verifying every candidate it loses 3.62 pp (46 lost / 8 won, exact McNemar p < 0.0001). On `val` the same settings cost 0.9 pp, so the confirm split shows a larger loss than tuning predicted.
+- **Bottom line**: the weight edit is significant only on one-pass selection (+3.14 pp). Once verification is on, shortlist or every candidate, the effect disappears.
 - **Shortcut checks**: with instructions swapped between samples, v2 scores 21.1% against 21.4% for the base, so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
 - **What would close the gap**: the edit was fit on 1,942 train samples from 4 benchmarks. More public traces, or a gradient fine-tune of late layers, which is outside this project's scope, would be needed for +5 pp. A cheaper verifier, such as batched crops, would be needed to keep full-verification accuracy at half the latency.
 - **Reproduce**: the v2 edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun all arms with `sicu confirm_eval`.

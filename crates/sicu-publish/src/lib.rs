@@ -628,6 +628,76 @@ cargo build --release --features metal
     md
 }
 
+/// The inference procedure an arm ran: the suffix of its name (`wsp_short` -> `short`).
+fn arm_procedure(arm: &str) -> Option<&str> {
+    let suffix = arm.rsplit('_').next()?;
+    ["single", "short", "full", "swapped"]
+        .contains(&suffix)
+        .then_some(suffix)
+}
+
+/// Two arms may be compared when they ran the same procedure, or when they share the
+/// weights and only the procedure differs (that measures the procedure, not the weights).
+/// Mirrors `scripts/check_readme_comparisons.py` (MEMORY.md rule 6).
+fn comparable_arms(a: &str, b: &str) -> bool {
+    let (Some(pa), Some(pb)) = (arm_procedure(a), arm_procedure(b)) else {
+        return false;
+    };
+    pa == pb || a.rsplit_once('_').map(|x| x.0) == b.rsplit_once('_').map(|x| x.0)
+}
+
+/// One line on what the v2 weights add within each procedure (`wsp_*` vs `base_*`),
+/// read from the paired comparisons, so the card's conclusion follows the report.
+fn weight_effect_summary(comps: &[serde_json::Value]) -> String {
+    let mut parts = Vec::new();
+    let mut significant = Vec::new();
+    for (proc, label) in [
+        ("single", "one pass"),
+        ("short", "shortlist"),
+        ("full", "every candidate verified"),
+    ] {
+        let (base, cand) = (format!("base_{proc}"), format!("wsp_{proc}"));
+        let Some(c) = comps.iter().find(|c| {
+            c.get("baseline").and_then(|v| v.as_str()) == Some(base.as_str())
+                && c.get("candidate").and_then(|v| v.as_str()) == Some(cand.as_str())
+        }) else {
+            continue;
+        };
+        let delta = c
+            .get("macro_delta_pp")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        let sig = c
+            .get("significant_improvement")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if sig {
+            significant.push((label, delta));
+        }
+        parts.push(format!(
+            "{label} `{delta:+.2}` pp ({})",
+            if sig {
+                "significant"
+            } else {
+                "not significant"
+            }
+        ));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    let mut line = format!(
+        "Weight effect within each procedure (v2 weights against d3.1-nano): {}.",
+        parts.join(", ")
+    );
+    if let [("one pass", _)] = significant.as_slice() {
+        if parts.len() > 1 {
+            line.push_str(" The gain holds only on one-pass selection and disappears once verification is on.");
+        }
+    }
+    line + "\n\n"
+}
+
 /// Generate a Hugging Face Model Card `README.md` from a v2 confirmatory report (`wsp-experiment-report/2`).
 pub fn generate_model_card_v2(
     repo_id: &str,
@@ -653,6 +723,7 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
 {mod_md}\n\
 ## What the weight edit adds\n\n\
 All scores below are measured on the fresh, image-disjoint confirmatory split (`reports/split-manifest-v2.json`, 1,050 samples across 7 vision benchmarks, interleaved on the same machine). Every task is multiple-choice candidate selection, not each benchmark's official metric.\n\n\
+Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block.\n\n\
 | Arm | Macro Avg | Micro Avg (95% Wilson CI) | Holdout (3) | Avg Passes | Avg Latency |\n\
 |---|---:|---:|---:|---:|---:|\n"
     );
@@ -666,6 +737,7 @@ All scores below are measured on the fresh, image-disjoint confirmatory split (`
             "base_short",
             "wsp_short",
             "vlx_short",
+            "base_full",
             "v1_full",
             "wsp_full",
         ] {
@@ -713,17 +785,26 @@ All scores below are measured on the fresh, image-disjoint confirmatory split (`
         for c in comps {
             let base = c.get("baseline").and_then(|v| v.as_str()).unwrap_or("?");
             let cand = c.get("candidate").and_then(|v| v.as_str()).unwrap_or("?");
+            if !comparable_arms(base, cand) {
+                continue;
+            }
             let delta = c
                 .get("macro_delta_pp")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(0.0);
             let p = c.get("p_value").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let verdict = c.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
+            let note = if arm_procedure(base) != arm_procedure(cand) {
+                " (same weights, shortlist cost)"
+            } else {
+                ""
+            };
             md.push_str(&format!(
-                "- **`{cand}` vs `{base}`**: `{delta:+.2}` pp macro ({verdict}, exact McNemar `p = {p:.4}`)\n"
+                "- **`{cand}` vs `{base}`**{note}: `{delta:+.2}` pp macro ({verdict}, exact McNemar `p = {p:.4}`)\n"
             ));
         }
         md.push('\n');
+        md.push_str(&weight_effect_summary(comps));
     }
 
     md.push_str(&format!(

@@ -26,7 +26,7 @@ tags:
 
 > [!WARNING]
 > **🚧 Work in progress: benchmark results are under re-evaluation.**
-> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit, and the effect of the weights alone has not been measured on this split.
+> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit. Measured like-for-like on the v2 confirm split, v1's weights alone change one-pass accuracy by -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000).
 > - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
 > - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
 >
