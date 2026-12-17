@@ -144,7 +144,8 @@ pub fn serve(mut reader: impl BufRead, writer: impl Write + Send, mut tools: Too
     std::thread::scope(|scope| {
         scope.spawn(|| {
             for job in queue {
-                let reply = run(&mut tools, &job);
+                // One autorelease pool per call: a server runs for days on this thread.
+                let reply = sicu_engine::with_autorelease_pool(|| run(&mut tools, &job));
                 lock(&running).remove(&job.id.to_string());
                 // A cancelled request gets no answer, unless the client left and only its queue
                 // is being finished.

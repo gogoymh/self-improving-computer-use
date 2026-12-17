@@ -28,3 +28,20 @@ pub use runtime::{
 };
 pub use safe_text::SafeTokenizer;
 pub use verify::{verify_decide, Scorer, Verified, VerifyMode, VerifyRequest, VerifySettings};
+
+/// Run `f` inside an Objective-C autorelease pool on Metal (a plain call elsewhere).
+///
+/// candle's Metal backend creates autoreleased command buffers and encoders. A long loop on one
+/// thread that never returns to an event loop never drains them, so the process footprint grows
+/// with every forward pass (about 3 MB per training example on d3.1-nano) although neither the
+/// heap nor candle's buffer pool grows. Wrap each unit of GPU work of such a loop in this.
+pub fn with_autorelease_pool<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    {
+        objc2::rc::autoreleasepool(|_| f())
+    }
+    #[cfg(not(all(feature = "metal", target_os = "macos")))]
+    {
+        f()
+    }
+}

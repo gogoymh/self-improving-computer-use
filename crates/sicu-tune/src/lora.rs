@@ -439,12 +439,17 @@ pub fn train_layer_lora(
             }
             let wsum: f64 = weights.iter().sum::<f64>().max(1e-9);
             for ((kind, (q, img, labels, k)), w) in built.into_iter().zip(weights) {
-                let input = engine.prepare_train_input(&q, img.as_ref())?;
+                // One pool per example: Metal command buffers are autoreleased (see
+                // `with_autorelease_pool`).
+                let (seq, out) = sicu_engine::with_autorelease_pool(|| -> Result<_> {
+                    let input = engine.prepare_train_input(&q, img.as_ref())?;
+                    let out = model.accumulate(&input, &labels, k, w / wsum, &mut grads)?;
+                    Ok((input.ids.len(), out))
+                })?;
                 drop(img);
-                max_seq = max_seq.max(input.ids.len());
-                seq_sum += input.ids.len();
+                max_seq = max_seq.max(seq);
+                seq_sum += seq;
                 seq_n += 1;
-                let out = model.accumulate(&input, &labels, k, w / wsum, &mut grads)?;
                 if !out.loss.is_finite() {
                     return Err(AttemptFailure::Diverged(format!(
                         "loss is {} at step {step}",

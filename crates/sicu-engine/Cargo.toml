@@ -6,7 +6,7 @@ license.workspace = true
 
 [features]
 default = []
-metal = ["candle-core/metal", "candle-nn/metal", "dep:candle-metal-kernels", "dep:objc2-metal"]
+metal = ["candle-core/metal", "candle-nn/metal", "dep:candle-metal-kernels", "dep:objc2-metal", "dep:objc2"]
 cuda = ["candle-core/cuda", "candle-nn/cuda"]
 
 [dependencies]
@@ -34,6 +34,8 @@ sha2 = { workspace = true, features = ["asm"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 candle-metal-kernels = { version = "0.11", optional = true }
 objc2-metal = { version = "0.3", optional = true }
+# Autorelease pools around long GPU loops (see `with_autorelease_pool`).
+objc2 = { version = "0.6", optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

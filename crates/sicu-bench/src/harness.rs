@@ -499,7 +499,19 @@ fn dump_verify_scores(
 }
 
 /// Evaluate a single sample under `cfg`, returning output, correctness, and exact forward pass count.
+///
+/// Runs in its own autorelease pool, so evaluation loops over thousands of samples keep a flat
+/// footprint on Metal ([`sicu_engine::with_autorelease_pool`]).
 pub fn evaluate_single_sample(
+    engine: &DecisionEngine,
+    sample: &EvalSample,
+    base_dir: &Path,
+    cfg: &EvalConfig,
+) -> Result<SampleEvalOutcome> {
+    sicu_engine::with_autorelease_pool(|| evaluate_sample_inner(engine, sample, base_dir, cfg))
+}
+
+fn evaluate_sample_inner(
     engine: &DecisionEngine,
     sample: &EvalSample,
     base_dir: &Path,
