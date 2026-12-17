@@ -23,3 +23,7 @@ dist/**/pointer.safetensors
 .DS_Store
 *.swp
 *.tmp
+
+# Python bytecode (never part of a published package)
+__pycache__/
+*.pyc

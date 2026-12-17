@@ -17,7 +17,11 @@ The checkpoint directory holds ``config.json`` + ``model*.safetensors`` (a trans
 ``Qwen3_5Model``, or a ``Qwen3VLModel`` when ``config.json`` says ``model_type: qwen3_vl``),
 ``readout.safetensors`` (``{"weight": [255, hidden]}``), ``decision_config.json``
 (prompt family, answer codes, attention mode, pooling, temperature, input limit) and the tokenizer.
-``d3_format.py`` next to this file is the prompt and answer-code contract of the model.
+``d3_format.py`` next to this file is the prompt and answer-code contract of the model. An optional
+``pointer.safetensors`` (``query.weight`` and ``key.weight`` [dim, hidden], ``gate``) adds
+``gate / sqrt(dim) * (query h) . (key o_i)`` to option i's code logit, from the final-norm hidden state ``h`` at
+the last prompt token and ``o_i`` at the last token of option i's line, as the native Rust runtime (sicu) does.
+Modified by Preconquer on 2026-12-17 to read ``pointer.safetensors``; the rest is the upstream d3 runtime.
 
 Images: a request takes any number of images (PIL images, local paths, http(s) URLs or base64
 ``data:image/...`` URLs), shared by all of its questions. They go before the text in the user turn,
@@ -77,6 +81,7 @@ from typing import Any
 
 try:
     from .d3_format import (
+        _CLOSING_LINE as CLOSING_LINE,
         MAX_OPTIONS,
         SYSTEM_PROMPT,
         answer_codes,
@@ -91,6 +96,7 @@ try:
     )
 except ImportError:
     from d3_format import (
+        _CLOSING_LINE as CLOSING_LINE,
         MAX_OPTIONS,
         SYSTEM_PROMPT,
         answer_codes,
@@ -368,6 +374,91 @@ def reversed_question(question: Question) -> dict[str, Any] | None:
 def average_orders(forward: Sequence[float], backward: Sequence[float]) -> list[float]:
     """Per-option mean of the original-order and reversed-order distributions, in original option order."""
     return [(a + b) / 2 for a, b in zip(forward, reversed(backward))]
+
+
+# The optional rank-``dim`` option pointer next to the readout (``Pointer``).
+POINTER = "pointer.safetensors"
+IMAGE_PLACEHOLDER = "<|vision_start|><|image_pad|><|vision_end|>"
+
+
+def option_spans(text: str, lines: Sequence[str]) -> list[tuple[int, int]]:
+    """Character span of each option line (its code to the end of the line) in a rendered prompt.
+
+    The option lines are the user turn's last lines before the blank line and the closing instruction."""
+    end = text.rfind("\n\n" + CLOSING_LINE)
+    block = "\n".join(lines)
+    start = end - len(block)
+    if end < 0 or start < 0 or text[start:end] != block:
+        raise ValueError("the rendered prompt does not end with its option lines")
+    spans = []
+    for line in lines:
+        spans.append((start, start + len(line)))
+        start += len(line) + 1
+    return spans
+
+
+def option_backs(
+    offsets: Sequence[Sequence[int]], spans: Sequence[tuple[int, int]]
+) -> list[int | None]:
+    """Per option, how far before the prompt's last token the last token inside its line sits (None: no token lies
+    wholly inside the line). ``offsets``: the prompt's token character offsets. Image and video tokens all sit before
+    the options, so expanding their placeholders does not change these distances."""
+    import bisect
+
+    starts = [a for a, _ in spans]
+    last: list[int | None] = [None] * len(spans)
+    for i, (s, e) in enumerate(offsets):
+        j = bisect.bisect_right(starts, s) - 1
+        if j >= 0 and e <= spans[j][1]:
+            last[j] = i
+    n = len(offsets)
+    return [None if i is None else n - 1 - i for i in last]
+
+
+class Pointer:
+    """The bilinear option pointer of ``pointer.safetensors`` (``query.weight`` and ``key.weight`` [dim, hidden],
+    ``gate``): option i's code logit gains ``gate / sqrt(dim) * (query h) . (key o_i)``, where ``h`` is the final-norm
+    hidden state at the prompt's last token and ``o_i`` the one at the last token of option i's line (zero when the
+    line has no token of its own). The native Rust runtime (sicu) computes the same sum."""
+
+    def __init__(self, path: Path, hidden: int, device: Any):
+        import torch
+        from safetensors.torch import load_file
+
+        tensors = load_file(str(path))
+        self.torch = torch
+        self.query = tensors["query.weight"].to(device, torch.float32)
+        self.key = tensors["key.weight"].to(device, torch.float32)
+        dim = self.query.shape[0]
+        if self.query.shape != (dim, hidden) or self.key.shape != (dim, hidden):
+            raise ValueError(
+                f"{POINTER}: query {tuple(self.query.shape)} and key {tuple(self.key.shape)} must both be "
+                f"[dim, {hidden}]"
+            )
+        self.dim = dim
+        self.scale = float(tensors["gate"].float().reshape(-1)[0]) / math.sqrt(dim)
+
+    def scores(self, full: Any, ends: Sequence[int], backs: Sequence[Sequence[int | None]]) -> Any:
+        """[B, MAX_OPTIONS] FP32 logit additions, zero past each row's options. ``full``: final-norm hidden states
+        [B, W, D]; ``ends``: each row's last-token index in ``full``; ``backs``: each row's ``option_backs``."""
+        torch = self.torch
+        rows, width = len(backs), max(len(b) for b in backs)
+        index = torch.zeros(rows, width, dtype=torch.long)
+        present = torch.zeros(rows, width, dtype=torch.bool)
+        for r, (end, row) in enumerate(zip(ends, backs)):
+            for j, back in enumerate(row):
+                if back is not None:
+                    index[r, j], present[r, j] = end - back, True
+        device = full.device
+        index, present = index.to(device), present.to(device)
+        picked = torch.arange(rows, device=device)
+        options = full[picked[:, None], index].float() * present[..., None]
+        last = full[picked, torch.as_tensor(list(ends), device=device)].float()
+        q = last @ self.query.T
+        k = options @ self.key.T
+        out = torch.zeros(rows, MAX_OPTIONS, dtype=torch.float32, device=device)
+        out[:, :width] = (k @ q[..., None]).squeeze(-1) * self.scale
+        return out
 
 
 def _canonical(value: Any) -> str:
@@ -1350,9 +1441,12 @@ class StateOnce:
             cache.append(entry)
         return cache
 
-    def questions(self, cache: list[Any], embeds: Any, lengths: Sequence[int], rope: Any) -> Any:
+    def questions(
+        self, cache: list[Any], embeds: Any, lengths: Sequence[int], rope: Any, full: bool = False
+    ) -> Any:
         """The question pass over ``embeds`` [B, Lq, D] (right padded, ``lengths`` real tokens per row) on the state's
-        ``cache``. Returns the final-norm hidden state of each row's last token, [B, D]."""
+        ``cache``. Returns the final-norm hidden state of each row's last token, [B, D] (``full``: of every
+        position, [B, Lq, D])."""
         import torch
 
         width = embeds.shape[1]
@@ -1362,6 +1456,8 @@ class StateOnce:
         hidden = embeds * present[..., None].to(embeds.dtype)
         for (layer, softmax), entry in zip(self.stack, cache):
             hidden, _ = self._layer(layer, softmax, hidden, rope, entry, present)
+        if full:
+            return self.language_model.norm(hidden)
         last = torch.as_tensor([n - 1 for n in lengths], device=hidden.device)
         return self.language_model.norm(hidden[torch.arange(len(lengths), device=hidden.device), last])
 
@@ -1516,11 +1612,13 @@ class FusedStateOnce(StateOnce):
             cache.append(entry)
         return cache
 
-    def questions(self, cache: list[Any], embeds: Any, lengths: Sequence[int], rope: Any) -> Any:
+    def questions(
+        self, cache: list[Any], embeds: Any, lengths: Sequence[int], rope: Any, full: bool = False
+    ) -> Any:
         import torch
 
         if embeds.dtype != torch.bfloat16:
-            return super().questions(cache, embeds, lengths, rope)
+            return super().questions(cache, embeds, lengths, rope, full)
         rows, width = embeds.shape[:2]
         present = torch.arange(width, device=embeds.device)[None] < torch.as_tensor(
             list(lengths), device=embeds.device
@@ -1539,6 +1637,8 @@ class FusedStateOnce(StateOnce):
             mlp = layer.mlp
             delta = mlp.down_proj(self.k.silu_mul(mlp.gate_proj(x), mlp.up_proj(x)))
         normed = self.k.add_rmsnorm(hidden, delta, self.final[0], self.final[1])[1]
+        if full:
+            return normed
         last = torch.as_tensor([n - 1 for n in lengths], device=normed.device)
         return normed[torch.arange(rows, device=normed.device), last]
 
@@ -1775,6 +1875,11 @@ class D3:
                 f"readout weight has shape {tuple(weight.shape)}, expected {(MAX_OPTIONS, hidden)}"
             )
         self.readout = weight.to(self.device, getattr(torch, self.readout_dtype))
+        self.pointer = (
+            Pointer(self.root / POINTER, hidden, self.device)
+            if (self.root / POINTER).is_file()
+            else None
+        )
         self.backbone.eval().requires_grad_(False)
         # The plain path's text layers for noncausal and prefix_bidir checkpoints; causal ones keep the stock forward.
         self.encoder = (
@@ -1828,6 +1933,8 @@ class D3:
                 fast = fast_module(self.root)
             except Exception as exc:  # noqa: BLE001 - the plain path always loads
                 reason = f"d3_fast.py failed to import ({type(exc).__name__}: {exc})"
+        if fast and self.pointer is not None:
+            fast, reason = None, f"{POINTER} needs every option's hidden state, which the fast text path does not keep"
         self.fast_skipped = None if fast else reason
         self.fast = fast.install(self) if fast else None
         # prefix_bidir on ROCm gfx942: the state-once path through the fast path's fused kernels.
@@ -2321,9 +2428,10 @@ class D3:
         sequences: Sequence[Sequence[int]],
         counts: Sequence[int],
         states: Sequence[int] | None = None,
+        backs: Sequence[Sequence[int | None]] | None = None,
     ):
         """Masked code logits (FP32, [B, 255]) for one left-padded batch; ``states``: the prompts' state block
-        token counts (``prefix_bidir``)."""
+        token counts (``prefix_bidir``); ``backs``: the prompts' ``option_backs`` (with a pointer)."""
         torch = self.torch
         width = max(len(s) for s in sequences)
         blocks = self.blocks(width, [len(s) for s in sequences], states)
@@ -2340,15 +2448,12 @@ class D3:
         with torch.inference_mode(), sdpa_backends(self.device):
             if self.encoder is not None:
                 embeds = self.backbone.get_input_embeddings()(ids)
-                hidden = self.encoder(embeds, mask, blocks=blocks)[:, -1]
+                full = self.encoder(embeds, mask, blocks=blocks)
             else:
-                hidden = self.backbone(
+                full = self.backbone(
                     input_ids=ids, attention_mask=mask, use_cache=False
-                ).last_hidden_state[:, -1]
-            if self.readout_dtype == "float32":
-                logits = hidden.float() @ self.readout.T
-            else:
-                logits = torch.nn.functional.linear(hidden, self.readout).float()
+                ).last_hidden_state
+            logits = self.code_logits(full, backs)
             limit = torch.as_tensor(list(counts), device=self.device)[:, None]
             invalid = torch.arange(MAX_OPTIONS, device=self.device)[None] >= limit
             return logits.masked_fill(invalid, float("-inf"))
@@ -2358,11 +2463,12 @@ class D3:
         sequences: Sequence[Sequence[int]],
         counts: Sequence[int],
         states: Sequence[int] | None = None,
+        backs: Sequence[Sequence[int | None]] | None = None,
     ) -> list[list[float]]:
         """Option probabilities of one batch, each row cut to its question's option count."""
         if self.fast is not None:
             return self.fast.probabilities(sequences, counts)
-        scaled = self.logits(sequences, counts, states) / self.temperature
+        scaled = self.logits(sequences, counts, states, backs) / self.temperature
         rows = self.torch.softmax(scaled, dim=-1).cpu().tolist()
         return [row[:count] for row, count in zip(rows, counts)]
 
@@ -2428,6 +2534,7 @@ class D3:
         width: int,
         lengths: Sequence[int] | None = None,
         states: Sequence[int] | None = None,
+        backs: Sequence[Sequence[int | None]] | None = None,
     ):
         """Masked code logits (FP32, [B, 255]) for one left-padded batch of prompts that share ``images``.
 
@@ -2454,20 +2561,13 @@ class D3:
         with torch.inference_mode(), sdpa_backends(self.device):
             if fused and set(inputs) == set(IMAGE_INPUTS):
                 padded = not bool(encoded["attention_mask"].all())
-                hidden = self.fast.image_hidden(inputs, padded)[:, -1]
+                full = self.fast.image_hidden(inputs, padded)
             elif self.encoder is not None:
                 embeds, mrope = self.image_embeddings(inputs)
-                hidden = self.encoder(
-                    embeds, inputs["attention_mask"], mrope, blocks=blocks
-                )[:, -1]
+                full = self.encoder(embeds, inputs["attention_mask"], mrope, blocks=blocks)
             else:
-                hidden = self.backbone(**inputs, use_cache=False).last_hidden_state[
-                    :, -1
-                ]
-            if self.readout_dtype == "float32":
-                logits = hidden.float() @ self.readout.T
-            else:
-                logits = torch.nn.functional.linear(hidden, self.readout).float()
+                full = self.backbone(**inputs, use_cache=False).last_hidden_state
+            logits = self.code_logits(full, backs)
             limit = torch.as_tensor(list(counts), device=self.device)[:, None]
             invalid = torch.arange(MAX_OPTIONS, device=self.device)[None] >= limit
             return logits.masked_fill(invalid, float("-inf"))
@@ -2480,10 +2580,11 @@ class D3:
         width: int,
         lengths: Sequence[int] | None = None,
         states: Sequence[int] | None = None,
+        backs: Sequence[Sequence[int | None]] | None = None,
     ) -> list[list[float]]:
         probs = (
             (
-                self.image_logits(texts, images, counts, width, lengths, states)
+                self.image_logits(texts, images, counts, width, lengths, states, backs)
                 / self.temperature
             )
             .softmax(-1)
@@ -2502,6 +2603,47 @@ class D3:
             prepared.reversed_states[k] for k in extra
         ]
 
+    def code_logits(self, full: Any, backs: Any = None, ends: Sequence[int] | None = None):
+        """FP32 code logits [B, 255] from final-norm hidden states ``full`` [B, W, D]: each row's last token at
+        ``W - 1`` (left padded) or at ``ends``; with ``backs`` (each row's ``option_backs``) the pointer's added."""
+        torch = self.torch
+        rows = full.shape[0]
+        if ends is None:
+            hidden = full[:, -1]
+        else:
+            picked = torch.as_tensor(list(ends), device=full.device)
+            hidden = full[torch.arange(rows, device=full.device), picked]
+        if self.readout_dtype == "float32":
+            logits = hidden.float() @ self.readout.T
+        else:
+            logits = torch.nn.functional.linear(hidden, self.readout).float()
+        if backs is not None:
+            logits = logits + self.pointer.scores(full, ends or [full.shape[1] - 1] * rows, backs)
+        return logits
+
+    def prompt_backs(self, prepared: Prepared, key: str, reverse: bool = False) -> list[int | None]:
+        """``option_backs`` of one question's prompt (``reverse``: its reversed-option prompt)."""
+        question = prepared.questions[key]
+        rendered = reversed_question(question) if reverse else question.rendered
+        lines = [f"{code}: {text}" for code, text in zip(self.codes, options(rendered)[1])]
+        if prepared.images or prepared.videos:
+            text = (prepared.reversed_texts if reverse else prepared.texts)[key]
+            tokenizer = self.processor.tokenizer
+        else:
+            text, tokenizer = self.text(prepared.state, rendered), self.tokenizer
+        offsets = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
+        return option_backs(offsets, option_spans(text, lines))
+
+    def batch_backs(
+        self, prepared: Prepared, chunk: Sequence[str], extra: Sequence[str]
+    ) -> list[list[int | None]] | None:
+        """The ``option_backs`` of one pass, original-order prompts first (None without a pointer)."""
+        if self.pointer is None:
+            return None
+        return [self.prompt_backs(prepared, k) for k in chunk] + [
+            self.prompt_backs(prepared, k, True) for k in extra
+        ]
+
     def _run_images(self, prepared: Prepared) -> tuple[dict[str, list[float]], int]:
         keys = prepared.runnable
         out: dict[str, list[float]] = {}
@@ -2516,6 +2658,7 @@ class D3:
                 prepared.reversed_lengths[k] for k in extra
             ]
             states = self.batch_states(prepared, chunk, extra)
+            backs = self.batch_backs(prepared, chunk, extra)
             n = len(chunk)
             if extra and len(widths) * max(widths) > MERGE_TOKENS:
                 probs = self.image_probabilities(
@@ -2525,6 +2668,7 @@ class D3:
                     max(widths[:n]),
                     widths[:n],
                     states and states[:n],
+                    backs and backs[:n],
                 ) + self.image_probabilities(
                     texts[n:],
                     prepared.images,
@@ -2532,10 +2676,11 @@ class D3:
                     max(widths[n:]),
                     widths[n:],
                     states and states[n:],
+                    backs and backs[n:],
                 )
             else:
                 probs = self.image_probabilities(
-                    texts, prepared.images, counts, max(widths), widths, states
+                    texts, prepared.images, counts, max(widths), widths, states, backs
                 )
             out.update(zip(chunk, probs))
             for key, backward in zip(extra, probs[n:]):
@@ -2576,6 +2721,7 @@ class D3:
         width: int,
         lengths: Sequence[int] | None = None,
         states: Sequence[int] | None = None,
+        backs: Sequence[Sequence[int | None]] | None = None,
     ):
         """Masked code logits (FP32, [B, 255]) for one left-padded batch of prompts that share the request's videos.
 
@@ -2644,27 +2790,24 @@ class D3:
             fused = self.fast.fused if self.fast is not None else None
             if fused is not None:
                 rotary = self.fast.lm.rotary_emb(embeds, positions)
-                hidden = fused.forward(
+                full = fused.forward(
                     embeds,
                     mask.bool()[:, None, None, :],
                     mask.reshape(-1) if padded else None,
                     rotary,
-                )[:, -1]
+                )
             elif self.encoder is not None:
-                hidden = self.encoder(embeds, mask, positions, blocks=blocks)[:, -1]
+                full = self.encoder(embeds, mask, positions, blocks=blocks)
             else:
-                hidden = backbone.language_model(
+                full = backbone.language_model(
                     input_ids=None,
                     position_ids=positions,
                     attention_mask=mask,
                     past_key_values=None,
                     inputs_embeds=embeds,
                     use_cache=False,
-                ).last_hidden_state[:, -1]
-            if self.readout_dtype == "float32":
-                logits = hidden.float() @ self.readout.T
-            else:
-                logits = torch.nn.functional.linear(hidden, self.readout).float()
+                ).last_hidden_state
+            logits = self.code_logits(full, backs)
             limit = torch.as_tensor(list(counts), device=self.device)[:, None]
             invalid = torch.arange(MAX_OPTIONS, device=self.device)[None] >= limit
             return logits.masked_fill(invalid, float("-inf"))
@@ -2676,11 +2819,11 @@ class D3:
             return out, 0
         features = self.media_features(prepared.media)
 
-        def probabilities(texts, counts, widths, states):
+        def probabilities(texts, counts, widths, states, backs):
             probs = (
                 (
                     self.video_logits(
-                        texts, prepared, features, counts, max(widths), widths, states
+                        texts, prepared, features, counts, max(widths), widths, states, backs
                     )
                     / self.temperature
                 )
@@ -2701,15 +2844,16 @@ class D3:
                 prepared.reversed_lengths[k] for k in extra
             ]
             states = self.batch_states(prepared, chunk, extra)
+            backs = self.batch_backs(prepared, chunk, extra)
             n = len(chunk)
             if extra and len(widths) * max(widths) > MERGE_TOKENS:
                 probs = probabilities(
-                    texts[:n], counts[:n], widths[:n], states and states[:n]
+                    texts[:n], counts[:n], widths[:n], states and states[:n], backs and backs[:n]
                 ) + probabilities(
-                    texts[n:], counts[n:], widths[n:], states and states[n:]
+                    texts[n:], counts[n:], widths[n:], states and states[n:], backs and backs[n:]
                 )
             else:
-                probs = probabilities(texts, counts, widths, states)
+                probs = probabilities(texts, counts, widths, states, backs)
             out.update(zip(chunk, probs))
             for key, backward in zip(extra, probs[n:]):
                 out[key] = average_orders(out[key], backward)
@@ -2806,6 +2950,11 @@ class D3:
             rotary = self.backbone.language_model.rotary_emb
             cache = self.state_once.state(state_embeds, rotary(state_embeds, positions))
             probs: list[list[float]] = [[] for _ in pieces]
+            backs = (
+                [self.prompt_backs(prepared, k, rev) for k, rev in blocks]
+                if self.pointer is not None
+                else None
+            )
             for batch in state_once_batches([len(p) for p in pieces], state):
                 rows = [pieces[i] for i in batch]
                 width = max(map(len, rows))
@@ -2814,13 +2963,13 @@ class D3:
                     ids[r, : len(piece)] = torch.as_tensor(piece, dtype=torch.long)
                 embeds = embed(ids.to(self.device))
                 steps = (last[0] + 1 + torch.arange(width, device=self.device)).view(1, 1, -1)
-                hidden = self.state_once.questions(
-                    cache, embeds, [len(p) for p in rows], rotary(embeds, steps.expand(3, len(rows), -1))
+                lengths = [len(p) for p in rows]
+                full = self.state_once.questions(
+                    cache, embeds, lengths, rotary(embeds, steps.expand(3, len(rows), -1)), full=True
                 )
-                if self.readout_dtype == "float32":
-                    logits = hidden.float() @ self.readout.T
-                else:
-                    logits = torch.nn.functional.linear(hidden, self.readout).float()
+                logits = self.code_logits(
+                    full, backs and [backs[i] for i in batch], [n - 1 for n in lengths]
+                )
                 counts = [len(prepared.questions[blocks[i][0]].keys) for i in batch]
                 limit = torch.as_tensor(counts, device=self.device)[:, None]
                 logits = logits.masked_fill(torch.arange(MAX_OPTIONS, device=self.device)[None] >= limit, float("-inf"))
@@ -2854,13 +3003,16 @@ class D3:
             ]
             counts = [len(prepared.questions[k].keys) for k in chunk + extra]
             states = self.batch_states(prepared, chunk, extra)
+            backs = self.batch_backs(prepared, chunk, extra)
             n = len(chunk)
             if extra and len(sequences) * max(map(len, sequences)) > MERGE_TOKENS:
                 probs = self.probabilities(
-                    sequences[:n], counts[:n], states and states[:n]
-                ) + self.probabilities(sequences[n:], counts[n:], states and states[n:])
+                    sequences[:n], counts[:n], states and states[:n], backs and backs[:n]
+                ) + self.probabilities(
+                    sequences[n:], counts[n:], states and states[n:], backs and backs[n:]
+                )
             else:
-                probs = self.probabilities(sequences, counts, states)
+                probs = self.probabilities(sequences, counts, states, backs)
             out.update(zip(chunk, probs))
             for key, backward in zip(extra, probs[n:]):
                 out[key] = average_orders(out[key], backward)
@@ -3048,8 +3200,9 @@ class D3:
             counts = [dc.BINS] * len(offsets)
         else:
             offsets, counts = [0], [len(normalized.keys)]
+        lines = None if kind == "box" else dc.option_lines(question, self.codes, refs)
         values, state_tokens, block = self._composed_row(
-            text, hoisted, list(front) + own_images, len(front), clips, offsets, counts
+            text, hoisted, list(front) + own_images, len(front), clips, offsets, counts, lines
         )
         if kind == "box":
             box = dc.decode(values)
@@ -3060,9 +3213,10 @@ class D3:
             }, state_tokens, block
         return product_answer(normalized, values[0]), state_tokens, block
 
-    def _composed_row(self, text, hoisted, row_images, n_front, clips, offsets, counts):
+    def _composed_row(self, text, hoisted, row_images, n_front, clips, offsets, counts, lines=None):
         """Probabilities at the row's readouts (offsets back from its last token), with its state block's and its
-        question block's token counts."""
+        question block's token counts. ``lines``: a choice or noul row's option lines (``d3_compose.option_lines``),
+        which the pointer reads."""
         try:
             from .d3_format import state_end_char
         except ImportError:
@@ -3098,6 +3252,19 @@ class D3:
                 logits = picked.float() @ self.readout.T
             else:
                 logits = torch.nn.functional.linear(picked, self.readout).float()
+            if lines is not None and self.pointer is not None:
+                # The row's own images sit in its question block: each one after an option's last token adds its
+                # expanded tokens to that option's distance from the last token.
+                backs = option_backs(plain["offset_mapping"], option_spans(text, lines))
+                pad = self.processor.tokenizer.convert_tokens_to_ids(IMAGE_TOKEN)
+                pads = [i for i, t in enumerate(plain["input_ids"]) if t == pad]
+                extra = [int(g.prod()) // merge - 1 for g in grids[n_front:]] if grids is not None else []
+                own = list(zip(pads[len(pads) - len(extra) :], extra)) if extra else []
+                last = len(plain["input_ids"]) - 1
+                backs = [
+                    None if b is None else b + sum(n for at, n in own if at > last - b) for b in backs
+                ]
+                logits = logits + self.pointer.scores(hidden[None], [width - 1], [backs])
             limit = torch.as_tensor(counts, device=self.device)[:, None]
             logits = logits.masked_fill(torch.arange(MAX_OPTIONS, device=self.device)[None] >= limit, float("-inf"))
             values = (logits / self.temperature).softmax(-1).cpu().tolist()

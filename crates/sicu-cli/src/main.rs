@@ -404,6 +404,9 @@ enum Commands {
         report: Option<PathBuf>,
         #[arg(long, default_value_t = false)]
         dry_run: bool,
+        /// Hub commit message of the upload.
+        #[arg(long)]
+        commit_message: Option<String>,
     },
 
     /// Run a single forward pass to check numerical parity against PyTorch reference logits
@@ -415,6 +418,10 @@ enum Commands {
         device: String,
         #[arg(long)]
         image: Option<PathBuf>,
+        /// JSON `{"state", "instructions", "options": [[key, description], ...]}` to decide instead of the
+        /// built-in login-form question.
+        #[arg(long)]
+        question: Option<PathBuf>,
     },
 
     /// Measure speed and memory against the original implementation on a synthetic screenshot
@@ -1717,6 +1724,7 @@ fn main() -> Result<()> {
             license,
             report,
             dry_run,
+            commit_message,
         } => {
             let res = publish_checkpoint(&PublishOptions {
                 checkpoint_dir,
@@ -1725,6 +1733,7 @@ fn main() -> Result<()> {
                 license,
                 report_path: report,
                 dry_run,
+                commit_message,
             })?;
             println!("{}", serde_json::to_string_pretty(&res)?);
             anyhow::ensure!(res.passed, "model_publish verification failed");
@@ -1734,6 +1743,7 @@ fn main() -> Result<()> {
             model_dir,
             device,
             image,
+            question,
         } => {
             let opts = EngineOptions {
                 device: DeviceChoice::from_str_name(&device)?,
@@ -1749,7 +1759,13 @@ fn main() -> Result<()> {
                 ),
                 None => None,
             };
-            let q = DecisionQuestion {
+            let q = match question {
+                Some(path) => serde_json::from_str::<DecisionQuestion>(
+                    &std::fs::read_to_string(&path)
+                        .with_context(|| format!("failed to read {}", path.display()))?,
+                )
+                .with_context(|| format!("failed to parse {}", path.display()))?,
+                None => DecisionQuestion {
                 state: "Browser window showing a login dialog with Email, Password, and Sign In button.".into(),
                 instructions: "Which UI element should be clicked to submit the login form?".into(),
                 options: vec![
@@ -1758,6 +1774,7 @@ fn main() -> Result<()> {
                     ("sign_in".into(), "Sign In button [150, 330, 350, 380]".into()),
                     ("cancel".into(), "Cancel link [400, 330, 480, 380]".into()),
                 ],
+                },
             };
             let out = engine.decide(&q, img.as_ref(), false)?;
             println!(

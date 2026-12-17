@@ -90,6 +90,7 @@ fn dry_run(base: &Path, out: &Path) -> PublishVerification {
         license: "apache-2.0".into(),
         report_path: None,
         dry_run: true,
+        commit_message: None,
     })
     .unwrap()
 }
@@ -206,6 +207,7 @@ fn a_broken_report_is_an_error_not_an_empty_card() {
         license: "apache-2.0".into(),
         report_path: Some(report),
         dry_run: true,
+        commit_message: None,
     };
     assert!(publish_checkpoint(&opts).is_err());
     opts.report_path = Some("/nonexistent/report.json".into());

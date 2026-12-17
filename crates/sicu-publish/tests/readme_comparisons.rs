@@ -54,18 +54,18 @@ fn mixed_procedure_pair_fails_and_same_weights_pair_passes() {
     assert!(text(&out).contains("2 arm pair(s)"));
 }
 
-/// The committed v2 card is what `generate_model_card_v2` writes from the
-/// committed report, so a fix to one cannot drift from the other.
+/// The committed v1 card is what `generate_model_card_v2` writes from the
+/// committed v2 report (`wsp-experiment-report/2`), so a fix to one cannot drift from the other.
 /// Regenerate with `SICU_BLESS_CARD=1 cargo test -p sicu-publish --test readme_comparisons`.
 #[test]
-fn v2_card_matches_generator() {
+fn v1_card_matches_generator() {
     let root = root();
     let report: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join("reports/wsp-v2-report.json")).unwrap())
             .unwrap();
-    let dir = root.join("artifacts/v2");
+    let dir = root.join("artifacts/v1");
     let card = sicu_publish::generate_model_card_v2(
-        "preconquer/computer-use-2b-v2",
+        "preconquer/computer-use-2b-v1",
         "apache-2.0",
         &report,
         Some(&dir),
@@ -77,6 +77,6 @@ fn v2_card_matches_generator() {
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         card,
-        "artifacts/v2/README.md differs from generate_model_card_v2; regenerate with SICU_BLESS_CARD=1"
+        "artifacts/v1/README.md differs from generate_model_card_v2; regenerate with SICU_BLESS_CARD=1"
     );
 }

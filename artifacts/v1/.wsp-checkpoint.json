@@ -2,6 +2,6 @@
   "schema_version": "wsp-checkpoint/1",
   "kind": "checkpoint",
   "base_model": "vllm-sr/d3.1-nano",
-  "recipe_id": "wsp-v1",
-  "created_at_utc": "2026-12-16T01:41:41.105473+00:00"
+  "recipe_id": "wsp-v2",
+  "created_at_utc": "2026-12-16T11:01:26.434057+00:00"
 }

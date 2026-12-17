@@ -143,8 +143,10 @@ def main() -> None:
     ap.add_argument("--iterations-json", required=True)
     ap.add_argument("--shortlist-tuning-json", required=True)
     ap.add_argument("--base-model-dir", required=True)
-    ap.add_argument("--v1-model-dir", default="artifacts/v1")
-    ap.add_argument("--v2-model-dir", default="artifacts/v2")
+    # The first v1 weights (norm-channel edit) were replaced on 2026-12-17; their files are in the Hub
+    # history of preconquer/computer-use-2b-v1. artifacts/v1 now holds the v2 (pointer) package.
+    ap.add_argument("--v1-model-dir", required=True)
+    ap.add_argument("--v2-model-dir", default="artifacts/v1")
     ap.add_argument("--vlx-model-dir", required=True)
     ap.add_argument("--output", default="reports/wsp-v2-report.json")
     ap.add_argument(

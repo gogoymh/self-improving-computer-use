@@ -16,12 +16,15 @@ pub const MANIFEST_FILE: &str = "MODEL_MANIFEST.json";
 const SCHEMA: &str = "d3-package-manifest/1";
 
 /// Upstream files an edit or the packaging step may change. All others must stay as they were.
+/// `d3_runtime.py` and `d3_compose.py` change when a package ships the runtime that reads `pointer.safetensors`.
 const EDITABLE: &[&str] = &[
     "model.safetensors",
     "readout.safetensors",
     "decision_config.json",
     "README.md",
     "NOTICE",
+    "d3_runtime.py",
+    "d3_compose.py",
 ];
 
 fn read_json(path: &Path) -> Result<Value> {
