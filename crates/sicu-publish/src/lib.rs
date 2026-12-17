@@ -16,6 +16,9 @@ pub struct PublishOptions {
     pub license: String,
     pub report_path: Option<std::path::PathBuf>,
     pub dry_run: bool,
+    /// Hub commit message; a generic one when absent.
+    #[serde(default)]
+    pub commit_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -227,9 +230,14 @@ fn summarize_modifications(checkpoint_dir: Option<&Path>) -> (String, String) {
     }
     if let Some(dim) = pointer_dim {
         md.push_str(&format!(
-            "- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[{dim}, 2048]` `F32`, `gate`): a rank-{dim} bilinear option pointer added to the readout logits (`{recipe_name}`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. The native Rust runtime (`sicu`) applies the pointer; the bundled Python runtime (`d3_runtime.py`) does not read it yet and gives base-model answers.\n"
+            "- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[{dim}, 2048]` `F32`, `gate`): a rank-{dim} bilinear option pointer added to the readout logits (`{recipe_name}`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. Both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply the pointer.\n"
         ));
         parts.push(format!("pointer.safetensors (new, rank {dim})"));
+        let runtime = dir.join("d3_runtime.py");
+        if fs::read_to_string(runtime).is_ok_and(|t| t.contains("pointer.safetensors")) {
+            md.push_str("- **`d3_runtime.py`, `d3_compose.py`**: read `pointer.safetensors` and add its option scores to the readout logits, as `sicu` does (`scripts/check_python_pointer_parity.py` compares the two).\n");
+            parts.push("d3_runtime.py and d3_compose.py (apply the pointer)".to_string());
+        }
     }
     if let Some(t) = temp_val {
         md.push_str(&format!(
@@ -687,7 +695,7 @@ fn weight_effect_summary(comps: &[serde_json::Value]) -> String {
         return String::new();
     }
     let mut line = format!(
-        "Weight effect within each procedure (v2 weights against d3.1-nano): {}.",
+        "Weight effect within each procedure (these weights against d3.1-nano): {}.",
         parts.join(", ")
     );
     if let [("one pass", _)] = significant.as_slice() {
@@ -717,13 +725,14 @@ pub fn generate_model_card_v2(
 - **License**: [Apache 2.0](LICENSE)\n\
 - **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
-- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, applied by the native Rust runtime (`sicu`). The bundled Python runtime ignores that file and answers like the base model.\n\n\
+- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.\n\
+- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):\n\
 {mod_md}\n\
 ## What the weight edit adds\n\n\
 All scores below are measured on the fresh, image-disjoint confirmatory split (`reports/split-manifest-v2.json`, 1,050 samples across 7 vision benchmarks, interleaved on the same machine). Every task is multiple-choice candidate selection, not each benchmark's official metric.\n\n\
-Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block.\n\n\
+Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block. The `wsp_*` arms run these weights; the `v1_*` arms ran the replaced v1 weights (norm-channel edit).\n\n\
 | Arm | Macro Avg | Micro Avg (95% Wilson CI) | Holdout (3) | Avg Passes | Avg Latency |\n\
 |---|---:|---:|---:|---:|---:|\n"
     );
@@ -809,7 +818,7 @@ Read the table in three blocks by procedure (one pass, shortlist, every candidat
 
     md.push_str(&format!(
         "Full per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.\n\n\
-## Quickstart (Rust)\n\nThe pointer is applied by the native Rust runtime:\n\n```bash\ngit clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/sicu mcp_serve --model-dir <downloaded {repo_id}>\n```\n\n\
+## Quickstart\n\nBoth runtimes apply the pointer. Rust:\n\n```bash\ngit clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/sicu mcp_serve --model-dir <downloaded {repo_id}>\n```\n\nPython (`transformers`):\n\n```python\nfrom transformers import AutoModel\n\nmodel = AutoModel.from_pretrained(\"{repo_id}\", trust_remote_code=True)\nmodel.system_one(\n    state=\"Login dialog with Email, Password and a Sign In button.\",\n    questions={{\"click\": {{\"type\": \"choice\", \"instructions\": \"Submit the form.\",\n                         \"criteria\": {{\"email\": \"Email field\", \"sign_in\": \"Sign In button\"}}}}}},\n)\n```\n\n\
 ## License\n\n- **License**: [Apache 2.0](LICENSE)\n"
     ));
     md
@@ -838,7 +847,14 @@ Upstream Python compatibility files, Apache 2.0 LICENSE, and all attribution not
     )
 }
 
-fn upload_folder_to_hf(checkpoint_dir: &Path, repo_id: &str, token: &str) -> Result<()> {
+/// Upload the package as one Hub commit. Remote files the package no longer has are deleted in the same
+/// commit (`.gitattributes` excepted), so the repository holds exactly what `MODEL_MANIFEST.json` lists.
+fn upload_folder_to_hf(
+    checkpoint_dir: &Path,
+    repo_id: &str,
+    token: &str,
+    commit_message: &str,
+) -> Result<()> {
     let py_script = r#"
 import os, sys
 from huggingface_hub import HfApi
@@ -853,8 +869,10 @@ commit_info = api.upload_folder(
     folder_path=folder_path,
     repo_id=repo_id,
     repo_type="model",
-    commit_message="Upload tuned model, upstream compatibility files, and benchmark model card",
-    ignore_patterns=[".DS_Store", "*.tmp", "*.safetensors.tmp", ".sicu-checkpoint.json", ".wsp-checkpoint.json"],
+    commit_message=sys.argv[3],
+    ignore_patterns=[".DS_Store", "*.tmp", "*.safetensors.tmp", ".sicu-checkpoint.json", ".wsp-checkpoint.json",
+                     "__pycache__/*", "*/__pycache__/*", "*.pyc"],
+    delete_patterns=["*"],
 )
 print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
 "#;
@@ -880,13 +898,14 @@ print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
                 py_script,
                 repo_id,
                 folder_str,
+                commit_message,
             ])
             .env("HF_TOKEN", token)
             .status()
             .context("failed to execute uv run --with huggingface_hub")?
     } else {
         Command::new("python3")
-            .args(["-c", py_script, repo_id, folder_str])
+            .args(["-c", py_script, repo_id, folder_str, commit_message])
             .env("HF_TOKEN", token)
             .status()
             .context("failed to execute python3 huggingface_hub upload")?
@@ -1070,7 +1089,10 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
             anyhow::bail!("HF repo create failed ({status}): {body}");
         }
 
-        upload_folder_to_hf(&opts.checkpoint_dir, &opts.repo_id, &token)?;
+        let message = opts.commit_message.as_deref().unwrap_or(
+            "Upload tuned model, upstream compatibility files, and benchmark model card",
+        );
+        upload_folder_to_hf(&opts.checkpoint_dir, &opts.repo_id, &token, message)?;
     }
 
     Ok(PublishVerification {
@@ -1128,6 +1150,7 @@ mod tests {
             license: "apache-2.0".into(),
             report_path: None,
             dry_run: true,
+            commit_message: None,
         };
         let res = publish_checkpoint(&opts).unwrap();
         assert!(!res.passed);
@@ -1229,11 +1252,16 @@ mod tests {
                 {"baseline": "base_single", "candidate": "wsp_single", "macro_delta_pp": 7.0, "p_value": 0.0001, "verdict": "statistically significant improvement"}
             ]
         });
-        let card = generate_model_card_v2("preconquer/computer-use-2b-v2", "apache-2.0", &v2, None);
+        let card = generate_model_card_v2("preconquer/computer-use-2b-v1", "apache-2.0", &v2, None);
         assert!(card.contains("## What the weight edit adds"));
         assert!(card.contains("`base_single`"));
         assert!(card.contains("`wsp_single`"));
         assert!(card.contains("multiple-choice candidate selection"));
         assert!(!card.contains("Not a like-for-like comparison"));
+        // The one public repository is overwritten in place, so the card says when and what changed.
+        assert!(card.contains("- **Revision**: on 2026-12-17 the v1 weights were replaced."));
+        assert!(card.contains("**`preconquer/computer-use-2b-v1`**"));
+        assert!(!card.contains(concat!("computer-use-2b", "-v2")));
+        assert!(!card.contains("ignores that file"));
     }
 }

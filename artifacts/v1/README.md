@@ -18,114 +18,81 @@ tags:
 
 <h1>Self-Improving Computer Use</h1>
 
-**Weight-Space Programming for Computer-Use Decision Models**
+**Hybrid Fine-Tuning + Weight-Space Programming for Computer-Use Decision Models**
 
 **`preconquer/computer-use-2b-v1`** — System-1 UI action-selection model derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (Apache 2.0, `Qwen/Qwen3.5-2B` 24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder).
 
 </div>
 
-> [!WARNING]
-> **🚧 Work in progress: benchmark results are under re-evaluation.**
-> - **Not a like-for-like comparison.** The scores below for `computer-use-2b-v1` use an extra zoom-verification step (up to 9 model passes per decision). Both baselines use a single pass. The `+11.52` point margin therefore mixes the inference procedure with the weight edit. Measured like-for-like on the v2 confirm split, v1's weights alone change one-pass accuracy by -0.10 pp (5 lost / 4 won, exact McNemar p = 1.0000).
-> - **Latency.** The same extra passes are why average latency is 7.56 s, against about 1.5 s for the baselines.
-> - **Benchmark limits.** Scores measure multiple-choice candidate selection, not each benchmark's official metric. The GUI-360° samples contain no screenshots, and some wrong options can be ruled out by box size alone.
->
-> A revised model and a like-for-like evaluation are in progress. Please do not cite these numbers as final.
-
 - **License**: [Apache 2.0](LICENSE)
 - **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)
-- **Tuning Method**: Original Rust-native Weight-Space Programming (`Self-Improving Computer Use`, CLI `wsp-cu-dm`) built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/) using declarative Weight-Edit IR (`wsp-edit-ir/1`), failure-activation probing, copy-on-write layer-streaming `safetensors` edits, and holdout-gated rollback
-- **Compatibility**: 100% `safetensors` schema parity (617 backbone tensors + `[255, 2048]` `F32` readout tensor, zero `NaN`/`Inf`) with both Python `transformers` (`trust_remote_code=True`) and native Rust `candle`
+- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.
+- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.
 
 ## Modification Notice
 
-This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust Weight-Space Programming engine (`Self-Improving Computer Use`, CLI `wsp-cu-dm`):
-- **`model.safetensors`**: WSP edits applied via copy-on-write streaming to `language_model.norm.weight` (`vector_affine`) (617 tensors, 100% schema & dtype parity).
-- **`decision_config.json`**: Temperature calibration (`temperature = 0.85`).
-- **`config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved untouched with 100% schema and runtime compatibility.
+This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):
+- **`pointer.safetensors`** (new file: `query.weight` and `key.weight` `[64, 2048]` `F32`, `gate`): a rank-64 bilinear option pointer added to the readout logits (`wsp-v2-recipe.json`). `model.safetensors` and `readout.safetensors` are byte-identical to the base. Both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply the pointer.
+- **`d3_runtime.py`, `d3_compose.py`**: read `pointer.safetensors` and add its option scores to the readout logits, as `sicu` does (`scripts/check_python_pointer_parity.py` compares the two).
+- **`model.safetensors`, `config.json`, `tokenizer*`, `modeling_d3.py`, `pipeline_d3.py`, `LICENSE`, `NOTICE`**: Preserved with 100% schema and runtime compatibility.
 
-## Measured Benchmark Comparison
+## What the weight edit adds
 
-> [!WARNING]
-> **Under re-evaluation.** `computer-use-2b-v1` was run with zoom verification, the baselines with a single pass. See the notice at the top of this page.
+All scores below are measured on the fresh, image-disjoint confirmatory split (`reports/split-manifest-v2.json`, 1,050 samples across 7 vision benchmarks, interleaved on the same machine). Every task is multiple-choice candidate selection, not each benchmark's official metric.
 
-All scores below are actual measured outputs from native Rust `candle` execution on the deterministic, leak-free `test` split (`reports/split-manifest.json`; WSP tuning uses `train` only, acceptance/rollback uses `val` only, and `test` is evaluated once) (`hardware = macos (arm64)`, `device = metal`, `seed = 42`, `preprocessing = som=true,vision=true,profile=FastCpu,grounding=zoom_verify,zoom_w=0.75`). No scores are estimated or fabricated.
+Read the table in three blocks by procedure (one pass, shortlist, every candidate verified) and compare arms only within a block. The `wsp_*` arms run these weights; the `v1_*` arms ran the replaced v1 weights (norm-channel edit).
 
-- **Mixed-procedure margin vs. best single-pass baseline**: `+11.52` percentage points (`+20.8%` relative). This gap mixes zoom verification (up to 9 passes) with the weight edit. It is not the effect of the weights alone. Like-for-like numbers are in the v2 report.
+| Arm | Macro Avg | Micro Avg (95% Wilson CI) | Holdout (3) | Avg Passes | Avg Latency |
+|---|---:|---:|---:|---:|---:|
+| `base_single` | 55.71% | 55.71% [52.7%, 58.7%] | 48.89% | 1.00 | 514 ms |
+| `v1_single` | 55.62% | 55.62% [52.6%, 58.6%] | 49.11% | 1.00 | 517 ms |
+| `wsp_single` | 58.86% | 58.86% [55.9%, 61.8%] | 51.56% | 1.00 | 515 ms |
+| `vlx_single` | 68.86% | 68.86% [66.0%, 71.6%] | 63.33% | 1.00 | 509 ms |
+| `base_short` | 84.67% | 84.67% [82.4%, 86.7%] | 81.33% | 4.14 | 1166 ms |
+| `wsp_short` | 83.43% | 83.43% [81.1%, 85.6%] | 78.22% | 3.67 | 1073 ms |
+| `vlx_short` | 84.48% | 84.48% [82.2%, 86.5%] | 79.56% | 2.74 | 849 ms |
+| `base_full` | 86.57% | 86.57% [84.4%, 88.5%] | 82.89% | 8.85 | 2122 ms |
+| `v1_full` | 86.48% | 86.48% [84.3%, 88.4%] | 82.67% | 8.85 | 2112 ms |
+| `wsp_full` | 87.05% | 87.05% [84.9%, 88.9%] | 82.22% | 8.85 | 2130 ms |
 
-- Significance was not tested for this report: it has no per-sample outcomes.
+- **`wsp_single` vs `base_single`**: `+3.14` pp macro (statistically significant improvement, exact McNemar `p = 0.0015`)
+- **`wsp_single` vs `v1_single`**: `+3.24` pp macro (statistically significant improvement, exact McNemar `p = 0.0014`)
+- **`v1_single` vs `base_single`**: `-0.10` pp macro (no statistically significant difference, exact McNemar `p = 1.0000`)
+- **`wsp_single` vs `vlx_single`**: `-10.00` pp macro (statistically significant regression, exact McNemar `p = 0.0000`)
+- **`wsp_short` vs `base_short`**: `-1.24` pp macro (no statistically significant difference, exact McNemar `p = 0.1299`)
+- **`wsp_short` vs `wsp_full`** (same weights, shortlist cost): `-3.62` pp macro (statistically significant regression, exact McNemar `p = 0.0000`)
+- **`wsp_short` vs `vlx_short`**: `-1.05` pp macro (no statistically significant difference, exact McNemar `p = 0.4391`)
+- **`wsp_swapped` vs `base_swapped`**: `-0.29` pp macro (no statistically significant difference, exact McNemar `p = 0.8243`)
+- **`v1_full` vs `base_full`**: `-0.10` pp macro (no statistically significant difference, exact McNemar `p = 1.0000`)
+- **`wsp_full` vs `base_full`**: `+0.48` pp macro (no statistically significant difference, exact McNemar `p = 0.4869`)
+- **`wsp_full` vs `v1_full`**: `+0.57` pp macro (no statistically significant difference, exact McNemar `p = 0.3915`)
 
-| Benchmark | VLX-Decide-2B | d3.1-nano | computer-use-2b-v1 |
-|---|---:|---:|---:|
-| **ScreenSpot-v2** (`64`) | 85.9% | 79.7% | **95.3%** |
-| **ScreenSpot-Pro** (`64`) | 37.5% | 28.1% | **53.1%** |
-| **OSWorld-G** (`64`) | **46.9%** | 37.5% | 42.2% |
-| **Mind2Web** (`64`) | 64.1% | 54.7% | **75.0%** |
-| **GUI-360°** (`64`) | **29.7%** | 21.9% | 28.1% |
-| **UI-Vision**\* (`64`) | 40.6% | 35.9% | **82.8%** |
-| **VenusBench-GD**\* (`64`) | 70.3% | 57.8% | **92.2%** |
-| **OmniAct**\* (`64`) | **67.2%** | 45.3% | 65.6% |
-| **Exploration Avg (5)** | 52.8% | 44.4% | **58.8%** |
-| **Holdout Avg (3)**\* | 59.4% | 46.4% | **80.2%** |
-| **Overall Avg (8)** | 55.3% | 45.1% | **66.8%** |
-| **Peak RSS** | 8.40 GB | 8.39 GB | **6.25 GB** |
-| **Avg Latency** | 1.53 s | **1.45 s** | 7.56 s |
+Weight effect within each procedure (these weights against d3.1-nano): one pass `+3.14` pp (significant), shortlist `-1.24` pp (not significant), every candidate verified `+0.48` pp (not significant). The gain holds only on one-pass selection and disappears once verification is on.
 
-> **Notes**:
-> - `*` = **Holdout generalization** benchmarks. Numbers in parentheses are evaluated `test` sample counts (`n = 512` total, `seed = 42`). **Bold** marks the best score(s) in each row (highest accuracy; lowest RSS/latency).
-> - **Datasets (`repo` / `split`)**: ScreenSpot-v2 (`OS-Copilot/ScreenSpot-v2` / `desktop_v2`), ScreenSpot-Pro (`TIGER-Lab/ScreenSpot-Pro` / `test`), OSWorld-G (`MMInstruction/OSWorld-G` / `test`), Mind2Web (`osunlp/Multimodal-Mind2Web` / `test_task`), GUI-360° (`vyokky/GUI-360` / `test`), UI-Vision (`ServiceNow/ui-vision` / `element_grounding_basic`), VenusBench-GD (`inclusionAI/VenusBench-GD` / `element_grounding_desktop`), OmniAct (`Writer/omniact` / `test`).
-> - Every task is a multiple choice between at most 8 candidates, not the official metric of each benchmark, so the scores do not compare with published leaderboards. GUI-360° is evaluated without screenshots. With 64 samples a single score has a 95% interval of about ±12 points.
-> - Full exact decimals (accuracy, `mean_gt_prob`, Peak RSS in MB, Avg Latency in ms) are recorded in [`reports/wsp-v1-report.json`](https://github.com/gogoymh/self-improving-computer-use/blob/main/reports/wsp-v1-report.json).
-
-### Train / Val / Test Split Summary (`seed = 42`)
-
-| Split | Purpose | Samples | d3.1-nano | computer-use-2b-v1 |
-|---|---|---:|---:|---:|
-| **train** | WSP hypothesis search & activation probing | 512 | 50.0% | — |
-| **val** | Edit acceptance / rollback selection gate | 512 | 44.3% | 69.3% |
-| **test** | Final single-shot untouched evaluation | 512 | 45.1% | 66.8% |
-
-### WSP v1 Iteration Summary
-
-| Iter | Hypothesis | Val Overall Acc | Val Mean GT Prob | Val Holdout Acc | Schema / NaN-Inf | Decision |
-|---:|---|---:|---:|---:|---|---|
-| 1 | Train-only sparse backbone final RMSNorm channel scalpel (top_k=512, lambda=40.0, clip=0.15) + temperature (0.85) + 2-stage ZoomVerify grounding (zoom_w=0.75) | 44.34% -> 69.34% | 0.3299 -> 0.5357 | 42.71% -> 79.17% | Pass / Clean | **adopted** |
+Full per-benchmark results, iteration log, and v1 val ablation are in `reports/wsp-v2-report.json`.
 
 ## Quickstart
 
-### Python (`transformers`)
+Both runtimes apply the pointer. Rust:
+
+```bash
+git clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use
+cargo build --release --features metal   # drop --features metal on CPU-only machines
+./target/release/sicu mcp_serve --model-dir <downloaded preconquer/computer-use-2b-v1>
+```
+
+Python (`transformers`):
 
 ```python
 from transformers import AutoModel
 
 model = AutoModel.from_pretrained("preconquer/computer-use-2b-v1", trust_remote_code=True)
-```
-
-### Rust (`candle` / `wsp-cu-dm`)
-
-```rust
-use wsp_core::prompt::DecisionQuestion;
-use wsp_engine::{DecisionEngine, EngineOptions};
-
-let engine = DecisionEngine::load("path/to/computer-use-2b-v1", EngineOptions::default())?;
-let question = DecisionQuestion {
-    state: "Browser window showing a login dialog.".into(),
-    instructions: "Which UI element should be clicked to submit the login form?".into(),
-    options: vec![
-        ("sign_in".into(), "Sign In button [150, 330, 350, 380]".into()),
-        ("cancel".into(), "Cancel link [400, 330, 480, 380]".into()),
-    ],
-};
-let decision = engine.decide(&question, None, false)?;
-println!("selected={} probs={:?}", decision.best_key, decision.probabilities);
-```
-
-Or via the `wsp-cu-dm` CLI (Apple Silicon Metal, CUDA, or CPU-only):
-
-```bash
-cargo build --release --features metal
-./target/release/wsp-cu-dm parity_check --model-dir path/to/computer-use-2b-v1 --device auto
+model.system_one(
+    state="Login dialog with Email, Password and a Sign In button.",
+    questions={"click": {"type": "choice", "instructions": "Submit the form.",
+                         "criteria": {"email": "Email field", "sign_in": "Sign In button"}}},
+)
 ```
 
 ## License

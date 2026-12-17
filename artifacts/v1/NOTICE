@@ -26,5 +26,6 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 ---
 Derivative Work Modification Notice (Apache License 2.0, Sections 4(b) and 4(d)):
 preconquer/computer-use-2b-v1 is a Weight-Space Programmed (WSP) derivative of vllm-sr/d3.1-nano produced by
-the Preconquer wsp-cu-dm Rust engine. Modified files: model.safetensors (1), decision_config.json (temperature=0.85).
+the Preconquer wsp-cu-dm Rust engine. Modified files: pointer.safetensors (new, rank 64), d3_runtime.py and
+d3_compose.py (apply the pointer).
 Upstream Python compatibility files, Apache 2.0 LICENSE, and all attribution notices above are preserved.

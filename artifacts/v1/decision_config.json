@@ -1,6 +1,9 @@
 {
-  "attention_mode": "prefix_bidir",
+  "format_version": 1,
+  "format_id": "d3-code-readout-v1",
+  "prompt": "d3",
   "base_model": "Qwen/Qwen3.5-2B",
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
   "codes": [
     "A",
     "B",
@@ -258,14 +261,6 @@
     "JS",
     "JT"
   ],
-  "format_id": "d3-code-readout-v1",
-  "format_version": 1,
-  "max_length": null,
-  "pooling": "last",
-  "prompt": "d3",
-  "readout_dtype": "float32",
-  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-  "temperature": 0.8500000238418579,
   "token_ids": [
     32,
     33,
@@ -522,5 +517,10 @@
     81770,
     12185,
     78382
-  ]
+  ],
+  "temperature": 1.0,
+  "attention_mode": "prefix_bidir",
+  "pooling": "last",
+  "max_length": null,
+  "readout_dtype": "float32"
 }

@@ -12,6 +12,9 @@ The same prompt the reference renderer and the vllm-sr runtime build, byte for b
   the first ``BINS`` codes (bin k's centre ``(k + 0.5) / BINS``), ``visible`` over the first two codes.
 - A video Box reads the clip in windows of ``2 x rate`` frames per second, at most 32 frames each (16-s windows at
   2 fps, 8-s windows at 4 fps), each window a state of its own with the clip's own timestamps.
+
+Modified by Preconquer on 2026-12-17: ``option_parts`` and ``option_lines`` give the option lines the pointer
+(``pointer.safetensors``) reads; prompts are unchanged.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ MAX_REFERENCE_BYTES = 1024
 MAX_REFERENCES_BYTES = 65536
 DEFAULT_INSTRUCTIONS = "Choose the best matching option."
 REPLY = "Reply with only the code of the best option."
+IMAGE_PLACEHOLDER = "<|vision_start|><|image_pad|><|vision_end|>"
 BINS = 128
 EDGES = ("top", "bottom", "left", "right")
 PRESENCE = "visible"
@@ -215,23 +219,34 @@ def user_parts(
         presence = kind == "track"
         parts.append((TEXT, tail_text(codes, question.get("at"), presence)))
         return _merge(parts)
-    if kind == "choice":
-        options = [
-            [(TEXT, key)] if value is None else [(TEXT, f"{key}: "), *describe_parts(value, refs)]
-            for key, value in question["criteria"].items()
-        ]
-    else:
-        given = question.get("criteria") or {}
-        options = [
-            describe_parts(given.get("false") or NOUL_DESCRIPTIONS[0], refs),
-            describe_parts(given.get("true") or NOUL_DESCRIPTIONS[1], refs),
-        ]
     parts.append((TEXT, "\n\nOptions:"))
-    for code, option in zip(codes, options):
+    for code, option in zip(codes, option_parts(question, refs)):
         parts.append((TEXT, f"\n{code}: "))
         parts += option
     parts.append((TEXT, "\n\n" + REPLY))
     return _merge(parts)
+
+
+def option_parts(question: Mapping[str, Any], refs: Sequence[str]) -> list[list[tuple[str, Any]]]:
+    """The parts of each option line of a choice or noul question, after its code."""
+    if question["type"] == "choice":
+        return [
+            [(TEXT, key)] if value is None else [(TEXT, f"{key}: "), *describe_parts(value, refs)]
+            for key, value in question["criteria"].items()
+        ]
+    given = question.get("criteria") or {}
+    return [
+        describe_parts(given.get("false") or NOUL_DESCRIPTIONS[0], refs),
+        describe_parts(given.get("true") or NOUL_DESCRIPTIONS[1], refs),
+    ]
+
+
+def option_lines(question: Mapping[str, Any], codes: Sequence[str], refs: Sequence[str]) -> list[str]:
+    """Each option line as the chat template renders it, an image as its placeholder."""
+    return [
+        f"{code}: " + "".join(item if kind == TEXT else IMAGE_PLACEHOLDER for kind, item in option)
+        for code, option in zip(codes, option_parts(question, refs))
+    ]
 
 
 def render(processor, parts: Sequence[tuple[str, Any]], box_suffix: str = "") -> str:
