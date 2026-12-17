@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Aggregate reports/wsp-v2-predictions.jsonl, v1 val ablation, BF16 audit,
 iteration log, and checkpoint hashes into reports/wsp-v2-report.json.
+
+After an arm is added to the predictions (`sicu confirm_eval` resumes per arm), rebuild with
+`--refresh-from reports/wsp-v2-report.json`: arms, paired tests and targets are recomputed from the
+predictions, every other section is kept from that report, and the run stops if any arm that was
+already in it changed.
 """
 
 from __future__ import annotations
@@ -139,15 +144,21 @@ def summarize_arm(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--predictions", default="reports/wsp-v2-predictions.jsonl")
-    ap.add_argument("--ablation-dir", required=True)
-    ap.add_argument("--iterations-json", required=True)
-    ap.add_argument("--shortlist-tuning-json", required=True)
-    ap.add_argument("--base-model-dir", required=True)
+    ap.add_argument(
+        "--refresh-from",
+        default=None,
+        help="An existing report: keep its sections that do not come from the predictions "
+        "(ablation, iterations, tuning, audits, checkpoint hashes); then the inputs below are not needed.",
+    )
+    ap.add_argument("--ablation-dir")
+    ap.add_argument("--iterations-json")
+    ap.add_argument("--shortlist-tuning-json")
+    ap.add_argument("--base-model-dir")
     # The first v1 weights (norm-channel edit) were replaced on 2026-12-17; their files are in the Hub
     # history of preconquer/computer-use-2b-v1. artifacts/v1 now holds the v2 (pointer) package.
-    ap.add_argument("--v1-model-dir", required=True)
+    ap.add_argument("--v1-model-dir")
     ap.add_argument("--v2-model-dir", default="artifacts/v1")
-    ap.add_argument("--vlx-model-dir", required=True)
+    ap.add_argument("--vlx-model-dir")
     ap.add_argument("--output", default="reports/wsp-v2-report.json")
     ap.add_argument(
         "--apply-check",
@@ -159,6 +170,13 @@ def main() -> None:
     ap.add_argument("--v2-val", nargs=2, action="append", metavar=("NAME", "SUMMARY_JSON"),
                     help="A bench_eval summary of the frozen v2 settings on val; repeatable")
     args = ap.parse_args()
+    previous = json.loads(Path(args.refresh_from).read_text(encoding="utf-8")) if args.refresh_from else None
+    if previous is None:
+        missing = [f"--{n.replace('_', '-')}" for n in
+                   ("ablation_dir", "iterations_json", "shortlist_tuning_json", "base_model_dir",
+                    "v1_model_dir", "vlx_model_dir") if getattr(args, n) is None]
+        if missing:
+            ap.error(f"{', '.join(missing)} required without --refresh-from")
 
     preds = [json.loads(l) for l in Path(args.predictions).read_text(encoding="utf-8").splitlines() if l.strip()]
     by_arm: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -166,6 +184,13 @@ def main() -> None:
         by_arm[r["arm"]].append(r)
 
     arms_summary = {arm: summarize_arm(rows) for arm, rows in sorted(by_arm.items())}
+    if previous is not None:
+        changed = [arm for arm, old in previous.get("arms", {}).items() if arms_summary.get(arm) != old]
+        if changed:
+            raise SystemExit(f"arms already in {args.refresh_from} changed: {', '.join(changed)}; "
+                             "the predictions of recorded arms must stay as they were")
+        added = sorted(set(arms_summary) - set(previous.get("arms", {})))
+        print(f"refresh: {len(arms_summary) - len(added)} arms unchanged, added: {', '.join(added) or 'none'}")
 
     def outcome_map(arm: str) -> dict[tuple[str, str], bool]:
         return {(r["benchmark"], r["sample_id"]): bool(r["correct"]) for r in by_arm.get(arm, [])}
@@ -183,6 +208,8 @@ def main() -> None:
         ("base_full", "v1_full"),
         ("base_full", "wsp_full"),
         ("v1_full", "wsp_full"),
+        ("vlx_full", "wsp_full"),
+        ("vlx_full", "base_full"),
     ]
     comparisons = [
         paired_compare(a, b, outcome_map(a), outcome_map(b))
@@ -191,10 +218,9 @@ def main() -> None:
     ]
 
     # Load v1 val ablation
-    abl_dir = Path(args.ablation_dir)
     v1_ablation = {}
-    for cell in ("base_single", "v1_single", "base_full", "v1_full"):
-        p = abl_dir / f"{cell}.json"
+    for cell in (("base_single", "v1_single", "base_full", "v1_full") if previous is None else ()):
+        p = Path(args.ablation_dir) / f"{cell}.json"
         if p.is_file():
             d = json.loads(p.read_text(encoding="utf-8"))
             v1_ablation[cell] = {
@@ -274,8 +300,27 @@ def main() -> None:
             arms_summary["wsp_short"]["micro_accuracy_pct"] - arms_summary["wsp_full"]["micro_accuracy_pct"], 3),
     }
 
-    iterations = json.loads(Path(args.iterations_json).read_text(encoding="utf-8"))
-    shortlist_tuning = json.loads(Path(args.shortlist_tuning_json).read_text(encoding="utf-8"))
+    if previous is None:
+        iterations = json.loads(Path(args.iterations_json).read_text(encoding="utf-8"))
+        shortlist_tuning = json.loads(Path(args.shortlist_tuning_json).read_text(encoding="utf-8"))
+
+    run_notes = {
+        "interleaved": "every arm except vlx_full ran once on 2026-12-16, models interleaved per 64-sample chunk on one Apple M5 Max (Metal)",
+        "vlx_full": "added on 2026-12-17 on the same machine and split with the same full settings; resumed per arm, so no recorded prediction was rerun",
+    }
+    if previous is not None:
+        report = dict(previous)
+        report.update({
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "arm_run_notes": run_notes,
+            "targets_check": targets,
+            "per_benchmark_paired": per_bench_pairs,
+            "arms": arms_summary,
+            "paired_comparisons": comparisons,
+        })
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"Wrote {args.output}")
+        return
 
     report = {
         "schema_version": "wsp-experiment-report/2",
@@ -311,6 +356,7 @@ def main() -> None:
             "v2": checkpoint_hashes(Path(args.v2_model_dir)),
             "vlx": checkpoint_hashes(Path(args.vlx_model_dir)),
         },
+        "arm_run_notes": run_notes,
         "arms": arms_summary,
         "paired_comparisons": comparisons,
     }
