@@ -18,7 +18,7 @@ use sicu_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
 use sicu_publish::{publish_checkpoint, PublishOptions};
 use sicu_tune::{
     apply_recipe_cow, inspect_safetensors, plan_for, AgentBackend, FinetuneConfig, Strategy,
-    TuneConfig, TuneRunner, WeightEditRecipe,
+    TuneConfig, TuneMode, TuneRunner, WeightEditRecipe,
 };
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
@@ -98,10 +98,15 @@ enum Commands {
     Tune {
         #[arg(long)]
         base_model_dir: PathBuf,
-        /// auto: strongest fitting fine-tune (full > LoRA > head), then WSP; WSP alone when no
-        /// fine-tune fits. finetune: fine-tune only. wsp: WSP only
+        /// auto: strongest fitting fine-tune (lora > lora_back > tail_full > tail_lora > head),
+        /// then WSP; WSP alone when no fine-tune fits. finetune: fine-tune only. wsp: WSP only
         #[arg(long, default_value = "auto", value_parser = ["auto", "finetune", "wsp"])]
         strategy: String,
+        /// Start the fine-tune ladder at this mode: lora (adapters on every text layer),
+        /// lora_back (last quarter of the layers), tail_full, tail_lora, head, or wsp. Weaker
+        /// modes still follow when it runs out of memory
+        #[arg(long)]
+        mode: Option<String>,
         /// Print the chosen mode and the memory estimate of every mode, then stop (no data, no training)
         #[arg(long, alias = "plan")]
         dry_run: bool,
@@ -145,16 +150,42 @@ enum Commands {
         zoom_shortlist_k: usize,
         #[arg(long, default_value_t = 0.90)]
         zoom_early_exit: f32,
-        /// Fine-tune epochs over the train split
+        /// `zoom-shortlist`: stop verifying once no unverified candidate could win with this margin
+        #[arg(long, default_value_t = f32::INFINITY)]
+        zoom_verify_cap: f32,
+        /// Fine-tune epochs over the train split (every epoch of layer LoRA is a val candidate)
         #[arg(long, default_value_t = 3)]
         epochs: usize,
+        /// Examples per optimizer step (layer LoRA accumulates gradients over them)
         #[arg(long, default_value_t = 16)]
         batch_size: usize,
-        /// Fine-tune step size (default per mode: full 1e-5, LoRA 1e-4, head 1e-3)
+        /// Fine-tune step size (default per mode: lora 5e-5, tail_full 1e-5, tail_lora 1e-4,
+        /// head 1e-3)
         #[arg(long)]
         learning_rate: Option<f64>,
         #[arg(long, default_value_t = 16)]
         lora_rank: usize,
+        /// LoRA scale numerator (default: the rank, so the scale is 1)
+        #[arg(long)]
+        lora_alpha: Option<f32>,
+        /// Layer LoRA: decoder layers `first..end` with adapters (default: the mode's range)
+        #[arg(long)]
+        lora_layers: Option<String>,
+        /// Layer LoRA: comma-separated projections with adapters (default: all)
+        #[arg(long)]
+        lora_modules: Option<String>,
+        /// Layer LoRA: weight of the zoom-verify yes/no loss next to the decision loss
+        #[arg(long, default_value_t = 1.0)]
+        verify_weight: f32,
+        /// Layer LoRA: train only on samples whose role is `fit` in this split manifest
+        #[arg(long)]
+        split_manifest: Option<PathBuf>,
+        /// Layer LoRA: train samples per benchmark (default: all)
+        #[arg(long)]
+        max_train_samples: Option<usize>,
+        /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
+        #[arg(long)]
+        no_test: bool,
         /// Comma-separated benchmark names to tune and select on (default: all 8)
         #[arg(long)]
         benchmarks: Option<String>,
@@ -807,12 +838,40 @@ fn main() -> Result<()> {
             zoom_weight,
             zoom_shortlist_k,
             zoom_early_exit,
+            zoom_verify_cap,
+            mode,
             epochs,
             batch_size,
             learning_rate,
             lora_rank,
+            lora_alpha,
+            lora_layers,
+            lora_modules,
+            verify_weight,
+            split_manifest,
+            max_train_samples,
+            no_test,
             benchmarks,
         } => {
+            let layers = lora_layers
+                .as_deref()
+                .map(|spec| -> Result<(usize, usize)> {
+                    let (a, b) = spec
+                        .split_once("..")
+                        .context("--lora-layers takes first..end, e.g. 12..24")?;
+                    Ok((a.trim().parse()?, b.trim().parse()?))
+                })
+                .transpose()?;
+            let mut layer = sicu_tune::lora::LayerLoraSettings {
+                layers,
+                verify_weight,
+                split_manifest,
+                max_samples_per_benchmark: max_train_samples,
+                ..Default::default()
+            };
+            if let Some(m) = lora_modules {
+                layer.modules = m.split(',').map(|s| s.trim().to_string()).collect();
+            }
             let cfg = TuneConfig {
                 strategy: Strategy::from_str_name(&strategy)?,
                 seed,
@@ -828,19 +887,22 @@ fn main() -> Result<()> {
                 zoom_weight,
                 zoom_shortlist_k,
                 zoom_early_exit,
+                zoom_verify_cap,
+                finetune_mode: mode.as_deref().map(TuneMode::from_str_name).transpose()?,
                 allow_missing_images,
                 finetune: FinetuneConfig {
                     epochs,
                     batch_size,
                     learning_rate,
                     lora_rank,
-                    lora_alpha: lora_rank as f32,
+                    lora_alpha: lora_alpha.unwrap_or(lora_rank as f32),
                     seed,
+                    layer,
                 },
                 memory_budget_bytes: memory_budget_gb
                     .map(|gb| (gb.max(0.0) * 1024.0 * 1024.0 * 1024.0) as u64),
                 edit_id,
-                evaluate_test: true,
+                evaluate_test: !no_test,
                 benchmarks: match &benchmarks {
                     Some(spec) => parse_benchmark_list(spec)?,
                     None => BenchmarkId::ALL.to_vec(),
@@ -853,14 +915,6 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             let run = TuneRunner::run(&base_model_dir, &data_root, &out_dir, &cfg)?;
-            let final_summary = run
-                .final_summary
-                .clone()
-                .context("the run did not evaluate test")?;
-            let baseline_summary = run
-                .baseline_summary
-                .clone()
-                .context("the run did not evaluate the baseline on test")?;
 
             for path in [&recipe_out, &report_out] {
                 if let Some(p) = path.parent() {
@@ -884,34 +938,43 @@ fn main() -> Result<()> {
                 holdout_avg_acc: m.holdout_avg_pct.unwrap_or(0.0),
                 overall_avg_acc: m.overall_evaluated_avg_pct.unwrap_or(0.0),
             };
-            let total_samples: usize = final_summary
-                .benchmarks
-                .iter()
-                .map(|b| b.sample_count)
-                .sum();
+            let final_summary = run.final_summary.clone();
+            let baseline_summary = run.baseline_summary.clone();
+            let total_samples: Option<usize> = final_summary
+                .as_ref()
+                .map(|f| f.benchmarks.iter().map(|b| b.sample_count).sum());
 
             let vlx_overall = vlx_summary
                 .as_ref()
                 .and_then(|v: &sicu_core::types::ModelEvalSummary| v.overall_evaluated_avg_pct);
-            let d3_overall = baseline_summary.overall_evaluated_avg_pct;
+            let d3_overall = baseline_summary
+                .as_ref()
+                .and_then(|b| b.overall_evaluated_avg_pct);
             let best_base = match (vlx_overall, d3_overall) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
             };
-            let (margin_pp, rel_margin_pct) =
-                match (final_summary.overall_evaluated_avg_pct, best_base) {
-                    (Some(v), Some(bb)) if bb > 1e-6 => {
-                        let pp = v - bb;
-                        (Some(pp), Some((pp / bb) * 100.0))
-                    }
-                    _ => (None, None),
-                };
+            let (margin_pp, rel_margin_pct) = match (
+                final_summary
+                    .as_ref()
+                    .and_then(|f| f.overall_evaluated_avg_pct),
+                best_base,
+            ) {
+                (Some(v), Some(bb)) if bb > 1e-6 => {
+                    let pp = v - bb;
+                    (Some(pp), Some((pp / bb) * 100.0))
+                }
+                _ => (None, None),
+            };
 
-            let test_paired_comparisons = [vlx_summary.as_ref(), Some(&baseline_summary)]
-                .into_iter()
-                .flatten()
-                .filter_map(|m| m.compare_with(&final_summary))
-                .collect::<Vec<_>>();
+            let test_paired_comparisons = match &final_summary {
+                Some(f) => [vlx_summary.as_ref(), baseline_summary.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|m| m.compare_with(f))
+                    .collect::<Vec<_>>(),
+                None => Vec::new(),
+            };
             for c in &test_paired_comparisons {
                 println!(
                     "test vs {}: {} (McNemar p={:.4}, n={})",
@@ -937,6 +1000,8 @@ fn main() -> Result<()> {
                 "finetune_adopted": run.finetune_adopted,
                 "finetune_config": cfg.finetune,
                 "finetune_tensors": updated_tensors,
+                "layer_lora": run.layer_lora,
+                "layer_lora_epoch": run.layer_lora_epoch,
             });
             let report = TuneReport {
                 schema_version: TUNE_REPORT_SCHEMA.to_string(),
@@ -944,13 +1009,13 @@ fn main() -> Result<()> {
                 hardware: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
                 rustc_version: sicu_core::RUSTC_VERSION.to_string(),
                 seed,
-                total_samples: Some(total_samples),
-                baseline: Some(gate(&baseline_summary)),
-                best: Some(gate(&final_summary)),
+                total_samples,
+                baseline: baseline_summary.as_ref().map(gate),
+                best: final_summary.as_ref().map(gate),
                 vlx_baseline: vlx_summary,
-                d3_baseline: Some(baseline_summary),
-                tuned: Some(final_summary),
-                d3_baseline_train: Some(run.baseline_train_summary),
+                d3_baseline: baseline_summary,
+                tuned: final_summary,
+                d3_baseline_train: run.baseline_train_summary,
                 d3_baseline_val: Some(run.baseline_val_summary),
                 tuned_train: run.final_train_summary,
                 tuned_val: Some(run.final_val_summary),

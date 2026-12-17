@@ -37,6 +37,37 @@ pub fn peak_rss_bytes() -> u64 {
     }
 }
 
+/// Peak memory of this process including GPU buffers. On macOS this is the larger of the peak RSS
+/// and the lifetime peak of the physical footprint, which also counts Metal buffers in unified
+/// memory; elsewhere it is the peak RSS.
+pub fn peak_footprint_bytes() -> u64 {
+    peak_rss_bytes().max(macos_footprint().map_or(0, |f| f.1))
+}
+
+/// Current physical footprint on macOS (Metal buffers included); current RSS elsewhere.
+pub fn current_footprint_bytes() -> u64 {
+    macos_footprint().map_or_else(current_rss_bytes, |f| f.0)
+}
+
+/// `(current, lifetime peak)` physical footprint from `proc_pid_rusage(RUSAGE_INFO_V4)`.
+fn macos_footprint() -> Option<(u64, u64)> {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut u64) -> i32;
+        }
+        // `rusage_info_v4`: a 16-byte UUID, then u64 fields; `ri_phys_footprint` is field 9 and
+        // `ri_lifetime_max_phys_footprint` field 30 counting the UUID as two. The buffer is larger
+        // than the struct.
+        let mut buf = [0u64; 64];
+        // SAFETY: the buffer outlives the call and is larger than `rusage_info_v4`.
+        let rc = unsafe { proc_pid_rusage(std::process::id() as i32, 4, buf.as_mut_ptr()) };
+        (rc == 0).then(|| (buf[9], buf[30]))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// Return current resident set size (RSS) in bytes for the current process.
 pub fn current_rss_bytes() -> u64 {
     #[cfg(target_os = "macos")]
@@ -406,5 +437,22 @@ mod tests {
         let tracker = MemoryTracker::new();
         assert!(tracker.peak_bytes() > 0);
         assert!(tracker.peak_mb() > 0.1);
+    }
+}
+
+#[cfg(test)]
+mod footprint_tests {
+    #[test]
+    fn peak_footprint_covers_a_large_allocation() {
+        let before = super::peak_footprint_bytes();
+        let v = vec![1u8; 64 << 20];
+        std::hint::black_box(&v);
+        let now = super::current_footprint_bytes();
+        let peak = super::peak_footprint_bytes();
+        assert!(now >= 64 << 20, "current footprint {now}");
+        assert!(
+            peak >= now && peak >= before,
+            "peak {peak}, now {now}, before {before}"
+        );
     }
 }

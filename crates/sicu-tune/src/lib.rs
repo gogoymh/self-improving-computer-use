@@ -6,6 +6,7 @@ pub mod finetune;
 pub mod gate;
 pub mod inspect;
 pub mod ir;
+pub mod lora;
 pub mod planner;
 pub mod probe;
 pub mod runner;

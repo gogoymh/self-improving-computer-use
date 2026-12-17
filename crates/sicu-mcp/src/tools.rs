@@ -178,10 +178,16 @@ struct ApplyArgs {
     activate: bool,
 }
 
+/// Mode names of `tune_plan` and `tune_run`.
+const MODES: [&str; 6] = ["lora", "lora_back", "tail_full", "tail_lora", "head", "wsp"];
+
 #[derive(Deserialize)]
 struct PlanArgs {
     #[serde(default)]
     strategy: Option<String>,
+    /// First fine-tune mode to try (`lora`, `lora_back`, `tail_full`, `tail_lora`, `head`, `wsp`).
+    #[serde(default)]
+    mode: Option<String>,
     #[serde(default)]
     memory_budget_gb: Option<f64>,
     #[serde(default = "eight")]
@@ -806,6 +812,11 @@ impl Tools {
     fn tune_config(&self, a: &PlanArgs) -> Result<TuneConfig> {
         Ok(TuneConfig {
             strategy: Strategy::from_str_name(a.strategy.as_deref().unwrap_or("auto"))?,
+            finetune_mode: a
+                .mode
+                .as_deref()
+                .map(sicu_tune::TuneMode::from_str_name)
+                .transpose()?,
             max_samples_per_benchmark: Some(a.max_samples.max(1)),
             device: self.device,
             memory_budget_bytes: a
@@ -1203,11 +1214,14 @@ pub fn list() -> Value {
         ),
         tool(
             "tune_plan",
-            "Memory plan for self-improvement: which mode fits now (full, LoRA or head \
-              fine-tune, else WSP) and the estimated peak of each. Trains nothing.",
+            "Memory plan for self-improvement: which mode fits now (lora on every text layer, \
+              lora_back on the last quarter, tail_full, tail_lora or head fine-tune of the \
+              decision tail, else WSP) and the estimated peak of each. Trains nothing.",
             schema(
                 &[],
                 json!({"strategy": {"type": "string", "enum": ["auto", "finetune", "wsp"]},
+                "mode": {"type": "string", "enum": MODES,
+                         "description": "Start the ladder at this mode"},
                 "memory_budget_gb": {"type": "number", "minimum": 0},
                 "max_samples": count("Per benchmark (default 8)", 10_000)})
             ),
@@ -1221,6 +1235,8 @@ pub fn list() -> Value {
             schema(
                 &[],
                 json!({"strategy": {"type": "string", "enum": ["auto", "finetune", "wsp"]},
+                "mode": {"type": "string", "enum": MODES,
+                         "description": "Start the ladder at this mode"},
                 "name": string("Checkpoint name (default tune-<time>)"),
                 "benchmarks": string("Comma-separated names (default all)"),
                 "memory_budget_gb": {"type": "number", "minimum": 0},

@@ -62,6 +62,9 @@ pub struct FinetuneConfig {
     pub lora_rank: usize,
     pub lora_alpha: f32,
     pub seed: u64,
+    /// Settings of the layer-LoRA modes (`lora`, `lora_back`).
+    #[serde(default)]
+    pub layer: crate::lora::LayerLoraSettings,
 }
 
 impl Default for FinetuneConfig {
@@ -73,6 +76,7 @@ impl Default for FinetuneConfig {
             lora_rank: 16,
             lora_alpha: 16.0,
             seed: 42,
+            layer: crate::lora::LayerLoraSettings::default(),
         }
     }
 }
@@ -80,9 +84,10 @@ impl Default for FinetuneConfig {
 /// Conservative step sizes: the tail is already trained, and the gate rejects what overfits.
 pub fn default_learning_rate(mode: TuneMode) -> f64 {
     match mode {
-        TuneMode::FullFinetune => 1e-5,
-        TuneMode::LoraFinetune => 1e-4,
-        TuneMode::HeadFinetune => 1e-3,
+        TuneMode::TailFull => 1e-5,
+        TuneMode::TailLora => 1e-4,
+        TuneMode::Head => 1e-3,
+        TuneMode::Lora | TuneMode::LoraBack => 5e-5,
         TuneMode::Wsp => 0.0,
     }
 }
@@ -101,6 +106,9 @@ pub struct FinetuneOutput {
     /// New values of the trained tensors (merged, for LoRA).
     #[serde(skip)]
     pub updates: TensorUpdates,
+    /// Low-rank deltas the writer merges into the weights (layer LoRA).
+    #[serde(skip)]
+    pub ops: Vec<crate::ir::WeightEditOp>,
 }
 
 /// Shapes and constants of the tail, from the checkpoint's config files.
@@ -358,9 +366,9 @@ impl TailNet {
         dev: &Device,
     ) -> Result<Self> {
         let (h, i, r) = (spec.hidden, spec.intermediate, spec.readout_rows);
-        let full = mode == TuneMode::FullFinetune;
-        let head = full || mode == TuneMode::HeadFinetune;
-        let lora = if mode == TuneMode::LoraFinetune {
+        let full = mode == TuneMode::TailFull;
+        let head = full || mode == TuneMode::Head;
+        let lora = if mode == TuneMode::TailLora {
             let rank = cfg.lora_rank.max(1);
             let mut rng = Rng::new(cfg.seed ^ 0x10_4A);
             Some(Lora {
@@ -559,7 +567,7 @@ pub fn replica_logits(dir: &Path, tail_input: &[f32], options: usize) -> Result<
     let net = TailNet::new(
         &spec,
         &weights,
-        TuneMode::HeadFinetune,
+        TuneMode::Head,
         &FinetuneConfig::default(),
         &dev,
     )?;
@@ -680,5 +688,6 @@ pub fn finetune_tail(
         steps,
         learning_rate: lr,
         updates,
+        ops: Vec::new(),
     })
 }

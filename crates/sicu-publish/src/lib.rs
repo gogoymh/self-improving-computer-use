@@ -1326,28 +1326,7 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
         );
         let token = std::env::var("HF_TOKEN")
             .context("HF_TOKEN environment variable is required for non-dry-run upload")?;
-        let client = reqwest::blocking::Client::new();
-        let create_url = "https://huggingface.co/api/repos/create";
-        let mut payload = serde_json::json!({
-            "name": opts.repo_id.split('/').last().unwrap_or(&opts.repo_id),
-            "type": "model",
-            "private": false
-        });
-        if let Some((org, name)) = opts.repo_id.split_once('/') {
-            payload["organization"] = serde_json::json!(org);
-            payload["name"] = serde_json::json!(name);
-        }
-        let resp = client
-            .post(create_url)
-            .bearer_auth(&token)
-            .json(&payload)
-            .send()?;
-        if !resp.status().is_success() && resp.status().as_u16() != 409 {
-            let status = resp.status();
-            let body = resp.text().unwrap_or_default();
-            anyhow::bail!("HF repo create failed ({status}): {body}");
-        }
-
+        // The upload creates the repository when it does not exist (`create_repo(exist_ok=True)`).
         let message = opts.commit_message.as_deref().unwrap_or(
             "Upload tuned model, upstream compatibility files, and benchmark model card",
         );

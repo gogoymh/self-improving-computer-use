@@ -1,0 +1,345 @@
+//! Layer LoRA on a tiny checkpoint: adapters merged by the copy-on-write writer are exactly
+//! `W + scale * B A`, the merged checkpoint loads and decides like the adapters, and the runner
+//! trains on `train` only, gates every epoch on val and writes a loadable checkpoint.
+
+use image::{DynamicImage, Rgb, RgbImage};
+use safetensors::SafeTensors;
+use sicu_core::coords::NormalizedBBox;
+use sicu_core::prompt::DecisionQuestion;
+use sicu_core::types::{BenchmarkId, CandidateBox, DatasetSplit, EvalSample};
+use sicu_engine::{
+    DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel,
+};
+use sicu_tune::{
+    apply_edit_cow, CheckpointEdit, FinetuneConfig, Strategy, TargetFile, TuneConfig, TuneMode,
+    TuneRunner, WeightEditOp,
+};
+use std::path::Path;
+
+fn engine(dir: &Path) -> DecisionEngine {
+    DecisionEngine::load(
+        dir,
+        EngineOptions {
+            device: DeviceChoice::Cpu,
+            image_profile: ImageProfile::FastCpu,
+            load_vision: true,
+        },
+    )
+    .unwrap()
+}
+
+fn screen(shade: u8) -> DynamicImage {
+    DynamicImage::ImageRgb8(RgbImage::from_fn(320, 200, |x, y| {
+        Rgb([(x % 251) as u8, (y % 241) as u8, shade])
+    }))
+}
+
+fn bf16_tensor(path: &Path, name: &str) -> Vec<f32> {
+    let bytes = std::fs::read(path).unwrap();
+    let st = SafeTensors::deserialize(&bytes).unwrap();
+    let view = st.tensor(name).unwrap();
+    assert_eq!(view.dtype(), safetensors::Dtype::BF16);
+    view.data()
+        .chunks_exact(2)
+        .map(|b| half::bf16::from_le_bytes([b[0], b[1]]).to_f32())
+        .collect()
+}
+
+#[test]
+fn lora_merge_writes_w_plus_scaled_ba_and_decides_like_the_adapters() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("base");
+    sicu_testkit::write_checkpoint(&base, 31).unwrap();
+    let eng = engine(&base);
+    let cfg = LoraConfig {
+        rank: 3,
+        alpha: 6.0,
+        ..LoraConfig::default()
+    };
+    let model = LoraModel::new(
+        &eng.model,
+        cfg,
+        eng.decision_cfg.attention_mode,
+        eng.decision_cfg.temperature,
+    )
+    .unwrap();
+    model.randomize_b(0.4, 5).unwrap();
+    let factors = model.factors().unwrap();
+    // Every projection of every layer: 4 layers, 2 GDN (3 + 3) and 2 full attention (4 + 3).
+    assert_eq!(factors.len(), 2 * 6 + 2 * 7);
+    let ops: Vec<WeightEditOp> = factors
+        .iter()
+        .map(|f| WeightEditOp::LowRankDelta {
+            target_file: TargetFile::Model,
+            tensor: f.tensor.clone(),
+            rank: f.rank,
+            scale: f.scale,
+            u: f.u.clone(),
+            v: f.v.clone(),
+        })
+        .collect();
+    let merged = tmp.path().join("merged");
+    let check = apply_edit_cow(
+        &base,
+        &merged,
+        &CheckpointEdit {
+            base_model: sicu_tune::identify_checkpoint(&base).unwrap(),
+            edit_id: "lora-merge".into(),
+            updates: Default::default(),
+            ops,
+        },
+    )
+    .unwrap();
+    assert!(check.passed, "{check:?}");
+
+    // The written tensors are the BF16 rounding of W + scale * B A, computed here in F64.
+    for f in &factors {
+        let w = bf16_tensor(&base.join("model.safetensors"), &f.tensor);
+        let got = bf16_tensor(&merged.join("model.safetensors"), &f.tensor);
+        assert_eq!(w.len(), f.rows * f.cols);
+        let mut changed = 0;
+        for i in 0..f.rows {
+            for j in 0..f.cols {
+                let dot: f64 = (0..f.rank)
+                    .map(|k| f64::from(f.u[i * f.rank + k]) * f64::from(f.v[j * f.rank + k]))
+                    .sum();
+                let want = f64::from(w[i * f.cols + j]) + f64::from(f.scale) * dot;
+                let want = half::bf16::from_f64(want).to_f64();
+                let g = f64::from(got[i * f.cols + j]);
+                // One BF16 step of tolerance for the F32 accumulation order.
+                assert!(
+                    (g - want).abs() <= want.abs() * 2f64.powi(-7) + 1e-12,
+                    "{}[{i},{j}]: {g} vs {want}",
+                    f.tensor
+                );
+                changed += usize::from(g != f64::from(w[i * f.cols + j]));
+            }
+        }
+        assert!(changed > 0, "{} did not change", f.tensor);
+    }
+
+    // The merged checkpoint decides like the adapters (up to BF16 rounding of the weights) and
+    // clearly unlike the base.
+    let merged_eng = engine(&merged);
+    let img = screen(70);
+    let q = DecisionQuestion {
+        state: "Window: Settings.".into(),
+        instructions: "Open the network panel.".into(),
+        options: (0..5)
+            .map(|i| (format!("e{i}"), format!("Element {i} at [{i}, 2, 3, 4]")))
+            .collect(),
+    };
+    let input = eng.prepare_train_input(&q, Some(&img)).unwrap();
+    let logits = model.logits(&input, 5).unwrap();
+    let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let e: Vec<f32> = logits.iter().map(|l| (l - max).exp()).collect();
+    let adapters: Vec<f32> = e.iter().map(|v| v / e.iter().sum::<f32>()).collect();
+    let merged_p = merged_eng
+        .decide_uncached(&q, Some(&img))
+        .unwrap()
+        .probabilities;
+    let base_p = eng.decide_uncached(&q, Some(&img)).unwrap().probabilities;
+    let diff = |a: &[f32], b: &[f32]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0f32, f32::max)
+    };
+    let (to_adapters, to_base) = (diff(&merged_p, &adapters), diff(&merged_p, &base_p));
+    eprintln!("merged vs adapters {to_adapters:e}, merged vs base {to_base:e}");
+    assert!(to_adapters < 2e-2, "{merged_p:?} vs {adapters:?}");
+    assert!(
+        to_base > 5.0 * to_adapters,
+        "the adapters had no visible effect"
+    );
+}
+
+const TASKS: [&str; 4] = [
+    "Open the menu",
+    "Close the dialog",
+    "Save the file",
+    "Go back",
+];
+
+/// Samples with screenshots; returns the `(benchmark, sample_id)` of the train samples.
+fn write_benchmark(root: &Path, id: BenchmarkId) -> Vec<(String, String)> {
+    let dir = root.join(id.slug());
+    std::fs::create_dir_all(dir.join("images")).unwrap();
+    let manifest = sicu_bench::loader::default_manifest(id, 42);
+    std::fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_string(&manifest).unwrap(),
+    )
+    .unwrap();
+    let mut lines = Vec::new();
+    let mut train = Vec::new();
+    for (split, screens) in [
+        (DatasetSplit::Train, 0..3),
+        (DatasetSplit::Val, 50..52),
+        (DatasetSplit::Test, 80..81),
+    ] {
+        for shot in screens {
+            let rel = format!("images/{shot}.png");
+            screen(shot as u8 * 9).save(dir.join(&rel)).unwrap();
+            for (task, instruction) in TASKS.iter().enumerate() {
+                let sample = EvalSample {
+                    sample_id: format!("{}-{shot}-{task}", id.slug()),
+                    benchmark: id,
+                    instruction: (*instruction).into(),
+                    state_context: format!("Window: Editor {shot}."),
+                    image_path: Some(rel.clone()),
+                    target_bbox: None,
+                    candidates: (0..4)
+                        .map(|c| CandidateBox {
+                            id: format!("c{c}"),
+                            label: format!("Button {c}"),
+                            bbox: NormalizedBBox::new(
+                                0.2 * c as f32,
+                                0.1,
+                                0.2 * c as f32 + 0.15,
+                                0.3,
+                            ),
+                        })
+                        .collect(),
+                    ground_truth_index: task,
+                    metadata: serde_json::Value::Null,
+                    dataset_split: Some(split),
+                };
+                if split == DatasetSplit::Train {
+                    train.push((format!("{id:?}"), sample.sample_id.clone()));
+                }
+                lines.push(serde_json::to_string(&sample).unwrap());
+            }
+        }
+    }
+    std::fs::write(dir.join("samples.jsonl"), lines.join("\n")).unwrap();
+    train
+}
+
+fn write_manifest(path: &Path, fit: &[(String, String)]) {
+    let rows: Vec<_> = fit
+        .iter()
+        .map(|(b, s)| serde_json::json!({"benchmark": b, "sample_id": s, "role": "fit"}))
+        .collect();
+    std::fs::write(
+        path,
+        serde_json::json!({"schema_version": "wsp-split-manifest/2", "tuning": rows, "confirm": []})
+            .to_string(),
+    )
+    .unwrap();
+}
+
+fn lora_config(manifest: &Path) -> TuneConfig {
+    let mut finetune = FinetuneConfig {
+        epochs: 2,
+        batch_size: 4,
+        learning_rate: Some(2e-2),
+        lora_rank: 4,
+        lora_alpha: 8.0,
+        seed: 9,
+        ..FinetuneConfig::default()
+    };
+    finetune.layer.split_manifest = Some(manifest.to_path_buf());
+    TuneConfig {
+        strategy: Strategy::Finetune,
+        finetune_mode: Some(TuneMode::Lora),
+        device: DeviceChoice::Cpu,
+        use_som_overlay: true,
+        use_vision: true,
+        finetune,
+        memory_budget_bytes: Some(8 << 30),
+        edit_id: "layer-lora".into(),
+        evaluate_test: false,
+        benchmarks: vec![BenchmarkId::ScreenSpotV2, BenchmarkId::UiVision],
+        ..TuneConfig::default()
+    }
+}
+
+#[test]
+fn layer_lora_runner_trains_on_train_gates_each_epoch_and_writes_a_loadable_checkpoint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (base, data) = (tmp.path().join("base"), tmp.path().join("data"));
+    sicu_testkit::write_checkpoint(&base, 23).unwrap();
+    let mut fit = write_benchmark(&data, BenchmarkId::ScreenSpotV2);
+    // The gate-only benchmark has train rows here, and still must not be trained on.
+    fit.extend(write_benchmark(&data, BenchmarkId::UiVision));
+    let manifest = tmp.path().join("split-manifest.json");
+    write_manifest(&manifest, &fit);
+
+    let out = tmp.path().join("tuned");
+    let cfg = lora_config(&manifest);
+    let run = TuneRunner::run(&base, &data, &out, &cfg).unwrap();
+    assert_eq!(run.plan.chosen, TuneMode::Lora, "{}", run.plan.summary());
+    assert!(!run.plan.run_wsp);
+    assert!(
+        run.baseline_train_summary.is_none(),
+        "layer LoRA needs no train traces"
+    );
+    let lora = run.layer_lora.as_ref().expect("layer LoRA ran");
+    assert_eq!(lora.layers, (0, 4));
+    assert_eq!(
+        lora.train_samples_per_benchmark,
+        [(BenchmarkId::ScreenSpotV2, 12)],
+        "only train samples of trainable benchmarks"
+    );
+    assert_eq!(lora.epochs.len(), 2);
+    for e in &lora.epochs {
+        assert_eq!(e.decision_examples, 12);
+        // One correct crop and one wrong crop per sample.
+        assert_eq!(e.verify_examples, 24);
+        assert!(e.mean_loss.is_finite());
+    }
+    assert!(lora.peak_bytes > 0 && lora.max_seq_len > 0);
+    // Every epoch went through the gate on val.
+    let methods: Vec<&str> = run.iterations.iter().map(|it| it.method.as_str()).collect();
+    assert_eq!(
+        methods,
+        ["finetune:lora", "finetune:lora"],
+        "{:#?}",
+        run.iterations
+    );
+    for it in &run.iterations {
+        assert!(
+            it.decision == "adopted" || it.decision == "rolled_back",
+            "{it:?}"
+        );
+        assert!(it.schema_integrity_passed && it.nan_inf_free, "{it:?}");
+    }
+    assert_eq!(run.layer_lora_epoch.is_some(), run.finetune_adopted);
+    assert!(run.final_check.passed);
+    let (b, f) = (
+        run.baseline_val_summary.overall_evaluated_avg_pct.unwrap(),
+        run.final_val_summary.overall_evaluated_avg_pct.unwrap(),
+    );
+    assert!(f >= b, "val {b} -> {f}");
+    // The result loads and decides.
+    let eng = engine(&out);
+    let q = DecisionQuestion {
+        state: "Window: Editor 1.".into(),
+        instructions: "Save the file".into(),
+        options: (0..4)
+            .map(|i| (format!("c{i}"), format!("Button {i}")))
+            .collect(),
+    };
+    let p = eng
+        .decide_uncached(&q, Some(&screen(9)))
+        .unwrap()
+        .probabilities;
+    assert!((p.iter().sum::<f32>() - 1.0).abs() < 1e-4);
+}
+
+#[test]
+fn layer_lora_refuses_a_train_sample_outside_the_fit_role() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (base, data) = (tmp.path().join("base"), tmp.path().join("data"));
+    sicu_testkit::write_checkpoint(&base, 24).unwrap();
+    let mut fit = write_benchmark(&data, BenchmarkId::ScreenSpotV2);
+    fit.pop();
+    let manifest = tmp.path().join("split-manifest.json");
+    write_manifest(&manifest, &fit);
+    let mut cfg = lora_config(&manifest);
+    cfg.benchmarks = vec![BenchmarkId::ScreenSpotV2];
+    cfg.finetune.epochs = 1;
+    let err = TuneRunner::run(&base, &data, &tmp.path().join("out"), &cfg).unwrap_err();
+    assert!(format!("{err:#}").contains("not a fit sample"), "{err:#}");
+}

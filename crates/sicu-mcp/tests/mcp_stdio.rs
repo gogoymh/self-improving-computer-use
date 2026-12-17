@@ -381,8 +381,23 @@ fn every_other_tool_works_on_a_real_checkpoint() {
 
     // The self-improvement loop plans from memory: plenty fine-tunes, nothing falls back to WSP.
     let plan = c.call("tune_plan", json!({"memory_budget_gb": 8}));
-    assert_eq!(plan["chosen"], "full_finetune", "{plan}");
-    assert!(plan["summary"].as_str().unwrap().contains("lora"), "{plan}");
+    assert_eq!(plan["chosen"], "lora", "{plan}");
+    let summary = plan["summary"].as_str().unwrap();
+    for mode in ["lora_back", "tail_full", "tail_lora", "head", "wsp"] {
+        assert!(summary.contains(mode), "{plan}");
+    }
+    // `mode` starts the ladder lower; weaker modes still follow.
+    let plan = c.call(
+        "tune_plan",
+        json!({"memory_budget_gb": 8, "mode": "tail_lora"}),
+    );
+    assert_eq!(plan["chosen"], "tail_lora", "{plan}");
+    assert_eq!(
+        plan["plan"]["finetune_ladder"],
+        json!(["tail_lora", "head"]),
+        "{plan}"
+    );
+    assert!(c.try_call("tune_plan", json!({"mode": "full"})).is_err());
     let plan = c.call("tune_plan", json!({"memory_budget_gb": 0.001}));
     assert_eq!(plan["chosen"], "wsp", "{plan}");
     assert_eq!(

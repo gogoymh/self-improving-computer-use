@@ -9,6 +9,8 @@ use candle_core::{DType, Device, Module, Tensor, D};
 use candle_nn::{linear_no_bias, Linear, VarBuilder};
 use std::time::Instant;
 
+pub mod train;
+
 /// Zero-centered RMSNorm used by Qwen3.5 (`x_norm * (1.0 + weight)`).
 struct RmsNorm1Plus {
     weight_plus_one: Tensor,

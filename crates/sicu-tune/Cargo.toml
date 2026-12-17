@@ -20,6 +20,7 @@ candle-nn.workspace = true
 sicu-core = { path = "../sicu-core" }
 sicu-engine = { path = "../sicu-engine" }
 sicu-bench = { path = "../sicu-bench" }
+image.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

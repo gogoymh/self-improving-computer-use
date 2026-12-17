@@ -126,13 +126,10 @@ fn finetune_smoke_loss_falls_and_the_merged_checkpoint_passes_guard_and_gate() {
         lora_rank: 4,
         lora_alpha: 8.0,
         seed: 7,
+        ..FinetuneConfig::default()
     };
     let mut adopted = Vec::new();
-    for mode in [
-        TuneMode::FullFinetune,
-        TuneMode::LoraFinetune,
-        TuneMode::HeadFinetune,
-    ] {
+    for mode in [TuneMode::TailFull, TuneMode::TailLora, TuneMode::Head] {
         let ft = finetune_tail(
             &base,
             &train.examples,
@@ -238,7 +235,7 @@ fn finetune_smoke_stops_on_budget_overrun() {
     let err = finetune_tail(
         tmp.path(),
         &train.examples,
-        TuneMode::FullFinetune,
+        TuneMode::TailFull,
         &FinetuneConfig::default(),
         &guard,
     )
