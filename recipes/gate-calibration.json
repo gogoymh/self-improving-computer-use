@@ -1,0 +1,27 @@
+{
+  "schema": "sicu-gate-calibration/1",
+  "entries": [
+    {
+      "procedure": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+      "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+      "min_top1": 0.44,
+      "min_margin": 0.31,
+      "calibrated_on": "val",
+      "samples": 448,
+      "val_precision_pct": 95.03,
+      "val_coverage_pct": 76.34,
+      "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json"
+    },
+    {
+      "procedure": "som=true,vision=true,profile=FastCpu",
+      "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+      "min_top1": 0.9,
+      "min_margin": 0.88,
+      "calibrated_on": "val",
+      "samples": 448,
+      "val_precision_pct": 95.92,
+      "val_coverage_pct": 10.94,
+      "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json"
+    }
+  ]
+}

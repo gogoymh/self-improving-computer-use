@@ -1,0 +1,429 @@
+{
+ "schema_version": "sicu-mcp-report/3",
+ "generated_at_utc": "2026-12-17T01:49:19.593054+00:00",
+ "hardware": {
+  "machine": "Apple M5 Max",
+  "memory_gb": 36.0,
+  "os": "Darwin 25.6.0",
+  "device": "metal",
+  "build": "cargo build --release --features metal",
+  "image_profile": "fast-cpu (at most 262,144 pixels per image)"
+ },
+ "ensemble_oracle_note": {
+  "source": "reports/wsp-v2-predictions.jsonl (confirm, 1,050 samples, 7 benchmarks)",
+  "wsp_full_pct": 87.05,
+  "vlx_short_pct": 84.48,
+  "oracle_wsp_full_or_vlx_short_pct": 93.62,
+  "note": "The two models make complementary errors: an oracle that always picks the right one of the two would reach the figure above, against the best single arm. No ensemble was built: it would keep a second 2B model resident (about twice the memory), and a real selector reaches less than the oracle."
+ },
+ "data": {
+  "source": "data/benchmarks_v2 as already prepared by scripts/prepare_v2_dataset.py; not downloaded again, checked instead",
+  "confirm_samples_matching_manifest": 1050,
+  "confirm_samples_in_manifest": 1050,
+  "val_samples_matching_manifest": 448,
+  "val_samples_in_manifest": 448,
+  "mismatches": []
+ },
+ "mcp_decide": {
+  "measured": true,
+  "path": "sicu_mcp::decide::decide, the code behind cu_decide / cu_rank / cu_choose_action / cu_run_task, with an EngineBackend (not the harness)",
+  "checkpoint": "d3.1-nano + recipes/wsp-v2-recipe.json (v2 option pointer)",
+  "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+  "procedures": {
+   "single": "som=true,vision=true,profile=FastCpu",
+   "verified": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75"
+  },
+  "task": "choice between each sample's candidate boxes (up to 8), not the official benchmark metrics",
+  "val": {
+   "single": {
+    "n": 448,
+    "correct": 273,
+    "macro_accuracy_pct": 60.94,
+    "micro_accuracy_pct": 60.94,
+    "wilson_95_micro": [
+     56.34,
+     65.34
+    ],
+    "avg_forward_passes": 1.0,
+    "avg_latency_ms": 419.5,
+    "p50_latency_ms": 411.7,
+    "p90_latency_ms": 462.1,
+    "boxes_widened_for_the_server": 15,
+    "per_benchmark": {
+     "MultimodalMind2Web": {
+      "n": 64,
+      "correct": 47,
+      "accuracy_pct": 73.44
+     },
+     "OSWorldG": {
+      "n": 64,
+      "correct": 44,
+      "accuracy_pct": 68.75
+     },
+     "OmniAct": {
+      "n": 64,
+      "correct": 32,
+      "accuracy_pct": 50.0
+     },
+     "ScreenSpotPro": {
+      "n": 64,
+      "correct": 30,
+      "accuracy_pct": 46.88
+     },
+     "ScreenSpotV2": {
+      "n": 64,
+      "correct": 54,
+      "accuracy_pct": 84.38
+     },
+     "UiVision": {
+      "n": 64,
+      "correct": 25,
+      "accuracy_pct": 39.06
+     },
+     "VenusBenchGd": {
+      "n": 64,
+      "correct": 41,
+      "accuracy_pct": 64.06
+     }
+    }
+   },
+   "verified": {
+    "n": 448,
+    "correct": 396,
+    "macro_accuracy_pct": 88.39,
+    "micro_accuracy_pct": 88.39,
+    "wilson_95_micro": [
+     85.1,
+     91.04
+    ],
+    "avg_forward_passes": 3.679,
+    "avg_latency_ms": 876.3,
+    "p50_latency_ms": 709.3,
+    "p90_latency_ms": 1568.3,
+    "boxes_widened_for_the_server": 15,
+    "per_benchmark": {
+     "MultimodalMind2Web": {
+      "n": 64,
+      "correct": 57,
+      "accuracy_pct": 89.06
+     },
+     "OSWorldG": {
+      "n": 64,
+      "correct": 59,
+      "accuracy_pct": 92.19
+     },
+     "OmniAct": {
+      "n": 64,
+      "correct": 60,
+      "accuracy_pct": 93.75
+     },
+     "ScreenSpotPro": {
+      "n": 64,
+      "correct": 55,
+      "accuracy_pct": 85.94
+     },
+     "ScreenSpotV2": {
+      "n": 64,
+      "correct": 59,
+      "accuracy_pct": 92.19
+     },
+     "UiVision": {
+      "n": 64,
+      "correct": 51,
+      "accuracy_pct": 79.69
+     },
+     "VenusBenchGd": {
+      "n": 64,
+      "correct": 55,
+      "accuracy_pct": 85.94
+     }
+    }
+   },
+   "verified_minus_single_macro_pp": 27.45
+  },
+  "confirm": {
+   "single": {
+    "n": 1050,
+    "correct": 617,
+    "macro_accuracy_pct": 58.76,
+    "micro_accuracy_pct": 58.76,
+    "wilson_95_micro": [
+     55.76,
+     61.7
+    ],
+    "avg_forward_passes": 1.0,
+    "avg_latency_ms": 450.8,
+    "p50_latency_ms": 445.5,
+    "p90_latency_ms": 489.7,
+    "boxes_widened_for_the_server": 80,
+    "per_benchmark": {
+     "MultimodalMind2Web": {
+      "n": 150,
+      "correct": 111,
+      "accuracy_pct": 74.0
+     },
+     "OSWorldG": {
+      "n": 150,
+      "correct": 98,
+      "accuracy_pct": 65.33
+     },
+     "OmniAct": {
+      "n": 150,
+      "correct": 78,
+      "accuracy_pct": 52.0
+     },
+     "ScreenSpotPro": {
+      "n": 150,
+      "correct": 72,
+      "accuracy_pct": 48.0
+     },
+     "ScreenSpotV2": {
+      "n": 150,
+      "correct": 104,
+      "accuracy_pct": 69.33
+     },
+     "UiVision": {
+      "n": 150,
+      "correct": 66,
+      "accuracy_pct": 44.0
+     },
+     "VenusBenchGd": {
+      "n": 150,
+      "correct": 88,
+      "accuracy_pct": 58.67
+     }
+    }
+   },
+   "verified": {
+    "n": 1050,
+    "correct": 876,
+    "macro_accuracy_pct": 83.43,
+    "micro_accuracy_pct": 83.43,
+    "wilson_95_micro": [
+     81.06,
+     85.55
+    ],
+    "avg_forward_passes": 3.672,
+    "avg_latency_ms": 943.8,
+    "p50_latency_ms": 723.7,
+    "p90_latency_ms": 1718.5,
+    "boxes_widened_for_the_server": 80,
+    "per_benchmark": {
+     "MultimodalMind2Web": {
+      "n": 150,
+      "correct": 134,
+      "accuracy_pct": 89.33
+     },
+     "OSWorldG": {
+      "n": 150,
+      "correct": 120,
+      "accuracy_pct": 80.0
+     },
+     "OmniAct": {
+      "n": 150,
+      "correct": 106,
+      "accuracy_pct": 70.67
+     },
+     "ScreenSpotPro": {
+      "n": 150,
+      "correct": 134,
+      "accuracy_pct": 89.33
+     },
+     "ScreenSpotV2": {
+      "n": 150,
+      "correct": 136,
+      "accuracy_pct": 90.67
+     },
+     "UiVision": {
+      "n": 150,
+      "correct": 117,
+      "accuracy_pct": 78.0
+     },
+     "VenusBenchGd": {
+      "n": 150,
+      "correct": 129,
+      "accuracy_pct": 86.0
+     }
+    }
+   },
+   "verified_minus_single_macro_pp": 24.67
+  }
+ },
+ "gate": {
+  "measured": true,
+  "rule": "thresholds chosen on val only: the highest coverage with precision >= 95%; confirm is measured once with the chosen thresholds",
+  "old_single_pass_gate": {
+   "thresholds": {
+    "min_top1": 0.7,
+    "min_margin": 0.15
+   },
+   "origin": "512 train samples of base d3.1-nano, single pass",
+   "val": {
+    "acted": 130,
+    "n": 448,
+    "coverage_pct": 29.02,
+    "precision_pct": 90.0,
+    "precision_wilson_95": [
+     83.64,
+     94.06
+    ]
+   },
+   "confirm": {
+    "acted": 298,
+    "n": 1050,
+    "coverage_pct": 28.38,
+    "precision_pct": 90.27,
+    "precision_wilson_95": [
+     86.37,
+     93.14
+    ]
+   }
+  },
+  "new_verified_gate": {
+   "thresholds": {
+    "min_top1": 0.44,
+    "min_margin": 0.31
+   },
+   "procedure": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+   "val": {
+    "acted": 342,
+    "n": 448,
+    "coverage_pct": 76.34,
+    "precision_pct": 95.03,
+    "precision_wilson_95": [
+     92.18,
+     96.87
+    ]
+   },
+   "confirm": {
+    "acted": 805,
+    "n": 1050,
+    "coverage_pct": 76.67,
+    "precision_pct": 92.3,
+    "precision_wilson_95": [
+     90.25,
+     93.95
+    ]
+   }
+  },
+  "recalibrated_single_pass_gate": {
+   "thresholds": {
+    "min_top1": 0.9,
+    "min_margin": 0.88
+   },
+   "procedure": "som=true,vision=true,profile=FastCpu",
+   "val": {
+    "acted": 49,
+    "n": 448,
+    "coverage_pct": 10.94,
+    "precision_pct": 95.92,
+    "precision_wilson_95": [
+     86.29,
+     98.87
+    ]
+   },
+   "confirm": {
+    "acted": 122,
+    "n": 1050,
+    "coverage_pct": 11.62,
+    "precision_pct": 98.36,
+    "precision_wilson_95": [
+     94.22,
+     99.55
+    ]
+   }
+  },
+  "reference_old_thresholds_on_verified": {
+   "val": {
+    "acted": 146,
+    "n": 448,
+    "coverage_pct": 32.59,
+    "precision_pct": 96.58,
+    "precision_wilson_95": [
+     92.23,
+     98.53
+    ]
+   },
+   "confirm": {
+    "acted": 313,
+    "n": 1050,
+    "coverage_pct": 29.81,
+    "precision_pct": 97.12,
+    "precision_wilson_95": [
+     94.63,
+     98.48
+    ]
+   }
+  },
+  "conservative_fallback": {
+   "thresholds": {
+    "min_top1": 0.9,
+    "min_margin": 0.3
+   },
+   "when": "procedure or checkpoint without a calibration (cu_status shows a warning)",
+   "confirm_on_verified": {
+    "acted": 66,
+    "n": 1050,
+    "coverage_pct": 6.29,
+    "precision_pct": 98.48,
+    "precision_wilson_95": [
+     91.9,
+     99.73
+    ]
+   }
+  },
+  "target_check": {
+   "confirm_precision_at_least_95": false,
+   "note": "precision was targeted on val; the confirm figure is reported as measured"
+  }
+ },
+ "locate": {
+  "measured": true,
+  "benchmark": "ScreenSpot-v2",
+  "metric": "official point-in-box: the click point lies inside the ground-truth box",
+  "sample": "64 val samples (desktop + web) of the v2 split and 136 mobile samples (seed 2026) that no v2 step used; no train or confirm sample",
+  "checkpoint": "d3.1-nano + wsp-v2 pointer",
+  "verify": "shortlist",
+  "n": 200,
+  "point_in_box": 91,
+  "point_in_box_pct": 45.5,
+  "wilson_95": [
+   38.75,
+   52.42
+  ],
+  "by_source": {
+   "mobile": {
+    "n": 136,
+    "point_in_box_pct": 45.59,
+    "wilson_95": [
+     37.45,
+     53.97
+    ]
+   },
+   "val": {
+    "n": 64,
+    "point_in_box_pct": 45.31,
+    "wilson_95": [
+     33.73,
+     57.43
+    ]
+   }
+  },
+  "avg_latency_ms": 1945.8,
+  "avg_forward_passes": 6.88,
+  "avg_zoom_levels": 1.82,
+  "avg_proposals": 16.6,
+  "gate": {
+   "thresholds": {
+    "min_top1": 0.9,
+    "min_margin": 0.3
+   },
+   "why": "no calibration exists for the locate procedure, so the conservative gate applies",
+   "acted": 0,
+   "coverage_pct": 0.0,
+   "precision_pct": null
+  }
+ },
+ "peak_rss_mb": 4320.0,
+ "measured": true
+}

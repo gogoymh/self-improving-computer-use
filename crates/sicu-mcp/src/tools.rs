@@ -1,11 +1,13 @@
 //! The tools an MCP client sees.
 
 use crate::backend::Backend;
-use crate::decide::{decide, Candidate, Decision, Request, MIN_MARGIN, MIN_TOP1};
+use crate::decide::{decide, Candidate, Decision, Request, Verify};
 use crate::driver::{Driver, Element, Observation, SimDriver, SubprocessDriver};
+use crate::gate::Gate;
+use crate::locate::{locate, LocateRequest};
 use crate::policy;
 use crate::state::{valid_name, StateDir};
-use crate::task::{image_limits, one, open_image, run_task, Task};
+use crate::task::{one, open_image, run_task, Task};
 use crate::trace::{Trace, TraceLog, TTL_DAYS};
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -14,6 +16,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sicu_core::types::DatasetSplit;
+use sicu_engine::verify::{single_procedure, VerifySettings};
 use sicu_engine::DeviceChoice;
 use sicu_tune::{plan_for, FinetuneConfig, Strategy, TuneConfig, TuneRunner, WeightEditRecipe};
 use std::collections::BTreeMap;
@@ -70,10 +73,7 @@ impl Screen {
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(data.trim())
                     .context("image_base64 is not valid base64")?;
-                let mut reader =
-                    image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
-                reader.limits(image_limits());
-                Ok(Some(reader.decode().context("failed to decode the image")?))
+                sicu_core::screen::decode_screenshot(&bytes).map(Some)
             }
         }
     }
@@ -85,6 +85,8 @@ struct Question {
     candidates: Vec<Candidate>,
     #[serde(default = "one")]
     rotations: usize,
+    #[serde(default)]
+    verify: Option<Verify>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +127,17 @@ struct ActionArgs {
     elements: Vec<Element>,
     #[serde(default = "one")]
     rotations: usize,
+    #[serde(default)]
+    verify: Option<Verify>,
+}
+
+#[derive(Deserialize)]
+struct LocateArgs {
+    #[serde(flatten)]
+    screen: Screen,
+    instruction: String,
+    #[serde(default)]
+    verify: Option<Verify>,
 }
 
 #[derive(Deserialize)]
@@ -260,7 +273,26 @@ fn describe(candidates: &[Candidate], d: &Decision, doubt: Option<&str>, top_k: 
         "candidates": candidates.len(),
         "forward_passes": d.forward_passes,
         "latency_ms": d.latency_ms.round(),
+        "verify": d.verify_name(),
+        "gate": gate_word(&d.gate),
     })
+}
+
+/// How a decision was gated, in one word; `cu_status` explains a conservative gate.
+fn gate_word(g: &Gate) -> &'static str {
+    if g.calibrated {
+        "calibrated"
+    } else if g.checkpoint == crate::gate::DEMO {
+        "demo"
+    } else {
+        "conservative"
+    }
+}
+
+fn gate_json(g: &Gate) -> Value {
+    json!({"procedure": g.procedure, "checkpoint": crate::gate::short(&g.checkpoint),
+           "calibrated": g.calibrated, "min_probability": round(g.min_top1),
+           "min_margin": round(g.min_margin), "warning": g.warning})
 }
 
 impl Tools {
@@ -339,6 +371,7 @@ impl Tools {
             "cu_verify" => self.verify(&parse(args)?, cancel),
             "cu_choose_action" => self.choose_action(&parse(args)?, cancel),
             "cu_run_task" => self.run_task(&parse(args)?, cancel),
+            "cu_locate" => self.locate(&parse(args)?, cancel),
             "cu_record_trace" => {
                 let a: RecordArgs = parse(args)?;
                 let stored = TraceLog::new(&self.state).record(Trace {
@@ -401,6 +434,7 @@ impl Tools {
             image,
             mark,
             rotations: q.rotations,
+            verify: q.verify,
         };
         let d = decide(self.backend.as_mut(), &request, cancel)?;
         let chosen = &q.candidates[d.best()];
@@ -489,6 +523,7 @@ impl Tools {
             image: image.as_ref(),
             mark: false,
             rotations: a.rotations,
+            verify: Some(Verify::Off),
         };
         let d = decide(self.backend.as_mut(), &request, cancel)?;
         let holds = d.best() == 0;
@@ -535,7 +570,11 @@ impl Tools {
                 bbox: None,
             })
             .collect();
-        let ask = |tools: &mut Self, instruction: &str, candidates: &[Candidate], mark: bool| {
+        let ask = |tools: &mut Self,
+                   instruction: &str,
+                   candidates: &[Candidate],
+                   mark: bool,
+                   verify: Option<Verify>| {
             let request = Request {
                 state: &a.screen.state,
                 instruction,
@@ -543,11 +582,12 @@ impl Tools {
                 image: image.as_ref(),
                 mark,
                 rotations: a.rotations,
+                verify,
             };
             decide(tools.backend.as_mut(), &request, cancel)
         };
         let question = format!("Goal: {}. What kind of action is next?", a.goal);
-        let kind = ask(self, &question, &kinds, false)?;
+        let kind = ask(self, &question, &kinds, false, Some(Verify::Off))?;
         let action = kinds[kind.best()].id.as_str();
         let action_json = describe(&kinds, &kind, kind.doubt(), 3);
         let targets: Vec<&Element> = match action {
@@ -559,7 +599,7 @@ impl Tools {
             }
         };
         let candidates: Vec<Candidate> = targets.iter().map(|e| e.candidate()).collect();
-        let target = ask(self, &a.goal, &candidates, true)?;
+        let target = ask(self, &a.goal, &candidates, true, a.verify)?;
         let element = targets[target.best()];
         let reason = kind
             .doubt()
@@ -658,7 +698,53 @@ impl Tools {
         Ok(out)
     }
 
-    fn status(&self) -> Result<Value> {
+    /// `cu_locate`: a click point without candidate boxes.
+    fn locate(&mut self, a: &LocateArgs, cancel: &AtomicBool) -> Result<Value> {
+        let image = a
+            .screen
+            .image()?
+            .context("cu_locate needs a screenshot: give image_path or image_base64")?;
+        let request = LocateRequest {
+            state: &a.screen.state,
+            instruction: &a.instruction,
+            image: &image,
+            verify: a.verify.unwrap_or(Verify::Shortlist),
+        };
+        let found = locate(self.backend.as_mut(), &request, cancel)?;
+        let doubt = found.doubt();
+        let choice = format!("point {:?}", found.point);
+        if policy::is_private_text(&a.screen.state) {
+            self.session.decisions += 1;
+            self.session.local += usize::from(doubt.is_none());
+        } else {
+            self.log(Trace {
+                source: "cu_locate".into(),
+                instruction: a.instruction.clone(),
+                choice,
+                candidates: found.proposals,
+                probability: Some(found.confidence),
+                margin: Some(found.margin),
+                local: doubt.is_none(),
+                reason: doubt.map(str::to_string),
+                ..Trace::default()
+            });
+        }
+        Ok(json!({
+            "point": found.point,
+            "bbox": found.bbox,
+            "act": doubt.is_none(),
+            "reason": doubt,
+            "confidence": found.confidence,
+            "margin": found.margin,
+            "levels": found.levels,
+            "proposals": found.proposals,
+            "forward_passes": found.forward_passes,
+            "latency_ms": found.latency_ms.round(),
+            "gate": gate_word(&found.gate),
+        }))
+    }
+
+    fn status(&mut self) -> Result<Value> {
         let traces = TraceLog::new(&self.state).read()?;
         let decided: Vec<&Trace> = traces.iter().filter(|t| t.source != "caller").collect();
         let stored = Counters {
@@ -670,6 +756,14 @@ impl Tools {
                 .map(|t| t.saved_tokens)
                 .sum(),
         };
+        // The gates of the default procedures on the served checkpoint.
+        let profile = self.backend.image_profile();
+        let verified = self
+            .backend
+            .gate(&VerifySettings::SHORTLIST_V2.procedure(true, true, profile));
+        let single = self.backend.gate(&single_procedure(true, true, profile));
+        let warning = verified.warning.clone().or_else(|| single.warning.clone());
+        let gates = json!({"verified": gate_json(&verified), "single_pass": gate_json(&single)});
         let show = |c: &Counters| {
             json!({"decisions": c.decisions, "handled_locally": c.local,
                    "local_handling_rate": c.rate(), "estimated_saved_tokens": c.saved_tokens})
@@ -678,7 +772,8 @@ impl Tools {
             "version": env!("CARGO_PKG_VERSION"),
             "model": self.backend.status(),
             "active_checkpoint": self.state.active()?.current().unwrap_or("base"),
-            "gate": {"min_probability": round(MIN_TOP1), "min_margin": round(MIN_MARGIN)},
+            "gate": gates,
+            "warning": warning,
             "driver": if self.driver_command.is_empty() { "simulated only" } else { "external" },
             "state_dir": self.state.root(),
             "session": show(&self.session),
@@ -959,8 +1054,11 @@ pub fn list() -> Value {
         "image_path": string("Screenshot file (PNG, JPEG, WebP)"),
         "image_base64": string("Screenshot, instead of image_path"),
     });
+    let verify = json!({"type": "string", "enum": ["off", "shortlist", "full"],
+        "description": "Zoom verification of boxes on the screenshot (default shortlist when \
+                        there is a screenshot with boxes and no rotations; off: one pass)"});
     let question = json!({"instruction": string("What to find or decide"),
-                          "candidates": candidates, "rotations": rotations});
+                          "candidates": candidates, "rotations": rotations, "verify": verify});
     let mark = flag("Draw candidate boxes on the screenshot (default true)");
     let decide = with(
         with(screen.clone(), question.clone()),
@@ -1018,9 +1116,10 @@ pub fn list() -> Value {
             schema(
                 &["goal", "elements"],
                 with(
-                    screen,
+                    screen.clone(),
                     json!({"goal": {"type": "string"},
-                "elements": {"type": "array", "items": element}, "rotations": rotations})
+                "elements": {"type": "array", "items": element}, "rotations": rotations,
+                "verify": verify})
                 )
             ),
             &read
@@ -1042,9 +1141,24 @@ pub fn list() -> Value {
                 "max_steps": count("Default 15", crate::task::MAX_STEPS),
                 "max_seconds": count("Default 120", crate::task::MAX_SECONDS as usize),
                 "rotations": rotations,
+                "verify": verify,
                 "simulated": flag("Use the built-in simulated screen")})
             ),
             &destroy
+        ),
+        tool(
+            "cu_locate",
+            "Click point for an instruction on a screenshot, without candidate boxes: \
+              zooms in tile by tile, then verifies element proposals. act=false means: \
+              check yourself.",
+            schema(
+                &["instruction"],
+                with(
+                    screen.clone(),
+                    json!({"instruction": string("What to click"), "verify": verify})
+                )
+            ),
+            &read
         ),
         tool(
             "cu_record_trace",

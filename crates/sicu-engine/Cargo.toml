@@ -23,6 +23,7 @@ half.workspace = true
 rayon.workspace = true
 sha2.workspace = true
 hex.workspace = true
+tracing.workspace = true
 sicu-core = { path = "../sicu-core" }
 
 # Hardware SHA-256; without it a 4.4 GB checkpoint takes about ten seconds to hash.

@@ -1,10 +1,10 @@
 //! `cu_run_task`: observe, decide, act, verify, until done or until the caller is needed.
 
 use crate::backend::Backend;
-use crate::decide::{decide, Candidate, Decision, Request};
+use crate::decide::{decide, Candidate, Decision, Request, Verify};
 use crate::driver::{Action, Driver, Element, Observation};
 use crate::policy;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -42,6 +42,9 @@ pub struct Task {
     pub max_seconds: u64,
     #[serde(default = "one")]
     pub rotations: usize,
+    /// Zoom verification of element choices; default: shortlist when a screenshot has boxes.
+    #[serde(default)]
+    pub verify: Option<Verify>,
     /// Run on the built-in simulated GUI even if the server has a driver.
     #[serde(default)]
     pub simulated: bool,
@@ -123,22 +126,12 @@ impl Stop {
     }
 }
 
+/// Decode a screenshot within the size limits; see `sicu_core::screen`.
 pub fn open_image(path: &Path) -> Result<image::DynamicImage> {
-    let mut reader = image::ImageReader::open(path)
-        .with_context(|| format!("failed to open image {}", path.display()))?
-        .with_guessed_format()?;
-    reader.limits(image_limits());
-    Ok(reader.decode()?)
+    sicu_core::screen::open_screenshot(path)
 }
 
-/// Enough for any screenshot, too small for a decompression bomb.
-pub fn image_limits() -> image::Limits {
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(1 << 30);
-    limits
-}
+pub use sicu_core::screen::image_limits;
 
 struct Loop<'a> {
     backend: &'a mut dyn Backend,
@@ -213,6 +206,7 @@ impl Loop<'_> {
             image: image.as_ref(),
             mark: true,
             rotations: self.task.rotations,
+            verify: self.task.verify,
         };
         let decision = decide(self.backend, &request, self.cancel);
         self.remaining()?; // a cancelled or late decision is not an engine error

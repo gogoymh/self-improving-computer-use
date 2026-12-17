@@ -10,6 +10,7 @@ pub mod scan;
 pub mod scan_metal;
 pub mod tensor_file;
 pub mod threads;
+pub mod verify;
 pub mod vision;
 
 pub use cache::CacheStats;
@@ -19,3 +20,4 @@ pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
 pub use model::Layer23Probe;
 pub use runtime::{DecisionEngine, DecisionOutput, DeviceChoice, EngineOptions, LayerCapture};
 pub use safe_text::SafeTokenizer;
+pub use verify::{verify_decide, Scorer, Verified, VerifyMode, VerifyRequest, VerifySettings};

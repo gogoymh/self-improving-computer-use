@@ -8,6 +8,8 @@
 pub mod backend;
 pub mod decide;
 pub mod driver;
+pub mod gate;
+pub mod locate;
 pub mod policy;
 pub mod rpc;
 pub mod state;

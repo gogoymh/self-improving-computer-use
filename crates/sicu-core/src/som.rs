@@ -164,7 +164,8 @@ pub fn render_enhanced_som_overlay(
     let (w, _) = image.dimensions();
     let scale = ((w as f32) / 900.0).ceil().clamp(1.0, 4.0) as u32;
     let cfg = SomConfig {
-        max_candidates: 64,
+        // Every answer code of the model can be marked.
+        max_candidates: 255,
         border_px: (2 * scale).max(2),
         badge_alpha: 0.90,
         draw_center_point: false,
@@ -356,8 +357,8 @@ pub fn render_candidate_zoom_grid(
 
         let cx = ((pb.x1 + pb.x2) as f32) * 0.5;
         let cy = ((pb.y1 + pb.y2) as f32) * 0.5;
-        let cw_u = (cw.round() as u32).clamp(16, img_w);
-        let ch_u = (ch.round() as u32).clamp(16, img_h);
+        let cw_u = (cw.round() as u32).clamp(16.min(img_w), img_w);
+        let ch_u = (ch.round() as u32).clamp(16.min(img_h), img_h);
         let crop_x1 = (cx - cw * 0.5).round().clamp(0.0, (img_w - cw_u) as f32) as u32;
         let crop_y1 = (cy - ch * 0.5).round().clamp(0.0, (img_h - ch_u) as f32) as u32;
 
@@ -453,8 +454,9 @@ pub fn render_single_candidate_crop(image: &DynamicImage, bbox: NormalizedBBox) 
 
     let cx = ((pb.x1 + pb.x2) as f32) * 0.5;
     let cy = ((pb.y1 + pb.y2) as f32) * 0.5;
-    let cw_u = (cw.round() as u32).clamp(16, img_w);
-    let ch_u = (ch.round() as u32).clamp(16, img_h);
+    // `clamp(16, side)` would panic on a screenshot narrower than 16 pixels.
+    let cw_u = (cw.round() as u32).clamp(16.min(img_w), img_w);
+    let ch_u = (ch.round() as u32).clamp(16.min(img_h), img_h);
     let crop_x1 = (cx - cw * 0.5).round().clamp(0.0, (img_w - cw_u) as f32) as u32;
     let crop_y1 = (cy - ch * 0.5).round().clamp(0.0, (img_h - ch_u) as f32) as u32;
 
@@ -509,6 +511,9 @@ pub fn render_single_candidate_crop(image: &DynamicImage, bbox: NormalizedBBox) 
 
 /// Crop a high-density screen region for 2-stage zoom-in grounding, returning the cropped image
 /// and a function to remap cropped normalized coordinates back to full-screen normalized coordinates.
+///
+/// The crop is never empty: a region with NaN corners, of zero size or at the very edge becomes
+/// the nearest crop of at least 16 pixels (or the whole image when it is smaller).
 pub fn zoom_crop_region(
     image: &DynamicImage,
     region: NormalizedBBox,
@@ -516,14 +521,17 @@ pub fn zoom_crop_region(
     let w = image.width().max(1);
     let h = image.height().max(1);
     let pb = region.to_pixels(w, h);
-    let cw = pb.x2.saturating_sub(pb.x1).max(16).min(w - pb.x1);
-    let ch = pb.y2.saturating_sub(pb.y1).max(16).min(h - pb.y1);
-    let cropped = image.crop_imm(pb.x1, pb.y1, cw, ch);
+    let (min_w, min_h) = (16.min(w), 16.min(h));
+    let x1 = pb.x1.min(w - min_w);
+    let y1 = pb.y1.min(h - min_h);
+    let cw = pb.x2.saturating_sub(x1).max(min_w).min(w - x1);
+    let ch = pb.y2.saturating_sub(y1).max(min_h).min(h - y1);
+    let cropped = image.crop_imm(x1, y1, cw, ch);
     let actual_norm = NormalizedBBox::from_pixels(
-        pb.x1 as f32,
-        pb.y1 as f32,
-        (pb.x1 + cw) as f32,
-        (pb.y1 + ch) as f32,
+        x1 as f32,
+        y1 as f32,
+        (x1 + cw) as f32,
+        (y1 + ch) as f32,
         w,
         h,
     );
@@ -607,6 +615,74 @@ mod tests {
         assert_eq!(cropped.height(), 300);
         assert!((norm.x1 - 0.2).abs() < 1e-3);
         assert!((norm.x2 - 0.6).abs() < 1e-3);
+    }
+
+    #[test]
+    fn bbox_guard_crops_never_panic_on_bad_boxes_or_tiny_screens() {
+        let boxes = [
+            NormalizedBBox {
+                x1: f32::NAN,
+                y1: 0.1,
+                x2: 0.5,
+                y2: 0.5,
+            },
+            NormalizedBBox {
+                x1: 0.1,
+                y1: 0.1,
+                x2: f32::INFINITY,
+                y2: 0.5,
+            },
+            NormalizedBBox {
+                x1: f32::NEG_INFINITY,
+                y1: -3.0,
+                x2: 0.2,
+                y2: 9.0,
+            },
+            NormalizedBBox {
+                x1: 0.8,
+                y1: 0.8,
+                x2: 0.2,
+                y2: 0.2,
+            },
+            NormalizedBBox {
+                x1: 1.0,
+                y1: 1.0,
+                x2: 1.0,
+                y2: 1.0,
+            },
+            NormalizedBBox::new(0.0, 0.0, 0.0, 0.0),
+            NormalizedBBox::new(0.1, 0.1, 0.4, 0.4),
+        ];
+        for (w, h) in [
+            (1, 1),
+            (2, 9),
+            (8, 8),
+            (15, 15),
+            (16, 16),
+            (300, 20),
+            (1920, 1080),
+        ] {
+            let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, Rgb([9, 9, 9])));
+            let marks: Vec<SomCandidate> = boxes
+                .iter()
+                .enumerate()
+                .map(|(i, &bbox)| SomCandidate {
+                    code: format!("{i}"),
+                    label: String::new(),
+                    bbox,
+                })
+                .collect();
+            let _ = render_som_overlay(&img, &marks, &SomConfig::default());
+            let _ = render_enhanced_som_overlay(&img, &marks);
+            let _ = render_candidate_zoom_grid(&img, &marks);
+            for &b in &boxes {
+                let crop = render_single_candidate_crop(&img, b);
+                assert_eq!((crop.width(), crop.height()), (320, 224));
+                let (region, norm) = zoom_crop_region(&img, b);
+                assert!(region.width() >= 1 && region.height() >= 1, "{w}x{h} {b:?}");
+                assert!(norm.x1.is_finite() && norm.x2 <= 1.0, "{norm:?}");
+            }
+        }
     }
 
     #[test]

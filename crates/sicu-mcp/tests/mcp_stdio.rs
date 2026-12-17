@@ -442,3 +442,150 @@ fn a_client_that_leaves_or_cancels_stops_the_task() {
         assert!(acts() < before + 20, "{}", acts());
     }
 }
+
+/// A light screen with dark buttons at pixel boxes.
+fn write_screen(path: &Path, w: u32, h: u32, buttons: &[[u32; 4]]) {
+    let mut img = image::RgbImage::from_pixel(w, h, image::Rgb([245, 245, 245]));
+    for &[x1, y1, x2, y2] in buttons {
+        for y in y1..y2 {
+            for x in x1..x2 {
+                img.put_pixel(x, y, image::Rgb([30, 60, 200]));
+            }
+        }
+    }
+    img.save(path).unwrap();
+}
+
+fn check_point(out: &Value) {
+    let p = out["point"].as_array().unwrap();
+    assert!(
+        p.iter()
+            .all(|v| (0.0..=1000.0).contains(&v.as_f64().unwrap())),
+        "{out}"
+    );
+    assert!(
+        out["act"].is_boolean() && out["confidence"].is_number(),
+        "{out}"
+    );
+    assert!(out["forward_passes"].as_u64().unwrap() >= 2, "{out}");
+}
+
+#[test]
+fn locate_finds_a_point_without_candidates_on_the_tiny_checkpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("model");
+    sicu_testkit::write_checkpoint(&model, 5).unwrap();
+    let shot = dir.path().join("screen.png");
+    write_screen(
+        &shot,
+        1280,
+        800,
+        &[[100, 80, 260, 130], [900, 600, 1000, 660]],
+    );
+    let args = ["--model-dir", model.to_str().unwrap(), "--device", "cpu"];
+    let mut c = Client::start(&dir.path().join("state"), &args);
+    let out = c.call(
+        "cu_locate",
+        json!({"image_path": shot, "instruction": "Click the save button"}),
+    );
+    check_point(&out);
+    // 1280 px wide: one zoom level down to 640 px, then proposals.
+    assert_eq!(out["levels"].as_array().unwrap().len(), 1, "{out}");
+    assert!(out["proposals"].as_u64().unwrap() >= 2, "{out}");
+    let off = c.call(
+        "cu_locate",
+        json!({"image_path": shot, "instruction": "Click the save button", "verify": "off"}),
+    );
+    check_point(&off);
+    assert!(off["forward_passes"].as_u64() < out["forward_passes"].as_u64());
+    let status = c.call("cu_status", json!({}));
+    assert_eq!(status["session"]["decisions"], 2);
+    c.finish();
+}
+
+#[test]
+fn locate_on_demo_points_at_an_element() {
+    let dir = tempfile::tempdir().unwrap();
+    let shot = dir.path().join("screen.png");
+    write_screen(&shot, 400, 300, &[[40, 40, 120, 80], [200, 150, 300, 200]]);
+    let mut c = Client::start(&dir.path().join("demo"), &["--demo"]);
+    let out = c.call(
+        "cu_locate",
+        json!({"image_path": shot, "instruction": "Click OK"}),
+    );
+    check_point(&out);
+    // The point is the centre of one of the two buttons (proposals are padded edge boxes).
+    let p: Vec<f64> = out["point"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    let inside = |[x1, y1, x2, y2]: [f64; 4]| {
+        (x1 - 20.0..=x2 + 20.0).contains(&p[0]) && (y1 - 20.0..=y2 + 20.0).contains(&p[1])
+    };
+    assert!(
+        inside([100.0, 133.0, 300.0, 267.0]) || inside([500.0, 500.0, 750.0, 667.0]),
+        "{out}"
+    );
+    assert_eq!(out["gate"], "demo");
+    let err = c
+        .try_call("cu_locate", json!({"instruction": "Click OK"}))
+        .unwrap_err();
+    assert!(err.contains("needs a screenshot"), "{err}");
+    c.finish();
+}
+
+#[test]
+fn bbox_guard_bad_boxes_and_screens_are_reasoned_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Client::start(&dir.path().join("demo"), &["--demo"]);
+    let ask = |c: &mut Client, bbox: Value| {
+        let candidates = json!([{"id": "a", "label": "OK", "bbox": [10, 10, 50, 50]},
+                                {"id": "b", "label": "Cancel", "bbox": bbox}]);
+        c.try_call(
+            "cu_decide",
+            json!({"instruction": "Click OK", "candidates": candidates}),
+        )
+    };
+    for (bbox, why) in [
+        (json!([10, 10, 10, 50]), "zero area"),
+        (json!([60, 60, 20, 90]), "inverted"),
+        (json!([-5, 10, 20, 50]), "outside 0..1000"),
+        (json!([10, 10, 1200, 50]), "outside 0..1000"),
+        (json!([10, 10, 1e39, 50]), "not a finite number"),
+    ] {
+        let err = ask(&mut c, bbox.clone()).unwrap_err();
+        assert!(
+            err.contains(why) && err.contains("candidate 1"),
+            "{bbox}: {err}"
+        );
+    }
+    let tiny = dir.path().join("tiny.png");
+    image::RgbImage::new(1, 1).save(&tiny).unwrap();
+    let candidates = json!([{"id": "a", "label": "OK", "bbox": [10, 10, 50, 50]}]);
+    for args in [
+        json!({"instruction": "Click OK", "candidates": candidates, "image_path": tiny}),
+        json!({"instruction": "Click OK", "image_path": tiny}),
+    ] {
+        let tool = if args["candidates"].is_null() {
+            "cu_locate"
+        } else {
+            "cu_decide"
+        };
+        let err = c.try_call(tool, args).unwrap_err();
+        assert!(err.contains("1x1 pixels"), "{tool}: {err}");
+    }
+    let err = c
+        .try_call(
+            "cu_decide",
+            json!({"instruction": "Click OK", "candidates": candidates,
+                   "image_base64": "aGVsbG8="}),
+        )
+        .unwrap_err();
+    assert!(err.contains("decode"), "{err}");
+    // Still serving after all of these.
+    let out = ask(&mut c, json!([100, 100, 200, 200])).unwrap();
+    assert_eq!(out["choice"]["id"], "a");
+    c.finish();
+}
