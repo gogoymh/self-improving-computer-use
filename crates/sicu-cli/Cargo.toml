@@ -14,6 +14,8 @@ metal = ["sicu-engine/metal"]
 cuda = ["sicu-engine/cuda"]
 
 [dependencies]
+tempfile.workspace = true
+sha2.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true
@@ -31,4 +33,3 @@ sicu-publish = { path = "../sicu-publish" }
 
 [dev-dependencies]
 sicu-testkit = { path = "../sicu-testkit" }
-tempfile.workspace = true

@@ -303,3 +303,83 @@ impl DenseBBox {
         optimizer.step(&vars, &gradients, &config)
     }
 }
+
+impl DenseBBox {
+    pub fn save_optimizer(&self, optimizer: &crate::Optimizer, path: &Path) -> Result<()> {
+        let mut tensors = std::collections::HashMap::new();
+        optimizer.write_state(&mut tensors)?;
+        candle_core::safetensors::save(&tensors, path)?;
+        self.load_optimizer(path)?;
+        Ok(())
+    }
+
+    pub fn load_optimizer(&self, path: &Path) -> Result<crate::Optimizer> {
+        let tensors = candle_core::safetensors::load(path, self.kernels[0].device())?;
+        for (key, tensor) in &tensors {
+            if key == "steps" {
+                let steps = tensor.to_vec1::<i64>()?;
+                ensure!(steps.len() == 1 && steps[0] >= 0, "invalid optimizer step");
+            } else {
+                ensure!(
+                    tensor
+                        .flatten_all()?
+                        .to_vec1::<f32>()?
+                        .iter()
+                        .all(|v| v.is_finite()),
+                    "invalid optimizer moment"
+                );
+            }
+        }
+        let mut optimizer = self.optimizer()?;
+        optimizer.read_state(&tensors)?;
+        Ok(optimizer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    #[test]
+    fn head_derivative_matches_central_difference() {
+        let model = DenseBBox::new(&Device::Cpu, 17).unwrap();
+        let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(96, 96, Rgb([150, 130, 220])));
+        let loss = || {
+            model
+                .loss(&image, &[[100., 200., 450., 700.]], &[], &[])
+                .unwrap()
+                .unwrap()
+        };
+        let head = &model.kernels[3];
+        let grad = loss().backward().unwrap();
+        let values = grad
+            .get(head.as_tensor())
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        let index = values
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
+            .unwrap()
+            .0;
+        let initial = head.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+        let probe = |offset: f32| {
+            let mut changed = initial.clone();
+            changed[index] += offset;
+            head.set(&Tensor::from_vec(changed, head.shape(), head.device()).unwrap())
+                .unwrap();
+            loss().to_scalar::<f32>().unwrap()
+        };
+        let estimate = (probe(0.001) - probe(-0.001)) / 0.002;
+        assert!(values[index].abs() > 0.001);
+        assert!(
+            (estimate - values[index]).abs() < 0.0002 + 0.02 * values[index].abs(),
+            "{estimate} vs {}",
+            values[index]
+        );
+    }
+}

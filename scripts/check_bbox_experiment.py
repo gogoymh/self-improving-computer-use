@@ -80,7 +80,7 @@ def negative_tests():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['baseline', 'negative-tests', 'blind', 'results', 'pilot', 'docs', 'hub', 'data', 'training'])
+    parser.add_argument('command', choices=['baseline', 'negative-tests', 'blind', 'results', 'pilot', 'docs', 'hub', 'data', 'training', 'diagnostics'])
     args = parser.parse_args()
     if args.command == 'baseline':
         historical_baseline()
@@ -88,6 +88,9 @@ if __name__ == '__main__':
         negative_tests()
     elif args.command == 'blind':
         read_closed(ROOT)
+    elif args.command == 'diagnostics':
+        from check_bbox_diagnostics import verify_diagnostics
+        print(json.dumps(verify_diagnostics(ROOT)))
     elif args.command == 'training':
         from check_bbox_runs import verify_training
         print(json.dumps(verify_training(ROOT)))

@@ -38,6 +38,17 @@ pub struct Detection {
     pub confidence: f32,
 }
 
+#[derive(Debug, Serialize)]
+pub struct CandidateTrace {
+    pub anchor_id: usize,
+    pub original: Rect,
+    pub corrected: Rect,
+    pub rounded: [f32; 4],
+    pub confidence: f32,
+    pub valid: bool,
+    pub suppressed_by: Option<usize>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
@@ -238,7 +249,26 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: usize,
     ) -> Result<Vec<Detection>> {
-        ensure!((1..=512).contains(&budget), "budget must be 1..=512");
+        self.detect_impl(image, anchors, Some(budget), None)
+    }
+
+    pub fn trace(&self, image: &DynamicImage, anchors: &[Rect]) -> Result<Vec<CandidateTrace>> {
+        let mut trace = Vec::new();
+        self.detect_impl(image, anchors, None, Some(&mut trace))?;
+        Ok(trace)
+    }
+
+    fn detect_impl(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        budget: Option<usize>,
+        mut trace: Option<&mut Vec<CandidateTrace>>,
+    ) -> Result<Vec<Detection>> {
+        ensure!(
+            budget.is_none_or(|n| (1..=512).contains(&n)),
+            "budget must be 1..=512"
+        );
         if let Some(why) = screenshot_problem(image) {
             anyhow::bail!(why);
         }
@@ -252,37 +282,54 @@ impl ScreenBbox {
             let mut ranked = anchors
                 .iter()
                 .zip(output.to_vec2::<f32>()?)
-                .map(|(&anchor, row)| {
+                .enumerate()
+                .map(|(id, (&anchor, row))| {
                     ensure!(
                         row.iter().all(|v| v.is_finite()),
                         "non-finite box prediction"
                     );
-                    Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp())))
+                    Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp()), id))
                 })
                 .collect::<Result<Vec<_>>>()?;
             ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let mut boxes: Vec<Rect> = Vec::new();
+            let mut boxes: Vec<(Rect, usize)> = Vec::new();
             let mut found = Vec::new();
-            for (bbox, confidence) in ranked {
-                let rounded = [bbox.x1, bbox.y1, bbox.x2, bbox.y2].map(|v| (v * 1000.).round());
-                let Ok(bbox) = bbox_from_1000(rounded) else {
-                    continue;
-                };
-                let center = bbox.center();
-                if boxes.iter().any(|b| {
-                    let other = b.center();
-                    b.iou(bbox) > 0.55
-                        || ((center.x - other.x).abs() < 0.004
-                            && (center.y - other.y).abs() < 0.004)
-                }) {
+            for (corrected, confidence, id) in ranked {
+                let rounded = [corrected.x1, corrected.y1, corrected.x2, corrected.y2]
+                    .map(|v| (v * 1000.).round());
+                let bbox = bbox_from_1000(rounded).ok();
+                let suppressed_by = bbox.and_then(|rect| {
+                    boxes
+                        .iter()
+                        .find(|(b, _)| {
+                            let a = rect.center();
+                            let other = b.center();
+                            b.iou(rect) > 0.55
+                                || ((a.x - other.x).abs() < 0.004 && (a.y - other.y).abs() < 0.004)
+                        })
+                        .map(|(_, id)| *id)
+                });
+                if let Some(rows) = trace.as_mut() {
+                    rows.push(CandidateTrace {
+                        anchor_id: id,
+                        original: anchors[id],
+                        corrected,
+                        rounded,
+                        confidence,
+                        valid: bbox.is_some(),
+                        suppressed_by,
+                    });
+                }
+                let Some(bbox) = bbox else { continue };
+                if suppressed_by.is_some() {
                     continue;
                 }
-                boxes.push(bbox);
+                boxes.push((bbox, id));
                 found.push(Detection {
                     bbox: rounded,
                     confidence,
                 });
-                if found.len() == budget {
+                if Some(found.len()) == budget {
                     break;
                 }
             }
@@ -562,5 +609,30 @@ impl Supervision {
         let error = (output.narrow(1, 1, 4)? - deltas)?.broadcast_mul(&mask)?;
         let box_loss = (error.sqr()?.sum_all()? / (4 * self.positives.max(1)) as f64)?;
         Ok((score_loss + box_loss)?)
+    }
+}
+
+impl Dataset {
+    pub fn len(&self) -> usize {
+        self.images.len()
+    }
+
+    pub fn dense_loss(
+        &self,
+        index: usize,
+        model: &crate::dense_bbox::DenseBBox,
+    ) -> Result<Option<Tensor>> {
+        let example = self
+            .images
+            .get(index)
+            .context("invalid dense training index")?;
+        let review = example
+            .review
+            .as_ref()
+            .context("dense training requires v2 reviewed regions")?;
+        let image = open_screenshot(&example.image)?;
+        let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
+        let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
+        model.loss(&image, &positives, &background, &review.ignore)
     }
 }
