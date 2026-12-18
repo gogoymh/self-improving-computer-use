@@ -115,6 +115,10 @@ fn cases(tokens: usize) -> Vec<Case> {
         c(Op::Lora, "lora (xA^T) B^T", f, 1, t, 16, 6144, true),
         c(Op::Lora, "lora dB = dY^T (xA^T)", f, 1, 6144, t, 16, false),
         c(Op::Lora, "lora dA = dH^T x", f, 1, 16, t, 2048, false),
+        // Muon on all 150 adapters of d3.1-nano, two factors each.
+        c(Op::Lora, "muon gram M M^T", f, 1, 16, 2048, 16, true),
+        c(Op::MuonGram, "muon P P", f, 300, 16, 16, 16, false),
+        c(Op::Lora, "muon Q M", f, 1, 16, 16, 2048, false),
         c(Op::Attention, "attn Q K^T", bf, 8, t, 256, t, true),
         c(Op::Attention, "attn P V", bf, 8, t, t, 256, false),
         c(

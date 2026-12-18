@@ -15,6 +15,7 @@ use anyhow::{Context, Result};
 use memmap2::Mmap;
 use safetensors::SafeTensors;
 use serde::{Deserialize, Serialize};
+use sicu_engine::OptimizerKind;
 use std::fs::File;
 use std::path::Path;
 
@@ -313,6 +314,9 @@ pub struct TrainShape {
     /// Training runs on a GPU whose allocator pools buffers (candle Metal and CUDA).
     #[serde(default)]
     pub gpu_pool: bool,
+    /// Optimizer of the adapters (layer LoRA); it decides how much state is kept per parameter.
+    #[serde(default)]
+    pub optimizer: OptimizerKind,
 }
 
 impl Default for TrainShape {
@@ -327,6 +331,7 @@ impl Default for TrainShape {
             // A 4K screen; training measures the real largest screenshot of its data.
             max_image_pixels: 3840 * 2160,
             gpu_pool: false,
+            optimizer: OptimizerKind::default(),
         }
     }
 }
@@ -558,7 +563,7 @@ pub fn scan_chunk_state_bytes(fp: &ModelFootprint, shape: &TrainShape) -> u64 {
 }
 
 /// Parts of the layer-LoRA peak. Training keeps the backbone, the adapters with their gradients
-/// and AdamW moments (F32), the input of every adapted layer (gradient checkpointing), and the
+/// and optimizer state (F32), the input of every adapted layer (gradient checkpointing), and the
 /// autograd graph of the one layer being recomputed. The graph terms count the tensors the
 /// training path creates per token: each adapted projection keeps its frozen output, the F32
 /// adapter path and the sum; norms, softmax and the scan run in F32.
@@ -623,10 +628,15 @@ fn layer_lora_parts(
         ("backbone weights".to_string(), weights),
         ("vision + prompt activations".into(), activations),
         ("runtime".into(), RUNTIME_BYTES),
-        // Parameter, summed gradient, two AdamW moments and one layer's fresh gradient.
+        // Parameter, summed gradient and one layer's fresh gradient, next to the optimizer state:
+        // two moments for AdamW, one momentum for Muon (every LoRA factor is a matrix).
         (
-            "lora adapters + gradients + AdamW (F32)".into(),
-            trainable * 5 * F32,
+            match shape.optimizer {
+                OptimizerKind::AdamW => "lora adapters + gradients + AdamW (F32)",
+                OptimizerKind::Muon => "lora adapters + gradients + Muon (F32)",
+            }
+            .into(),
+            trainable * (3 + shape.optimizer.state_tensors()) * F32,
         ),
         ("checkpointed layer inputs".into(), saved_inputs),
         ("one layer's autograd graph".into(), graph),
@@ -1013,6 +1023,35 @@ mod tests {
         assert_eq!(part(&cpu, "screenshot decode + marks"), 0);
     }
 
+    #[test]
+    fn planner_counts_one_momentum_for_muon_and_two_moments_for_adamw() {
+        let estimate = |optimizer, mode: TuneMode| {
+            let shape = TrainShape {
+                optimizer,
+                ..bf16()
+            };
+            estimate_modes(&nano(), &shape)
+                .into_iter()
+                .find(|e| e.mode == mode)
+                .unwrap()
+        };
+        for mode in [TuneMode::Lora, TuneMode::LoraBack] {
+            let adamw = estimate(OptimizerKind::AdamW, mode);
+            let muon = estimate(OptimizerKind::Muon, mode);
+            // One F32 value per trained parameter less.
+            assert_eq!(
+                adamw.peak_bytes - muon.peak_bytes,
+                4 * adamw.trainable_params
+            );
+            assert!(muon.parts.iter().any(|(n, _)| n.contains("Muon")));
+        }
+        // The tail modes always train with AdamW.
+        assert_eq!(
+            estimate(OptimizerKind::AdamW, TuneMode::TailFull),
+            estimate(OptimizerKind::Muon, TuneMode::TailFull)
+        );
+    }
+
     fn training_bound() -> (ModelFootprint, TrainShape) {
         let fp = ModelFootprint {
             total_params: 250_000_000,
@@ -1033,6 +1072,7 @@ mod tests {
             scan_chunk: 64,
             max_image_pixels: 0,
             gpu_pool: false,
+            optimizer: OptimizerKind::AdamW,
         };
         (fp, shape)
     }

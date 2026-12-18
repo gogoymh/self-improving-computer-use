@@ -26,7 +26,7 @@ use sicu_core::prompt::DecisionQuestion;
 use sicu_core::som::render_single_candidate_crop;
 use sicu_core::types::{BenchmarkId, DatasetSplit, EvalSample};
 use sicu_engine::verify::{global_image, global_marks, global_options};
-use sicu_engine::{AdamWConfig, DecisionEngine, EngineOptions, LoraConfig, LoraModel};
+use sicu_engine::{DecisionEngine, EngineOptions, LoraConfig, LoraModel, OptimizerConfig};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -56,6 +56,10 @@ pub struct LayerLoraSettings {
     /// with `sicu tune_apply`) here, so an epoch the gate rejects can still be measured.
     #[serde(default)]
     pub save_epochs_dir: Option<PathBuf>,
+    /// AdamW or Muon with its settings. Its `lr` is replaced at every step by the schedule of the
+    /// run's learning rate.
+    #[serde(default)]
+    pub optimizer: OptimizerConfig,
 }
 
 impl Default for LayerLoraSettings {
@@ -73,6 +77,7 @@ impl Default for LayerLoraSettings {
             scan_chunk: sicu_engine::gdn::DEFAULT_CHUNK,
             warmup_frac: 0.05,
             save_epochs_dir: None,
+            optimizer: OptimizerConfig::default(),
         }
     }
 }
@@ -104,6 +109,9 @@ pub struct LayerLoraOutput {
     pub trainable_params: usize,
     pub adapters: usize,
     pub learning_rate: f64,
+    /// The optimizer with every hyperparameter (`lr` is the base rate of the schedule).
+    #[serde(default)]
+    pub optimizer: OptimizerConfig,
     pub batch_size: usize,
     pub train_samples: usize,
     pub train_samples_per_benchmark: Vec<(BenchmarkId, usize)>,
@@ -372,6 +380,7 @@ pub fn train_layer_lora(
         mode.as_str()
     );
     let settings = &cfg.layer;
+    settings.optimizer.validate()?;
     let started = Instant::now();
     let engine = DecisionEngine::load(base_dir, engine_opts.clone())?;
     let fmt = crate::planner::fmt_bytes;
@@ -399,6 +408,7 @@ pub fn train_layer_lora(
         engine.decision_cfg.attention_mode,
         engine.decision_cfg.temperature,
     )?;
+    model.set_optimizer(settings.optimizer.kind())?;
     let (samples, per_benchmark) = load_train_samples(data_root, benchmarks, cfg.seed, settings)?;
     // Header reads only: the largest screenshot bounds the CPU side of one example.
     let max_image_pixels = samples
@@ -421,6 +431,11 @@ pub fn train_layer_lora(
     let lr = cfg
         .learning_rate
         .unwrap_or_else(|| crate::finetune::default_learning_rate(mode));
+    let optimizer = settings.optimizer.with_lr(lr);
+    tracing::info!(
+        "lora: optimizer {optimizer}, state {}",
+        fmt(model.optimizer_state_bytes() as u64)
+    );
     let batch = cfg.batch_size.max(1);
     let mut rng = Rng::new(cfg.seed);
     let plans: Vec<Vec<(usize, Kind)>> = (0..cfg.epochs.max(1))
@@ -512,12 +527,9 @@ pub fn train_layer_lora(
             if grads.is_empty() {
                 continue;
             }
-            let opt = AdamWConfig {
-                lr: learning_rate(lr, step, total_steps, settings.warmup_frac),
-                ..AdamWConfig::default()
-            };
+            let opt = optimizer.with_lr(learning_rate(lr, step, total_steps, settings.warmup_frac));
             let norm = model
-                .step(&mut grads, &opt)
+                .step_with(&mut grads, &opt)
                 .map_err(|e| AttemptFailure::Diverged(format!("{e:#}")))?;
             step += 1;
             guard.check(&format!("lora step {step}"))?;
@@ -537,7 +549,7 @@ pub fn train_layer_lora(
                     loss_sum / n_loss.max(1) as f64,
                     100.0 * dec_ok as f64 / dec_n.max(1) as f64,
                     100.0 * ver_ok as f64 / ver_n.max(1) as f64,
-                    opt.lr,
+                    opt.lr(),
                     elapsed / step as f64,
                     crate::planner::fmt_bytes(sicu_core::current_footprint_bytes())
                 );
@@ -594,6 +606,7 @@ pub fn train_layer_lora(
             scan_chunk: lora_cfg.scan_chunk as u64,
             max_image_pixels,
             gpu_pool: !engine.model.device.is_cpu(),
+            optimizer: optimizer.kind(),
         },
     )?;
     tracing::info!(
@@ -611,6 +624,7 @@ pub fn train_layer_lora(
         trainable_params: model.trainable_params(),
         adapters: model.adapter_count(),
         learning_rate: lr,
+        optimizer,
         batch_size: batch,
         train_samples: samples.len(),
         train_samples_per_benchmark: per_benchmark,

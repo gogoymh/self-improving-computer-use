@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sicu_core::types::DatasetSplit;
 use sicu_engine::verify::{single_procedure, VerifySettings};
-use sicu_engine::DeviceChoice;
+use sicu_engine::{DeviceChoice, OptimizerKind};
 use sicu_tune::{plan_for, FinetuneConfig, Strategy, TuneConfig, TuneRunner, WeightEditRecipe};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -188,6 +188,9 @@ struct PlanArgs {
     /// First fine-tune mode to try (`lora`, `lora_back`, `tail_full`, `tail_lora`, `head`, `wsp`).
     #[serde(default)]
     mode: Option<String>,
+    /// Optimizer of layer LoRA: `adamw` (default) or `muon`.
+    #[serde(default)]
+    optimizer: Option<String>,
     #[serde(default)]
     memory_budget_gb: Option<f64>,
     #[serde(default = "eight")]
@@ -810,7 +813,12 @@ impl Tools {
     }
 
     fn tune_config(&self, a: &PlanArgs) -> Result<TuneConfig> {
+        let mut finetune = FinetuneConfig::default();
+        if let Some(name) = &a.optimizer {
+            finetune.layer.optimizer = OptimizerKind::from_str_name(name)?.config();
+        }
         Ok(TuneConfig {
+            finetune,
             strategy: Strategy::from_str_name(a.strategy.as_deref().unwrap_or("auto"))?,
             finetune_mode: a
                 .mode
@@ -852,20 +860,21 @@ impl Tools {
             active.current() != Some(&name),
             "checkpoint {name} is being served; roll back first"
         );
+        let plan = self.tune_config(&a.plan)?;
         let cfg = TuneConfig {
             max_iterations: a.max_iterations.min(16),
             use_vision: a.vision,
             allow_missing_images: a.allow_missing_images,
             finetune: FinetuneConfig {
                 epochs: a.epochs.clamp(1, 50),
-                ..FinetuneConfig::default()
+                ..plan.finetune
             },
             edit_id: name.clone(),
             benchmarks: match &a.benchmarks {
                 Some(spec) => sicu_bench::parse_benchmark_list(spec)?,
                 None => sicu_core::types::BenchmarkId::ALL.to_vec(),
             },
-            ..self.tune_config(&a.plan)?
+            ..plan
         };
         let probe = sicu_bench::EvalConfig {
             max_samples_per_benchmark: cfg.max_samples_per_benchmark,
@@ -893,7 +902,7 @@ impl Tools {
             "plan": {"chosen": run.plan.chosen, "reason": run.plan.reason},
             "finetune_attempts": run.attempts,
             "finetune": run.finetune.as_ref().map(|f| json!({
-                "mode": f.mode, "losses": f.losses, "adopted": run.finetune_adopted})),
+                "mode": f.mode, "optimizer": f.optimizer, "losses": f.losses, "adopted": run.finetune_adopted})),
             "val_overall_pct": [run.baseline_val_summary.overall_evaluated_avg_pct,
                                 run.final_val_summary.overall_evaluated_avg_pct],
             "steps": steps,
@@ -1222,6 +1231,8 @@ pub fn list() -> Value {
                 json!({"strategy": {"type": "string", "enum": ["auto", "finetune", "wsp"]},
                 "mode": {"type": "string", "enum": MODES,
                          "description": "Start the ladder at this mode"},
+                "optimizer": {"type": "string", "enum": OptimizerKind::NAMES,
+                              "description": "Optimizer of lora and lora_back (default adamw)"},
                 "memory_budget_gb": {"type": "number", "minimum": 0},
                 "max_samples": count("Per benchmark (default 8)", 10_000)})
             ),
@@ -1237,6 +1248,8 @@ pub fn list() -> Value {
                 json!({"strategy": {"type": "string", "enum": ["auto", "finetune", "wsp"]},
                 "mode": {"type": "string", "enum": MODES,
                          "description": "Start the ladder at this mode"},
+                "optimizer": {"type": "string", "enum": OptimizerKind::NAMES,
+                              "description": "Optimizer of lora and lora_back (default adamw)"},
                 "name": string("Checkpoint name (default tune-<time>)"),
                 "benchmarks": string("Comma-separated names (default all)"),
                 "memory_budget_gb": {"type": "number", "minimum": 0},

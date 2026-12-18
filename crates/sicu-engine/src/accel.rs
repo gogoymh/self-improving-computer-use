@@ -28,6 +28,8 @@ pub enum Op {
     TextLinear,
     /// LoRA products `x A^T`, `(x A^T) B^T` and their gradients `dA`, `dB`.
     Lora,
+    /// `rank x rank` products of Muon's Newton-Schulz iteration, one batch for all adapters.
+    MuonGram,
     /// Merging LoRA into the base weight: `W + s B A`.
     LoraMerge,
     /// Products inside the Gated DeltaNet chunk scan.
@@ -39,9 +41,10 @@ pub enum Op {
 }
 
 impl Op {
-    pub const ALL: [Op; 6] = [
+    pub const ALL: [Op; 7] = [
         Op::TextLinear,
         Op::Lora,
+        Op::MuonGram,
         Op::LoraMerge,
         Op::GdnChunk,
         Op::Attention,
@@ -52,6 +55,7 @@ impl Op {
         match self {
             Op::TextLinear => "text_linear",
             Op::Lora => "lora",
+            Op::MuonGram => "muon_gram",
             Op::LoraMerge => "lora_merge",
             Op::GdnChunk => "gdn_chunk",
             Op::Attention => "attention",
@@ -64,11 +68,13 @@ impl Op {
 /// measurements in `reports/m5-neural-accel-bench.json` (`matmul.per_op_table`). The BF16
 /// products run 1.3x to 3.1x faster there; the F32 ones (LoRA, the merge, the GDN chunk products)
 /// showed no consistent gain (0.73x to 1.05x over three runs), so they stay on the existing path.
+/// Muon's `rank x rank` products (`MuonGram`) were measured once on the same machine, 300 matrices
+/// of 16x16: 0.036 ms on the accelerators, 0.024 ms on the standard path. They stay off too.
 /// Re-measure when this changes.
 pub fn prefers_accel(op: Op) -> bool {
     match op {
         Op::TextLinear | Op::Attention | Op::VisionLinear => true,
-        Op::Lora | Op::LoraMerge | Op::GdnChunk => false,
+        Op::Lora | Op::MuonGram | Op::LoraMerge | Op::GdnChunk => false,
     }
 }
 
