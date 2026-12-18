@@ -10,6 +10,8 @@ use candle_core::{DType, Device, Module, Tensor, D};
 use candle_nn::VarBuilder;
 use std::time::Instant;
 
+pub mod muon;
+pub mod optim;
 pub mod train;
 
 /// A text-layer projection without bias, on the Neural Accelerators when they are on.

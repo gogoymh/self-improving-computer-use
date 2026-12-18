@@ -44,3 +44,7 @@ jobs:
         run: cargo test --release -p sicu-tune --test layer_lora
       - name: Planner and OOM ladder
         run: cargo test --release -p sicu-tune --lib planner
+      - name: Muon optimizer
+        run: cargo test --release -p sicu-engine --test muon
+      - name: Muon layer LoRA
+        run: cargo test --release -p sicu-tune --test muon_lora
