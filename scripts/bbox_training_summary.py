@@ -34,7 +34,18 @@ def summarize(archive, run):
     n=len(losses)+sum(skipped.values())
     if not losses:
         raise ValueError('no supervised exposures')
-    return dict(unique_screens=len(seen),manifest_positive_boxes=sum(len(r['boxes']) for r in dataset),
+    from bbox_frozen import checked_bytes
+    attempts=archive/run['attempts_path']
+    events=[json.loads(line) for line in checked_bytes(attempts,run['attempts_sha256']).splitlines()]
+    checked_bytes(attempts.with_name('attempts.log'),run['process_log_sha256'])
+    launched={r['id'] for r in events if r['event']=='start'}
+    exited={r['id'] for r in events if r['event']=='exit'}
+    complete=[r for r in events if r['event']=='exit' and r['code']==0]
+    if not exited<=launched or sorted(r['exposures'] for r in complete)!=list(range(2000,n+1,2000)):
+        raise ValueError('attempt log does not cover all checkpoint boundaries')
+    wall=sum(r['wall_seconds'] for r in complete)
+    return dict(training_wall_seconds=wall,successful_attempts=len(complete),failed_attempts=len(exited)-len(complete),
+                interrupted_attempts=len(launched-exited),unique_screens=len(seen),manifest_positive_boxes=sum(len(r['boxes']) for r in dataset),
                 reviewed_background_regions=sum(len(r['review']['background']) for r in dataset),
                 ignore_regions=sum(len(r['review']['ignore']) for r in dataset),
                 exposures=n,supervised_exposures=len(losses),updates=updates,

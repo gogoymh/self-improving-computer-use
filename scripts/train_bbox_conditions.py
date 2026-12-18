@@ -3,6 +3,8 @@ import argparse
 from pathlib import Path
 import json
 import subprocess
+import time
+import uuid
 
 from bbox_development import predict
 from bbox_interval import evaluate
@@ -55,9 +57,17 @@ def train(cache,report):
                     cmd+=['--anchor-checkpoint',str(initialized)]
                 if previous:
                     cmd+=['--resume',str(previous)]
+                attempt=uuid.uuid4().hex
+                attempts=run_dir/'attempts.jsonl'
+                def record(event):
+                    with attempts.open('a') as stream:
+                        stream.write(json.dumps(dict(id=attempt,exposures=exposure,**event),sort_keys=True)+'\n')
+                record(dict(event='start',command=cmd,unix_time=time.time()))
+                started=time.monotonic()
                 with (run_dir/'attempts.log').open('a') as log:
                     result=subprocess.run(cmd,stdout=log,stderr=log)
                     log.write(f'exposures={exposure} exit={result.returncode}\n')
+                    record(dict(event='exit',wall_seconds=time.monotonic()-started,code=result.returncode))
                     result.check_returncode()
             state=json.loads((dest/'state.json').read_bytes())
             if state['exposures']!=exposure or state['config']['dataset']!=sha(dataset) or state['weights']!=sha(dest/'model.safetensors'):
@@ -86,6 +96,9 @@ def train(cache,report):
         observed=dict(condition=condition,seed=seed,config=state['config'],dataset_path=str(dataset.relative_to(cache)),
             segments=segments,development_path=str(out.relative_to(report)),development_sha256=sha(out),
             hits=metrics['hits'],p95_ms=metrics['p95_ms'])
+        observed['attempts_path']=str((run_dir/'attempts.jsonl').relative_to(cache))
+        observed['attempts_sha256']=sha(run_dir/'attempts.jsonl')
+        observed['process_log_sha256']=sha(run_dir/'attempts.log')
         observed["log_summary"]=summarize(cache,observed)
         if eligible:
             runs.append(observed)
