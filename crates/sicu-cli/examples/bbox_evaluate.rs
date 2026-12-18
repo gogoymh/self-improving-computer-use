@@ -164,6 +164,7 @@ fn main() -> Result<()> {
                 )
                 .context("invalid production click")?;
                 row["click_px"] = json!(point.map(|v| v.round() as u32));
+                row["before_verification"] = json!(found.before_verification);
                 row["prediction"] = serde_json::to_value(&found)?;
                 row["candidates"] = serde_json::to_value(&found.trace)?;
                 row["gate_reason"] = json!(found.doubt());

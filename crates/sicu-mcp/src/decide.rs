@@ -184,6 +184,8 @@ pub struct Decision {
     /// Yes-minus-no logit margins of the zoom verifier, per candidate; `None` where it did not
     /// look. Unlike the probabilities they do not depend on the other candidates.
     pub zoomed: Vec<Option<f32>>,
+    /// Best candidate in the final shortlist before zoom verification.
+    pub before_verification: Option<usize>,
     /// The verification it was made with.
     pub verify: Option<Verify>,
     /// `preprocessing_mode` string of the procedure, the key of its gate calibration.
@@ -372,6 +374,7 @@ fn verified(
     let v = verify_decide(&mut scorer, &req, settings)?;
     cost.forward_passes += v.forward_passes;
     cost.input_tokens += v.output.input_tokens;
+    cost.before_verification = Some(members[rank(&v.stage1_logits)[0]]);
     cost.zoomed = vec![None; request.candidates.len()];
     for (position, &i) in members.iter().enumerate() {
         cost.zoomed[i] = v.verified[position].then_some(v.verify_scores[position]);

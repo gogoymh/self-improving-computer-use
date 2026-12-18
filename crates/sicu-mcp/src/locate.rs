@@ -107,6 +107,8 @@ pub struct Located {
     #[serde(skip)]
     no_elements: bool,
     pub selected: usize,
+    #[serde(skip)]
+    pub before_verification: Option<usize>,
     pub generation_ms: f64,
 }
 
@@ -473,6 +475,7 @@ fn locate_with_provider(
         point: click(chosen),
         no_elements,
         selected: d.best(),
+        before_verification: d.before_verification,
         generation_ms,
         trace: boxes
             .iter()
