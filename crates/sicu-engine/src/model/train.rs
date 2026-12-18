@@ -13,6 +13,7 @@
 //! pass recomputes one layer, backpropagates through it and moves on. Layers below the first adapter
 //! are never recomputed.
 
+use super::optim::{Optimizer, OptimizerConfig, OptimizerKind};
 use super::{FullAttention, GatedDeltaNet, LayerAttn, Qwen35DecisionModel};
 use crate::accel::{self, Linear, Op};
 use crate::config::AttentionMode;
@@ -192,12 +193,6 @@ impl Rng {
     }
 }
 
-/// AdamW state of one parameter.
-struct Moments {
-    m: Tensor,
-    v: Tensor,
-}
-
 /// Optimizer settings.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AdamWConfig {
@@ -234,8 +229,12 @@ pub struct LoraModel<'m> {
     by_layer: Vec<HashMap<&'static str, usize>>,
     /// Per Gated DeltaNet layer: convolution taps `[kernel, qkv]`, `A_log` and `dt_bias`.
     gdn_consts: Vec<Option<(Tensor, Tensor, Tensor)>>,
-    moments: Vec<Moments>,
-    steps: u64,
+    optimizer: Optimizer,
+}
+
+/// Every trained matrix, `A` and `B` per adapter: the order of [`LoraGrads`].
+fn factors_of(adapters: &[Adapter]) -> Vec<&Var> {
+    adapters.iter().flat_map(|a| [&a.a, &a.b]).collect()
 }
 
 fn module_weights(attn: &LayerAttn) -> Vec<(&'static str, &'static str, &Linear)> {
@@ -319,16 +318,7 @@ impl<'m> LoraModel<'m> {
             !adapters.is_empty(),
             "no projection matches the LoRA modules"
         );
-        let moments = adapters
-            .iter()
-            .flat_map(|ad| [&ad.a, &ad.b])
-            .map(|v| {
-                Ok(Moments {
-                    m: v.as_tensor().zeros_like()?,
-                    v: v.as_tensor().zeros_like()?,
-                })
-            })
-            .collect::<Result<_>>()?;
+        let optimizer = Optimizer::new(OptimizerKind::default(), &factors_of(&adapters))?;
         tracing::info!(
             "lora: {} adapters on layers {first}..{end}, rank {}, alpha {}, {} trainable params, \
              checkpointing {}",
@@ -349,8 +339,7 @@ impl<'m> LoraModel<'m> {
             adapters,
             by_layer,
             gdn_consts,
-            moments,
-            steps: 0,
+            optimizer,
         })
     }
 
@@ -733,41 +722,32 @@ impl<'m> LoraModel<'m> {
         Ok(())
     }
 
+    /// Train with `kind` from here on, with a fresh state (AdamW unless this is called).
+    pub fn set_optimizer(&mut self, kind: OptimizerKind) -> Result<()> {
+        self.release()?;
+        self.optimizer = Optimizer::new(kind, &factors_of(&self.adapters))?;
+        Ok(())
+    }
+
+    /// Bytes the optimizer keeps between steps.
+    pub fn optimizer_state_bytes(&self) -> usize {
+        self.optimizer.state_bytes()
+    }
+
     /// One AdamW step with the accumulated gradients, which are cleared. Returns the gradient norm
     /// before clipping.
     pub fn step(&mut self, grads: &mut LoraGrads, opt: &AdamWConfig) -> Result<f32> {
-        let mut sq = 0f64;
-        for k in 0..grads.sums.len() {
-            if let Some(g) = grads.get(k) {
-                sq += f64::from(g.sqr()?.sum_all()?.to_scalar::<f32>()?);
-            }
-        }
-        let norm = sq.sqrt();
-        anyhow::ensure!(norm.is_finite(), "gradient norm is {norm}");
-        let clip = if opt.max_grad_norm > 0.0 && norm > opt.max_grad_norm {
-            opt.max_grad_norm / norm
-        } else {
-            1.0
-        };
-        self.steps += 1;
-        let t = self.steps as i32;
-        let (bc1, bc2) = (1.0 - opt.beta1.powi(t), 1.0 - opt.beta2.powi(t));
-        let vars: Vec<&Var> = self.adapters.iter().flat_map(|a| [&a.a, &a.b]).collect();
-        for (k, (var, mom)) in vars.into_iter().zip(&mut self.moments).enumerate() {
-            let Some(g) = grads.get(k) else { continue };
-            // The sums are variables; detached so the moments do not record the update graph.
-            let g = (g.detach() * clip)?;
-            mom.m = ((&mom.m * opt.beta1)? + (&g * (1.0 - opt.beta1))?)?;
-            mom.v = ((&mom.v * opt.beta2)? + (g.sqr()? * (1.0 - opt.beta2))?)?;
-            let update = ((&mom.m / bc1)? / ((&mom.v / bc2)?.sqrt()? + opt.eps)?)?;
-            let mut next = var.as_tensor().clone();
-            if opt.weight_decay > 0.0 {
-                next = (&next * (1.0 - opt.lr * opt.weight_decay))?;
-            }
-            var.set(&(next - (update * opt.lr)?)?)?;
-        }
+        self.step_with(grads, &OptimizerConfig::AdamW(*opt))
+    }
+
+    /// [`Self::step`] with the optimizer chosen by [`Self::set_optimizer`].
+    pub fn step_with(&mut self, grads: &mut LoraGrads, opt: &OptimizerConfig) -> Result<f32> {
+        let sums: Vec<Option<&Tensor>> = (0..grads.sums.len()).map(|k| grads.get(k)).collect();
+        let norm = self
+            .optimizer
+            .step(&factors_of(&self.adapters), &sums, opt)?;
         grads.touched.fill(false);
-        Ok(norm as f32)
+        Ok(norm)
     }
 
     /// The trained updates, `B` and `A^T` per adapted tensor, for merging into the weights.
@@ -828,12 +808,7 @@ impl<'m> LoraModel<'m> {
             tensors.insert(format!("{i}.a"), ad.a.as_tensor().clone());
             tensors.insert(format!("{i}.b"), ad.b.as_tensor().clone());
         }
-        for (k, mom) in self.moments.iter().enumerate() {
-            tensors.insert(format!("{k}.m"), mom.m.clone());
-            tensors.insert(format!("{k}.v"), mom.v.clone());
-        }
-        let steps = Tensor::new(&[self.steps as i64], &Device::Cpu)?;
-        tensors.insert("steps".into(), steps);
+        self.optimizer.write_state(&mut tensors)?;
         candle_core::safetensors::save(&tensors, path)?;
         Ok(())
     }
@@ -851,17 +826,7 @@ impl<'m> LoraModel<'m> {
             ad.a.set(get(format!("{i}.a"))?)?;
             ad.b.set(get(format!("{i}.b"))?)?;
         }
-        for (k, mom) in self.moments.iter_mut().enumerate() {
-            let (m, v) = (get(format!("{k}.m"))?, get(format!("{k}.v"))?);
-            anyhow::ensure!(
-                m.shape() == mom.m.shape() && v.shape() == mom.v.shape(),
-                "optimizer state {k} of {} has another shape",
-                path.display()
-            );
-            (mom.m, mom.v) = (m.clone(), v.clone());
-        }
-        let steps = get("steps".into())?.to_device(&Device::Cpu)?;
-        self.steps = steps.to_vec1::<i64>()?.first().copied().unwrap_or(0) as u64;
+        self.optimizer.read_state(&tensors)?;
         Ok(())
     }
 

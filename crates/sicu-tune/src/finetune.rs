@@ -20,6 +20,7 @@ use candle_nn::{AdamW, Optimizer, ParamsAdamW};
 use memmap2::Mmap;
 use safetensors::SafeTensors;
 use serde::{Deserialize, Serialize};
+use sicu_engine::OptimizerKind;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
@@ -103,6 +104,9 @@ pub struct FinetuneOutput {
     pub trainable_params: usize,
     pub steps: usize,
     pub learning_rate: f64,
+    /// What trained it: the tail modes always use AdamW, layer LoRA the configured optimizer.
+    #[serde(default)]
+    pub optimizer: OptimizerKind,
     /// New values of the trained tensors (merged, for LoRA).
     #[serde(skip)]
     pub updates: TensorUpdates,
@@ -620,6 +624,13 @@ pub fn finetune_tail(
     let lr = cfg
         .learning_rate
         .unwrap_or_else(|| default_learning_rate(mode));
+    if cfg.layer.optimizer.kind() != OptimizerKind::AdamW {
+        tracing::warn!(
+            "finetune {}: the tail modes train with adamw; {} applies to lora and lora_back",
+            mode.as_str(),
+            cfg.layer.optimizer.kind().as_str()
+        );
+    }
     let mut opt = AdamW::new(
         vars,
         ParamsAdamW {
@@ -687,6 +698,7 @@ pub fn finetune_tail(
         trainable_params,
         steps,
         learning_rate: lr,
+        optimizer: OptimizerKind::AdamW,
         updates,
         ops: Vec::new(),
     })

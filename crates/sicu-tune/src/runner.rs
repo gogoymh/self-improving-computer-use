@@ -240,6 +240,7 @@ pub fn plan_for(base_model_dir: &Path, cfg: &TuneConfig) -> Result<TunePlan> {
         lora_rank: cfg.finetune.lora_rank.max(1) as u64,
         scan_chunk: cfg.finetune.layer.scan_chunk.max(1) as u64,
         gpu_pool: matches!(cfg.device.resolve(), Ok((device, ..)) if !device.is_cpu()),
+        optimizer: cfg.finetune.layer.optimizer.kind(),
         ..TrainShape::default()
     };
     let shape = TrainShape {
@@ -882,6 +883,7 @@ impl TuneRunner {
                         trainable_params: run.trainable_params,
                         steps: run.epochs.last().map_or(0, |e| e.steps),
                         learning_rate: run.learning_rate,
+                        optimizer: run.optimizer.kind(),
                         updates: TensorUpdates::default(),
                         ops: Vec::new(),
                     });

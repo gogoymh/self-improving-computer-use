@@ -86,11 +86,13 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 | `tail_lora` | Adapters on the last layer's MLP | 0.43 M |
 | `head` | Code readout | 0.52 M |
 
+Layer LoRA trains with AdamW. `--optimizer muon` on `sicu tune`, and the `optimizer` field of MCP `tune_plan` and `tune_run`, selects Muon for the adapter matrices (momentum 0.95, Nesterov, five Newton-Schulz steps, decoupled weight decay). A parameter that is not a matrix still uses AdamW. Muon keeps one momentum buffer per parameter, so the planner's estimate is one `F32` value per trained parameter below AdamW. A comparison of the two optimizers on a real model has not been measured.
+
 ### Multi-layer LoRA, end to end in Rust
 
 - **One forward for training and inference.** The training path runs the inference model's own weights with differentiable norms, softmax and attention, and matches its option probabilities within `1e-3` (measured: `1.2e-7` on CPU, `0` on Metal). Inference code and speed are unchanged.
 - **Gated DeltaNet backward, written from scratch.** The chunked linear-attention scan is a `candle` custom op with forward and backward on CPU (`rayon`), Metal, and CUDA. It keeps one state per 64-token chunk and recomputes inside the chunk; finite-difference tests cover the scan inputs, `conv1d`, gate, beta, `A_log`, and `dt_bias` on CPU and Metal.
-- **Fits on a laptop.** Base weights stay `BF16` and frozen (vision tower included); adapters and AdamW state are `F32`. Layers are checkpointed, so only one layer's graph is alive, and frozen projections pass gradients to their inputs without building weight-sized gradients.
+- **Fits on a laptop.** Base weights stay `BF16` and frozen (vision tower included); adapters and optimizer state are `F32` (two AdamW moments, or one Muon momentum). Layers are checkpointed, so only one layer's graph is alive, and frozen projections pass gradients to their inputs without building weight-sized gradients.
 - **Train data only.** Training reads the `fit` rows of [`reports/split-manifest-v2.json`](reports/split-manifest-v2.json) (1,942 samples of ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G, Multimodal-Mind2Web) and refuses anything else; UI-Vision, VenusBench-GD and OmniAct are never trained on. Two losses: cross-entropy over the options of the decision prompt, and yes/no cross-entropy on the zoom-verify prompt for one correct and one wrong candidate crop.
 - **Plain checkpoints.** Every epoch is merged into ordinary `BF16` `model.safetensors` by the copy-on-write writer, checked for `NaN`/`Inf`, and judged on `val`. The Rust and the Python runtime both load the result ([`scripts/check_python_lora_parity.py`](scripts/check_python_lora_parity.py)).
 
@@ -101,7 +103,7 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 
 On an Apple M5 Max (36 GB, 17.2 GB free at the time) the planner chose `lora` for `d3.1-nano` on Metal with an estimated peak of 9.31 GiB for a 1,536-token prompt and a 4K screenshot. With `--memory-budget-gb 9.2` it takes `lora_back` (8.87 GiB), with `8` the tail (3.74 GiB), and with `3.5` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path; `--plan-seq-len` and `--plan-max-image-pixels` plan for a known prompt length and screenshot size.
 
-The layer-LoRA estimate adds up the weights, the adapters with their gradients and AdamW state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
+The layer-LoRA estimate adds up the weights, the adapters with their gradients and optimizer state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
 
 | Run | Device | Longest prompt | Largest screenshot | Estimated | Measured | Error |
 |---|---|---:|---:|---:|---:|---:|
@@ -282,7 +284,7 @@ cargo test --workspace
 | Linux x86_64 | CI (`ubuntu-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
 | Windows x86_64 | CI (`windows-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
 
-CI runs the CPU training tests on every push: device fallback, Gated DeltaNet backward, training-path parity and LoRA gradients, LoRA train/merge/gate on tiny `sicu-testkit` checkpoints, and the planner's step-down ladder. `--device auto` picks CUDA, then Metal (`BF16`, or `F32` on Apple GPUs without `BF16`), then CPU, and logs why.
+CI runs the CPU training tests on every push: device fallback, Gated DeltaNet backward, training-path parity and LoRA gradients, LoRA train/merge/gate on tiny `sicu-testkit` checkpoints, the planner's step-down ladder, Muon updates, and a Muon layer-LoRA run on a tiny checkpoint. `--device auto` picks CUDA, then Metal (`BF16`, or `F32` on Apple GPUs without `BF16`), then CPU, and logs why.
 
 ### 2. Run `bench_eval`, `tune`, and `model_publish`
 
@@ -433,7 +435,7 @@ The accelerator path turns itself on when the GPU is in family Apple10, supports
 | Decision on a new screen, shortlist verification | 1,060 ms | 690 ms | **1.54x** |
 | Peak memory, train step | 5,823 MB | 6,091 MB | +5% |
 
-Each kind of product takes the faster side, from the same report (`matmul.per_op_table`, set in `prefers_accel`): text projections (2.29x), full attention (1.46x) and vision projections (2.06x) run on the accelerators; the F32 products (LoRA 0.88x, the Gated DeltaNet chunk products 0.84x, the LoRA merge 0.76x) are not faster there and stay on the existing path. Training also switches the Gated DeltaNet scan to a chunked matrix form whose backward pass is faster; forward-only passes keep the sequential kernel, which is faster there.
+Each kind of product takes the faster side, from the same report (`matmul.per_op_table`, set in `prefers_accel`): text projections (2.29x), full attention (1.46x) and vision projections (2.06x) run on the accelerators; the F32 products (LoRA 0.88x, the Gated DeltaNet chunk products 0.84x, the LoRA merge 0.76x) are not faster there and stay on the existing path. Muon's batched 16×16 products were slower there too in one short run (0.036 ms on the accelerators, 0.024 ms on the standard path) and stay off them. Training also switches the Gated DeltaNet scan to a chunked matrix form whose backward pass is faster; forward-only passes keep the sequential kernel, which is faster there.
 
 ```bash
 ./target/release/sicu neural_accel_bench --model-dir /path/to/d3.1-nano   # writes reports/m5-neural-accel-bench.json

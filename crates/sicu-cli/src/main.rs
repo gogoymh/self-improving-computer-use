@@ -15,7 +15,10 @@ use sicu_core::prompt::DecisionQuestion;
 use sicu_core::types::{
     AccuracyGateSummary, BenchmarkId, DatasetSplit, TuneReport, TUNE_REPORT_SCHEMA,
 };
-use sicu_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
+use sicu_engine::{
+    DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, MuonConfig, OptimizerConfig,
+    OptimizerKind,
+};
 use sicu_publish::{publish_checkpoint, PublishOptions};
 use sicu_tune::{
     apply_recipe_cow, inspect_safetensors, plan_for, AgentBackend, FinetuneConfig, Strategy,
@@ -227,6 +230,22 @@ enum Commands {
         /// Keep val results in this directory and reuse them
         #[arg(long)]
         val_cache: Option<PathBuf>,
+        /// Layer LoRA: optimizer of the adapters. muon orthogonalizes the momentum of each factor;
+        /// the tail modes always use adamw
+        #[arg(long, default_value = "adamw", value_parser = OptimizerKind::NAMES)]
+        optimizer: String,
+        /// Muon: momentum
+        #[arg(long, default_value_t = MuonConfig::default().momentum)]
+        muon_momentum: f64,
+        /// Muon: use plain momentum instead of Nesterov's
+        #[arg(long)]
+        muon_no_nesterov: bool,
+        /// Muon: Newton-Schulz iterations
+        #[arg(long, default_value_t = MuonConfig::default().ns_steps)]
+        muon_ns_steps: usize,
+        /// Muon: decoupled weight decay
+        #[arg(long, default_value_t = MuonConfig::default().weight_decay)]
+        muon_weight_decay: f64,
         /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
         #[arg(long)]
         no_test: bool,
@@ -967,6 +986,11 @@ fn main() -> Result<()> {
             lora_resume,
             pause_at,
             val_cache,
+            optimizer,
+            muon_momentum,
+            muon_no_nesterov,
+            muon_ns_steps,
+            muon_weight_decay,
             no_test,
             benchmarks,
         } => {
@@ -991,11 +1015,23 @@ fn main() -> Result<()> {
                 max_steps,
                 resume_dir: lora_resume,
                 pause_at,
+                optimizer: match OptimizerKind::from_str_name(&optimizer)? {
+                    OptimizerKind::Muon => OptimizerConfig::Muon(MuonConfig {
+                        momentum: muon_momentum,
+                        nesterov: !muon_no_nesterov,
+                        ns_steps: muon_ns_steps,
+                        weight_decay: muon_weight_decay,
+                        ..MuonConfig::default()
+                    }),
+                    kind => kind.config(),
+                },
                 ..Default::default()
             };
             if let Some(m) = lora_modules {
                 layer.modules = m.split(',').map(|s| s.trim().to_string()).collect();
             }
+            // Before the baseline evaluation, not after it.
+            layer.optimizer.validate()?;
             let cfg = TuneConfig {
                 strategy: Strategy::from_str_name(&strategy)?,
                 seed,
