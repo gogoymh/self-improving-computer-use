@@ -115,7 +115,23 @@ fn zoom_modes_reproduce_the_recorded_probabilities() {
         ),
         run(&engine, dir.path(), EvalConfig::default()),
     ];
-    assert_eq!(got.to_vec(), expected());
+    let want = expected();
+    assert_eq!(got.len(), want.len());
+    for ((passes, bits), (want_passes, want_bits)) in got.iter().zip(want) {
+        assert_eq!(*passes, want_passes, "forward passes");
+        assert_eq!(bits.len(), want_bits.len());
+        for (bit, want_bit) in bits.iter().zip(want_bits) {
+            let got_p = f32::from_bits(*bit);
+            let want_p = f32::from_bits(want_bit);
+            // The recorded bits come from one machine. Another CPU, including the
+            // GitHub Apple Silicon runner, lands a few ULPs away. A changed zoom
+            // mode moves a probability by much more than this.
+            assert!(
+                (got_p - want_p).abs() <= 1e-4,
+                "probability {got_p} is not the recorded {want_p}"
+            );
+        }
+    }
 }
 
 fn expected() -> Vec<(usize, Vec<u32>)> {
