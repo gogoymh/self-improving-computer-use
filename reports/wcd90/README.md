@@ -102,6 +102,10 @@ OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 uv run --no-project --with langi
 python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
 ```
 
+Across both evaluation sources, the initial pool contained 8,365 images. A Dutch product page and a Chinese search page both had English source labels. The pre-inference language and visibility audit therefore used source-page text as well as the target crop. It rejected 118 pages identified as other languages, 18 predominantly non-Latin pages, 267 pages with too little source text, 121 low-contrast crops and 10 thin or clipped crops. The overlap graph includes rejected images so they can still connect groups.
+
+The frozen development cohort contains 300 screens across six website groups. Of the visually reviewed targets, 245 have text, 46 combine text and imagery, four are icons and five are unclear. Text-heavy development sampling and the small icon denominator limit interpretation of the OCR comparison. The reserve contains 1,580 screens in 24 other website groups. Four come from ShowUI and 1,576 from GUIAct. Some source labels refer to partially occluded or clipped controls even after the visibility check. Crops and raw instructions remain in the private archive.
+
 ## Measurement commands
 
 The macOS measurement host uses the public BF16 files under `artifacts/v1`, the pinned WCD-87 initialization in the persistent project archive, and the WCD-82 PP-OCRv6 Small detector-only ONNX environment. The CLI trains on CPU and the selector runs on Metal. Use the original pre-inference commits for exact replay. Checkpoint and prediction writers verify existing records on resume.
