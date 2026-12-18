@@ -1,6 +1,7 @@
 pub mod accel;
 pub mod cache;
 pub mod config;
+pub mod dense_bbox;
 pub mod fingerprint;
 pub mod gdn;
 pub mod gdn_chunked;
