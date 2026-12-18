@@ -3,6 +3,7 @@ import argparse
 import gzip
 import json
 
+from bbox_paired import compare, recommend
 from check_wcd87 import ROOT as HISTORICAL, measurements, rows, validate_plan
 
 
@@ -32,8 +33,33 @@ def historical_baseline():
     print(json.dumps(result))
 
 
+def negative_tests():
+    for delta, lower, powered, expected in [
+        (5, 0.01, True, True), (4, 0.01, True, False),
+        (5, 0, True, False), (5, -0.01, True, False), (5, 0.01, False, False),
+    ]:
+        if recommend(delta, 100, lower, powered) != expected:
+            raise ValueError('adoption threshold mismatch')
+    groups = {'a': 'one', 'b': 'two', 'c': 'two'}
+    a = {'a': True, 'b': False, 'c': False}
+    b = {'a': False, 'b': True, 'c': True}
+    result = compare(groups, a, b, True)
+    if result['difference'] != -1 / 3 or result['ci95'] != [-1, 1] or result['recommend']:
+        raise ValueError('unequal cluster size changed the item-weighted endpoint')
+    try:
+        compare(groups, a, {'a': False}, True)
+    except ValueError:
+        pass
+    else:
+        raise ValueError('missing prediction was accepted')
+    print('Paired endpoint checks passed')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['baseline'])
-    parser.parse_args()
-    historical_baseline()
+    parser.add_argument('command', choices=['baseline', 'negative-tests'])
+    args = parser.parse_args()
+    if args.command == 'baseline':
+        historical_baseline()
+    else:
+        negative_tests()
