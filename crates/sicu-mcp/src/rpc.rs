@@ -41,6 +41,9 @@ pub struct ServeArgs {
     /// spaces, or as a JSON array if one of them contains a space
     #[arg(long)]
     pub driver_cmd: Option<String>,
+    /// Run local training after this many new verified clicks (off when omitted).
+    #[arg(long, num_args = 0..=1, default_missing_value = "50", value_parser = clap::value_parser!(u32).range(1..=1000), conflicts_with = "demo")]
+    pub local_tune_auto: Option<u32>,
     /// Benchmark data for bench_eval and tune_run
     #[arg(long, default_value = "data/benchmarks")]
     pub data_root: PathBuf,
@@ -89,6 +92,7 @@ pub fn run_stdio(args: ServeArgs) -> Result<()> {
         None => Vec::new(),
     };
     let mut tools = Tools::new(backend, state, args.model_dir, args.data_root, command)?;
+    tools.set_local_tune_auto(args.local_tune_auto.map(|n| n as usize));
     tools.set_device(device);
     tracing::info!("MCP server ready on stdio");
     serve(std::io::stdin().lock(), std::io::stdout(), tools)

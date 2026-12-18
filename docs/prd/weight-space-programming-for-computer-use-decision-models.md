@@ -52,8 +52,8 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
 ### 흐름 2 (Phase 2 확장): Rust 단일 바이너리 MCP 서버 기반 로컬 우선 Computer-Use 및 주기적 하이브리드 자가개선
 1. 사용자가 macOS 또는 Windows의 MCP 호환 클라이언트(Claude, Codex, Antigravity, Grok 등)에 본 프로젝트의 Rust MCP 바이너리를 등록한다.
 2. 상용 AI가 `cu_run_task`로 하위 Computer-Use 작업을 위임하면, 로컬 Rust 런타임이 화면 캡처, 후보 UI 추출, 로컬 2B 모델 추론, OS 액션을 상용 AI 호출 없이(0토큰) 연속 수행한다.
-3. 저신뢰, 실행 실패, 또는 런타임 오류가 발생한 스텝에서만 상용 모델로 Fallback하고, 성공 트레이스를 민감 정보 필터링 후 로컬 SQLite에 저장한다.
-4. 트레이스가 임계 건수(기본 50건) 쌓이거나 예약 스케줄이 도래하면 `tune_run`이 CLI와 같은 메모리 플래너로 파인튜닝 또는 WSP를 실행하고(`tune_plan`으로 계획만 확인 가능), 퍼블릭 벤치마크 회귀 없음 검증 통과 시 `safetensors` 체크포인트를 원자적으로 핫스왑한다.
+3. 저신뢰, 실행 실패, 또는 런타임 오류가 발생한 스텝에서 상용 모델로 Fallback한다. 단계별 검증 결과를 포함한 트레이스는 민감 정보 필터링 후 로컬 JSONL에 저장한다.
+4. 새로운 적격 사례가 기본 50건 쌓이거나 클라이언트가 예약한 시각에 `tune_run`을 호출하면 계층 LoRA를 실행한다. 독립 검증을 통과한 체크포인트는 활성화 설정에 따라 원자적으로 전환한다.
 
 ---
 
@@ -131,9 +131,10 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
 
 #### 6. 로컬 우선 라우팅, 상용 Fallback, 주기적 하이브리드 자가개선 루프
 - Fallback 트리거: 그 절차와 체크포인트에 대해 `val`에서 정한 게이트(없으면 Top-1 `0.90`, 마진 `0.30`), 예/아니오 증거 한계, 실행 실패 및 화면 무변화, 위험 단어 목록 또는 모델의 위험 질문, 로컬 추론 런타임 오류(OOM 등). 데모(키워드) 경로만 예전 값 `0.70` / `0.15`를 쓴다.
-- `cu_record_trace`는 마스킹한 후보 라벨과, 기대가 확인됐는지를 저장한다. `tune_run`은 이 트레이스를 읽지 않으므로 모아 두는 것만으로 가중치가 바뀌지 않는다.
-- 상용 모델(Claude, Codex, Antigravity, Grok) Fallback 성공 트레이스를 비밀번호/결제 화면 제외 및 PII 마스킹 후 로컬에 저장하고, 로컬 처리 비율과 추정 절감 토큰을 집계한다.
-- 신규 트레이스 N건(기본 50건) 누적 또는 예약 스케줄로 그 트레이스를 학습하는 루프는 아직 동작하지 않는다. 학습은 지금까지와 같이 CLI 플래너로 따로 실행한다.
+- 실제 드라이버로 `cu_run_task`를 호출하고 클릭 직후 처음 나타날 문구를 단계의 `expect`에 적는다. 단계별로 검증된 클릭은 지시, 화면의 텍스트 상태, 후보 순서, 선택 인덱스, 드라이버 출처와 함께 마스킹된 로컬 JSONL에 저장한다. 학습에서 미검증 기록, 민감 화면, 중복이나 충돌 사례, 30일이 지난 사례를 제외한다. 원본 화면, 입력한 문자열, 기대 문구는 학습 기록에 남기지 않는다. `cu_record_trace`의 호출자 보고와 기존 기록은 계속 읽을 수 있다.
+- 수동 또는 예약 실행에서는 같은 상태 디렉터리를 쓰는 MCP 서버에서 `tune_run`에 `{"local":true,"min_examples":50,"activate":true}`를 전달한다. 서버에 `--local-tune-auto`를 붙이면 적격 신규 사례 50건부터 실행한다. `--local-tune-auto 100`으로 건수를 바꾸고, 옵션을 빼면 자동 실행을 끈다. `tune_status`의 `pending_local_examples`, `last_local_run`, `active`에서 결과를 확인한다. `cu_trace_purge`에 `{"all":true}`를 전달하면 저장된 트레이스와 처리 기록을 삭제한다. 이미 학습한 체크포인트와 클릭 재생에 쓰는 `experience.json`은 별도로 관리한다.
+- 검증 사례는 메모리 플래너가 고른 Rust 계층 LoRA의 입력으로만 쓴다. 현재 체크포인트 대비 독립 공개 벤치마크 `val`, 홀드아웃, 지시문 바꿔치기 검사를 통과하면 요청에 따라 로컬 `safetensors` 체크포인트를 채택한다. 검증에 실패하면 현재 체크포인트를 계속 쓴다. 공개 허브에 업로드하는 단계는 없다.
+- 서버 실행과 재현 명령은 [README의 로컬 학습 절](../../README.md#train-from-verified-desktop-clicks)을 따른다.
 
 ---
 
@@ -198,4 +199,4 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
 ### Phase 2 (후속 확장 기준)
 - [ ] 단일 Rust 바이너리 MCP 서버(`stdio` 및 로컬 `HTTP/SSE`)가 macOS와 Windows에서 기동되고, 고수준 위임 툴(`cu_run_task`)과 관리 툴(`cu_decide`, `cu_record_trace`, `bench_eval`, `tune_plan`, `tune_run`, `tune_status`, `tune_apply`, `tune_rollback`, `model_publish`)이 정상 호출된다.
 - [x] `cu_run_task`가 로컬 우선으로 연속 스텝을 0토큰 실행하다가 저신뢰, 실행 실패, 또는 런타임 오류 시에만 상용 모델 Fallback으로 전환되고, 프라이버시 필터링된 트레이스 저장과 추정 절감 토큰 집계가 동작한다.
-- [ ] 누적 트레이스 기반 주기적 하이브리드 자가개선 루프(CLI와 같은 메모리 플래너)가 검증 통과 시 `safetensors` 원자적 핫스왑, 미달 시 자동 롤백으로 동작한다.
+- [x] 검증된 클릭 누적 또는 MCP 예약 호출로 CLI와 같은 메모리 플래너의 계층 LoRA를 실행한다. 독립 검증을 통과하면 `safetensors` 체크포인트를 원자적으로 전환할 수 있고, 미달하면 현재 체크포인트를 유지한다.

@@ -12,7 +12,7 @@
 use crate::finetune::{finetune_tail, FinetuneConfig, FinetuneOutput, TrainExample};
 use crate::gate::{holdout_gate, shortcut_check, GateScores, GateVerdict, ShortcutCheck};
 use crate::ir::{WeightEditOp, WeightEditRecipe};
-use crate::lora::{train_layer_lora, LayerLoraOutput};
+use crate::lora::{train_layer_lora_with_local, LayerLoraOutput, LocalDecision};
 use crate::planner::{
     log_plan, plan_from, run_ladder, Attempt, BudgetGuard, MemoryBudget, ModelFootprint, Strategy,
     TrainShape, TuneMode, TunePlan,
@@ -563,10 +563,90 @@ impl TuneRunner {
         out_dir: &Path,
         cfg: &TuneConfig,
     ) -> Result<TuneRunOutput> {
+        Self::run_with_local(base_model_dir, data_root, out_dir, cfg, &[])
+    }
+
+    /// Fit only the supplied questions. The independent validation splits are still loaded
+    /// by the regular runner and each merged candidate goes through all three gates.
+    pub fn run_local(
+        base_model_dir: &Path,
+        data_root: &Path,
+        out_dir: &Path,
+        cfg: &TuneConfig,
+        local: &[LocalDecision],
+    ) -> Result<TuneRunOutput> {
+        anyhow::ensure!(!local.is_empty(), "no verified local decisions");
+        anyhow::ensure!(
+            cfg.lora_recipes.is_empty(),
+            "local training cannot use existing recipes"
+        );
+        anyhow::ensure!(
+            local
+                .iter()
+                .all(|row| row.question.options.len() >= 2
+                    && row.answer < row.question.options.len()),
+            "local decisions need at least two options and a valid answer index"
+        );
+        let mut cfg = cfg.clone();
+        cfg.finetune.layer.save_epochs_dir = None;
+        cfg.finetune.layer.resume_dir = None;
+        cfg.finetune.layer.swapped_cache = None;
+        cfg.finetune.layer.swapped_weight = 0.0;
+        cfg.strategy = Strategy::Finetune;
+        cfg.max_iterations = 0;
+        cfg.evaluate_test = false;
+        cfg.allow_missing_images = false;
+        cfg.holdout_tolerance_pct = 0.0;
+        cfg.val_cache_dir = None;
+        for group in [
+            BenchmarkId::EXPLORATION.as_slice(),
+            BenchmarkId::HOLDOUT.as_slice(),
+        ] {
+            anyhow::ensure!(
+                cfg.benchmarks.iter().any(|id| group.contains(id)),
+                "local training requires both exploration and holdout validation"
+            );
+        }
+        for &id in &cfg.benchmarks {
+            let ds = sicu_bench::load_benchmark_split(
+                data_root,
+                id,
+                cfg.seed,
+                Some(DatasetSplit::Val),
+                cfg.max_samples_per_benchmark,
+            )?;
+            let swapped = sicu_bench::swap_benchmark_instructions(&ds.samples);
+            anyhow::ensure!(
+                !swapped.is_empty()
+                    && swapped
+                        .iter()
+                        .zip(&ds.samples)
+                        .all(|(a, b)| a.instruction.trim() != b.instruction.trim()),
+                "local training needs distinct val instructions for the {} shortcut check",
+                id.slug()
+            );
+        }
+        Self::run_with_local(base_model_dir, data_root, out_dir, &cfg, local)
+    }
+
+    fn run_with_local(
+        base_model_dir: &Path,
+        data_root: &Path,
+        out_dir: &Path,
+        cfg: &TuneConfig,
+        local: &[LocalDecision],
+    ) -> Result<TuneRunOutput> {
         // Fail before hours of evaluation, not at the final write.
         check_paths(base_model_dir, out_dir)?;
         let base_model = identify_checkpoint(base_model_dir)?;
-        let plan = plan_for(base_model_dir, cfg)?;
+        let mut plan = plan_for(base_model_dir, cfg)?;
+        if !local.is_empty() {
+            plan.finetune_ladder.retain(|mode| mode.is_layer_lora());
+            anyhow::ensure!(
+                !plan.finetune_ladder.is_empty(),
+                "no layer-LoRA mode fits the local training plan"
+            );
+        }
         log_plan(&plan);
 
         let eval_cfg = |split: DatasetSplit, traces: bool| EvalConfig {
@@ -706,7 +786,7 @@ impl TuneRunner {
             };
             let (done, tried) = run_ladder(ladder, |mode| {
                 if mode.is_layer_lora() {
-                    return train_layer_lora(
+                    return train_layer_lora_with_local(
                         base_model_dir,
                         data_root,
                         &cfg.benchmarks,
@@ -715,6 +795,7 @@ impl TuneRunner {
                         &eng_opts,
                         cfg.use_som_overlay,
                         &guard,
+                        local,
                     )
                     .map(Trained::Layer);
                 }
@@ -732,6 +813,10 @@ impl TuneRunner {
                     .map(Trained::Tail)
             })?;
             attempts = tried;
+            anyhow::ensure!(
+                local.is_empty() || done.is_some(),
+                "all local LoRA attempts failed: {attempts:?}"
+            );
             let mut judge_stage = |sel: &mut Selection,
                                    probe_shortcut: bool,
                                    label: String,

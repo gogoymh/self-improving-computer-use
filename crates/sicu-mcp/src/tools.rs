@@ -55,6 +55,7 @@ pub struct Tools {
     driver: Option<SubprocessDriver>,
     session: Counters,
     device: DeviceChoice,
+    local_tune_auto: Option<usize>,
 }
 
 #[derive(Deserialize, Default)]
@@ -220,6 +221,10 @@ struct TuneArgs {
     benchmarks: Option<String>,
     #[serde(default)]
     activate: bool,
+    #[serde(default)]
+    local: bool,
+    #[serde(default)]
+    min_examples: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -321,7 +326,7 @@ impl Tools {
         let active = state.active()?;
         if let (Some(name), Some(base)) = (active.current(), &base_model_dir) {
             let base = sicu_tune::identify_checkpoint(base).unwrap_or_default();
-            if state.checkpoints().contains(&(name.to_string(), base)) {
+            if state.belongs_to(name, &base) {
                 backend.switch_checkpoint(Some(state.checkpoint(name)?));
             } else {
                 tracing::warn!("checkpoint {name} is gone or of another model; using the base");
@@ -337,12 +342,17 @@ impl Tools {
             driver: None,
             session: Counters::default(),
             device: DeviceChoice::Auto,
+            local_tune_auto: None,
         })
     }
 
     /// The device tuning runs evaluate on; the server's `--device`.
     pub fn set_device(&mut self, device: DeviceChoice) {
         self.device = device;
+    }
+
+    pub(crate) fn set_local_tune_auto(&mut self, threshold: Option<usize>) {
+        self.local_tune_auto = threshold;
     }
 
     pub fn call(&mut self, name: &str, args: &Value, cancel: &AtomicBool) -> Result<Value> {
@@ -414,7 +424,13 @@ impl Tools {
             "tune_apply" | "wsp_apply" => self.apply(&parse(args)?),
             "tune_rollback" | "wsp_rollback" => self.rollback(&parse(args)?),
             "tune_plan" => self.tune_plan(&parse(args)?),
-            "tune_run" => self.tune_run(&parse(args)?),
+            "tune_run" => {
+                let a: TuneArgs = parse(args)?;
+                if a.local {
+                    return self.tune_local(&a, args.get("max_samples").is_some(), cancel);
+                }
+                self.tune_run(&a)
+            }
             "bench_eval" => self.bench(&parse(args)?),
             _ => anyhow::bail!("unknown tool '{name}'"),
         }
@@ -721,16 +737,14 @@ impl Tools {
             }));
         }
         let mut traces = Vec::new();
+        let mut trace_states = Vec::new();
         let mut on_decision = |screen: &Observation,
                                instruction: &str,
                                label: &str,
                                d: &Decision,
                                why: Option<&str>| {
-            let private = policy::is_private_text(&screen.state)
-                || screen
-                    .elements
-                    .iter()
-                    .any(|e| policy::is_private_text(&e.label));
+            let private = crate::task::private_observation(screen);
+            trace_states.push(screen.state.clone());
             traces.push((
                 private,
                 Trace {
@@ -743,7 +757,6 @@ impl Tools {
                         .iter()
                         .take(400)
                         .map(|e| e.label.clone())
-                        .filter(|label| !label.is_empty())
                         .collect(),
                     probability: Some(d.top1()),
                     margin: Some(d.margin()),
@@ -785,6 +798,23 @@ impl Tools {
             "handed_back" => Some(false),
             _ => None,
         };
+        if use_driver {
+            let code_count = if outcome.verified_clicks.is_empty() {
+                0
+            } else {
+                self.backend.codes().map_or(0, |codes| codes.len())
+            };
+            for click in &outcome.verified_clicks {
+                let (private, trace) = &mut traces[click.decision];
+                if !*private && trace.candidates <= code_count.min(100) {
+                    trace.state = Some(trace_states[click.decision].clone());
+                    trace.verified_click = Some(crate::trace::VerifiedClick {
+                        option_index: click.choice,
+                        driver: "external".into(),
+                    });
+                }
+            }
+        }
         for (private, mut trace) in traces {
             trace.success = success;
             if private {
@@ -796,6 +826,16 @@ impl Tools {
         }
         let mut out = serde_json::to_value(&outcome)?;
         out["driver"] = json!(if use_driver { "external" } else { "simulated" });
+        if let Some(min) = self
+            .local_tune_auto
+            .filter(|_| use_driver && !outcome.verified_clicks.is_empty())
+        {
+            let args = parse(&json!({"local": true, "min_examples": min, "activate": true}))?;
+            out["local_tune"] = match self.tune_local(&args, false, cancel) {
+                Ok(result) => result,
+                Err(error) => json!({"status": "error", "reason": format!("{error:#}")}),
+            };
+        }
         Ok(out)
     }
 
@@ -957,8 +997,141 @@ impl Tools {
         )
     }
 
+    fn tune_local(&mut self, a: &TuneArgs, cap_val: bool, cancel: &AtomicBool) -> Result<Value> {
+        use crate::learning::{pending, DEFAULT_MIN, MAX_BATCH};
+        use std::sync::atomic::Ordering;
+
+        let min = a.min_examples.unwrap_or(DEFAULT_MIN);
+        anyhow::ensure!(
+            (1..=MAX_BATCH).contains(&min),
+            "min_examples must be between 1 and {MAX_BATCH}"
+        );
+        let _run_lock = self.state.tuning_lock()?;
+        let log = TraceLog::new(&self.state);
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(TTL_DAYS);
+        let (mut active, mut examples) = {
+            let _lock = self.state.lock()?;
+            log.expire()?;
+            let mut active = self.state.active()?;
+            active.consumed.retain(|_, at| *at >= cutoff);
+            let examples = pending(log.read()?, &active.consumed);
+            (active, examples)
+        };
+        if examples.len() < min {
+            return Ok(
+                json!({"status": "insufficient_examples", "pending": examples.len(), "required": min, "activated": false}),
+            );
+        }
+        anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        examples.truncate(MAX_BATCH);
+        let name = a
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("local-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S-%9f")));
+        anyhow::ensure!(
+            name != "base" && valid_name(&name),
+            "invalid local checkpoint name"
+        );
+        let root = self.base()?.clone();
+        let root_base = sicu_tune::identify_checkpoint(&root)?;
+        let base = match active.current() {
+            Some(name) => {
+                anyhow::ensure!(
+                    self.state.belongs_to(name, &root_base),
+                    "active checkpoint {name} is missing or belongs to another base"
+                );
+                self.state.checkpoint(name)?
+            }
+            None => root,
+        };
+        anyhow::ensure!(
+            name != root_base,
+            "checkpoint name matches the original model identity"
+        );
+        let out = self.state.checkpoint(&name)?;
+        anyhow::ensure!(
+            out.symlink_metadata().is_err(),
+            "checkpoint {name} already exists"
+        );
+        let plan = self.tune_config(&a.plan)?;
+        anyhow::ensure!(
+            plan.strategy != Strategy::Wsp,
+            "local training needs layer LoRA"
+        );
+        let cfg = TuneConfig {
+            max_samples_per_benchmark: cap_val.then_some(a.plan.max_samples.max(1)),
+            use_vision: a.vision,
+            image_profile: self.backend.image_profile(),
+            plan_max_image_pixels: Some(0),
+            finetune: FinetuneConfig {
+                epochs: a.epochs.clamp(1, 50),
+                ..plan.finetune
+            },
+            edit_id: name.clone(),
+            benchmarks: match &a.benchmarks {
+                Some(spec) => sicu_bench::parse_benchmark_list(spec)?,
+                None => sicu_core::types::BenchmarkId::ALL.to_vec(),
+            },
+            ..plan
+        };
+        let stage = sicu_tune::safety::StagingRoot::create(&out)?;
+        let candidate = stage.path().join("result");
+        let input: Vec<_> = examples.iter().map(|ex| ex.input.clone()).collect();
+        // Drop the resident inference model before loading training weights. The backend
+        // still points at the baseline until a batch is accepted and activated.
+        self.backend.switch_checkpoint(Some(base.clone()));
+        let run = TuneRunner::run_local(&base, &self.data_root, &candidate, &cfg, &input)?;
+        let _lock = self.state.lock()?;
+        let live: BTreeMap<_, _> = pending(log.read()?, &active.consumed)
+            .into_iter()
+            .map(|ex| (ex.key, ex.at))
+            .collect();
+        if examples.iter().any(|ex| live.get(&ex.key) != Some(&ex.at)) {
+            return Ok(json!({"status": "records_changed", "activated": false}));
+        }
+        anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        let improved = run.finetune_adopted;
+        let activated = a.activate && improved;
+        let result = json!({
+            "status": if improved { "accepted" } else { "rejected" },
+            "checkpoint": improved.then_some(&name),
+            "baseline": active.current().unwrap_or("base"),
+            "trained_examples": input.len(),
+            "finetune_attempts": run.attempts,
+            "finetune": run.finetune.as_ref().map(|f| json!({
+                "mode": f.mode, "steps": f.steps, "losses": f.losses
+            })),
+            "val_overall_pct": [run.baseline_val_summary.overall_evaluated_avg_pct,
+                                run.final_val_summary.overall_evaluated_avg_pct],
+            "steps": run.iterations,
+            "activated": activated
+        });
+        let processed_at = chrono::Utc::now();
+        active
+            .consumed
+            .extend(examples.into_iter().map(|ex| (ex.key, processed_at)));
+        active.local_run = Some(result.clone());
+        if improved {
+            std::fs::rename(&candidate, &out)?;
+        }
+        if activated {
+            active.history.push(Some(name));
+        }
+        if let Err(error) = self.state.save_active(&active) {
+            if improved {
+                sicu_tune::remove_owned_dir(&out)?;
+            }
+            return Err(error);
+        }
+        if activated {
+            self.backend.switch_checkpoint(Some(out));
+        }
+        Ok(result)
+    }
+
     /// Run the hybrid loop on local `train`/`val` data and keep the result as a checkpoint.
     fn tune_run(&mut self, a: &TuneArgs) -> Result<Value> {
+        let _run_lock = self.state.tuning_lock()?;
         let name = a
             .name
             .clone()
@@ -1036,15 +1209,29 @@ impl Tools {
             Some(dir) => Some(sicu_tune::identify_checkpoint(dir)?),
             None => None,
         };
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(TTL_DAYS);
+        let consumed = active
+            .consumed
+            .iter()
+            .filter(|(_, at)| **at >= cutoff)
+            .map(|(key, at)| (key.clone(), *at))
+            .collect();
+        let pending_count =
+            crate::learning::pending(TraceLog::new(&self.state).read()?, &consumed).len();
         Ok(json!({
             "base_model": base,
             "active": active.current().unwrap_or("base"),
             "history": active.history,
             "checkpoints": checkpoints,
+            "local_tune_auto_min_examples": self.local_tune_auto,
+            "last_local_run": active.local_run,
+            "pending_local_examples": pending_count,
+
         }))
     }
 
     fn apply(&mut self, a: &ApplyArgs) -> Result<Value> {
+        let _run_lock = self.state.tuning_lock()?;
         let recipe: WeightEditRecipe = match (&a.recipe, &a.recipe_path) {
             (Some(recipe), None) => serde_json::from_value(recipe.clone())?,
             (None, Some(path)) => serde_json::from_str(
@@ -1083,6 +1270,7 @@ impl Tools {
     }
 
     fn rollback(&mut self, a: &RollbackArgs) -> Result<Value> {
+        let _run_lock = self.state.tuning_lock()?;
         let mut active = self.state.active()?;
         let before = active.current().unwrap_or("base").to_string();
         match a.to.as_deref() {
@@ -1093,7 +1281,7 @@ impl Tools {
             Some(name) => {
                 let base = sicu_tune::identify_checkpoint(self.base()?)?;
                 anyhow::ensure!(
-                    self.state.checkpoints().contains(&(name.to_string(), base)),
+                    self.state.belongs_to(name, &base),
                     "there is no checkpoint '{name}' of this base model"
                 );
                 active.history.push(Some(name.into()));
@@ -1362,7 +1550,9 @@ pub fn list() -> Value {
                          "description": "Start the ladder at this mode"},
                 "optimizer": {"type": "string", "enum": OptimizerKind::NAMES,
                               "description": "Optimizer of lora and lora_back (default adamw)"},
-                "name": string("Checkpoint name (default tune-<time>)"),
+                "local": flag("Fit only verified local clicks (default false)"),
+                "min_examples": count("New verified local examples required (default 50)", 1000),
+                "name": string("Checkpoint name (defaults to a timestamp)"),
                 "benchmarks": string("Comma-separated names (default all)"),
                 "memory_budget_gb": {"type": "number", "minimum": 0},
                 "max_samples": count("Per benchmark (default 8)", 10_000),

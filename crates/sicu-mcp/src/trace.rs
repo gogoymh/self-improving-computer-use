@@ -44,6 +44,15 @@ pub struct Trace {
     /// Masked labels of the elements that were on the screen. Empty on older lines.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
+    /// Set only by the task runner after a click makes the step's expectation appear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_click: Option<VerifiedClick>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerifiedClick {
+    pub option_index: usize,
+    pub driver: String,
 }
 
 fn rules() -> &'static [(Regex, &'static str)] {
@@ -115,12 +124,7 @@ impl<'a> TraceLog<'a> {
         trace.state = trace.state.as_deref().map(mask);
         trace.choice = mask(&trace.choice);
         trace.reason = trace.reason.as_deref().map(mask);
-        trace.options = trace
-            .options
-            .iter()
-            .map(|label| mask(label))
-            .filter(|label| !label.is_empty())
-            .collect();
+        trace.options = trace.options.iter().map(|label| mask(label)).collect();
         if trace.candidates == 0 {
             trace.candidates = trace.options.len();
         }
@@ -146,6 +150,11 @@ impl<'a> TraceLog<'a> {
                 fs::remove_file(&path)
                     .with_context(|| format!("failed to delete {}", path.display()))?;
             }
+            let mut active = self.state.active()?;
+            if !active.consumed.is_empty() {
+                active.consumed.clear();
+                self.state.save_active(&active)?;
+            }
             return Ok(count);
         }
         self.expire()
@@ -162,7 +171,7 @@ impl<'a> TraceLog<'a> {
     }
 
     /// Lines are in time order, so only the first one tells whether there is anything to do.
-    fn expire(&self) -> Result<usize> {
+    pub(crate) fn expire(&self) -> Result<usize> {
         use std::io::BufRead;
         let path = self.state.file(FILE)?;
         let Ok(file) = fs::File::open(&path) else {

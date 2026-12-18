@@ -66,14 +66,14 @@ pub fn structure(screen: &Observation) -> String {
     let mut parts: Vec<String> = screen
         .elements
         .iter()
-        .map(|e| format!("{}:{}", e.role, calm(&e.label)))
+        .map(|e| format!("{}:{}", mask(&e.role), mask(&calm(&e.label))))
         .collect();
     parts.sort();
     parts.join("\n")
 }
 
 fn app_of(screen: &Observation) -> String {
-    screen.app.clone().unwrap_or_default()
+    screen.app.as_deref().map(mask).unwrap_or_default()
 }
 
 impl Experience {
@@ -122,7 +122,7 @@ impl Experience {
             .iter()
             .filter(|e| mask(&e.label) == lesson.label && e.role == lesson.role)
             .collect();
-        (hits.len() == 1).then_some(hits[0])
+        (hits.len() == 1).then(|| hits[0])
     }
 
     pub fn remember(&mut self, screen: &Observation, instruction: &str, element: &Element) {
