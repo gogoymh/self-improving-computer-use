@@ -117,7 +117,8 @@ def replace_block(path, block):
 if __name__ == "__main__":
     block = render()
     (ROOT / "card-results.md").write_text(block)
-    for path in (ROOT / "README.md", Path("README.md"), Path("artifacts/screen-bbox-v1/README.md")):
+    replace_block(ROOT / "README.md", block + "\n[Training, power, latency and failure details](measurement-details.md)\n")
+    for path in (Path("README.md"), Path("artifacts/screen-bbox-v1/README.md")):
         replace_block(path, block)
 
     replace_block(PRD, prd_result())

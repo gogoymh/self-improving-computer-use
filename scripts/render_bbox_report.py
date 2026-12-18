@@ -25,6 +25,24 @@ def render(report):
         "",
         "## Training and selection",
         "",
+        f"The {len(runs['runs'])} primary runs recorded "
+        f"{sum(r['log_summary']['exposures'] for r in runs['runs']):,} screen exposures and "
+        f"{sum(r['log_summary']['updates'] for r in runs['runs']):,} optimizer updates. "
+        "The unique-screen and annotation counts below refer to the manifest of each condition.",
+        "",
+        "| Condition | Unique screens | Positive boxes | Reviewed background regions | Ignore regions |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for arm in "ABCDE":
+        summaries = [r["log_summary"] for r in runs["runs"] if r["condition"] == arm]
+        counts = {tuple(s[k] for k in ("unique_screens", "manifest_positive_boxes",
+                                      "reviewed_background_regions", "ignore_regions")) for s in summaries}
+        if len(counts) != 1:
+            raise ValueError("seeds used different annotations or screen counts")
+        screens, boxes, backgrounds, ignores = counts.pop()
+        lines.append(f"| {arm} | {screens} | {boxes} | {backgrounds} | {ignores} |")
+    lines += [
+        "",
         "| Condition | Seed | Updates | Supervised exposures | Positive / background anchors or cells | Loop seconds | Peak RSS (MiB) | Development hits / 300 | p95 (ms) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
@@ -84,8 +102,8 @@ def render(report):
         "",
         "## Test errors and cost",
         "",
-        "| Method | Candidate misses | Selection errors | Allowed / wrong allowed | Held / failed | 2B passes | Mean generation (ms) | Peak RSS (MiB) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Method | Candidate misses | Selection errors | Allowed / wrong allowed | Held / failed | 2B passes | OCR calls | Mean generation (ms) | Peak RSS (MiB) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     details = []
     proposals = []
@@ -98,7 +116,7 @@ def render(report):
         lines.append(
             f"| {label} | {m['candidate_misses']} | {m['selection_errors']} | {m['allowed']} / "
             f"{m['wrong_allowed']} | {m['held']} / {m['failed']} | {m['forward_passes']} | "
-            f"{latency} | {m['peak_rss_bytes'] / 1048576:.1f} |"
+            f"{m['ocr_calls']} | {latency} | {m['peak_rss_bytes'] / 1048576:.1f} |"
         )
         for limit in (8, 16, 32, 48):
             proposals.append(
