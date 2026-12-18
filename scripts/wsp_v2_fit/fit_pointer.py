@@ -13,7 +13,12 @@ P.add_argument('--swap',type=float,default=1.0); P.add_argument('--steps',type=i
 P.add_argument('--lr',type=float,default=1e-2); P.add_argument('--wg',type=float,default=1.0); P.add_argument('--wz',type=float,default=1.0)
 P.add_argument('--seedboot',type=int,default=-1); P.add_argument('--out',default=None); P.add_argument('--quiet',type=int,default=0)
 P.add_argument('--train',default='train'); P.add_argument('--kproj',type=int,default=0)
+P.add_argument('--fit-manifest', help='require every input training sample to have the fit role')
+P.add_argument('--train-only', action='store_true', help='fit without opening val features')
+P.add_argument('--factors-out', help='write BF16-exact query/key matrices for make_recipe.py')
 a=P.parse_args()
+if a.steps < 1 or a.p < 1:
+    P.error("--steps and --p must be positive")
 import os
 root=os.environ.get('WSP_V2_CACHE','data/cache/wsp-v2/').rstrip('/')+'/'
 FITB=['ScreenSpotV2','ScreenSpotPro','OSWorldG','MultimodalMind2Web']
@@ -42,22 +47,32 @@ def build(s):
     groups=[v for v in g.values() if any(M[i]['correct']==[0] for i in v) and len(v)>1]
     D['groups']=groups
     return D
-tr=build(a.train); va=build('val')
+tr=build(a.train)
+va = None if a.train_only else build('val')
+if a.fit_manifest:
+    with open(a.fit_manifest, encoding='utf-8') as stream:
+        split = json.load(stream)
+    fit_ids = {(m['benchmark'], m['sample_id']) for m in split['tuning'] if m['role'] == 'fit'}
+    input_ids = set(zip(tr['bench'], tr['sid']))
+    if not input_ids or not input_ids <= fit_ids:
+        P.error(f"input contains non-fit samples: {sorted(input_ids - fit_ids)[:5]}")
+    print(f"Fitting on {len(input_ids)} samples, {len(tr['M'])} visual prompts", flush=True)
 fitmask=np.isin(tr['bench'],FITB)
 if a.seedboot>=0:
     rs=np.random.default_rng(a.seedboot); u=np.unique(tr['sid'][fitmask]); keep=set(rs.choice(u,len(u)))
     fitmask&=np.array([s in keep for s in tr['sid']])
 Pk=np.eye(2048,dtype=np.float32)
+datasets = (tr,) if va is None else (tr, va)
 if a.kproj:
     zz=fitmask&(tr['kind']=='zoom'); Dd=tr['O'][zz][:,0]-tr['O'][zz][:,1]
     _,_,Vz=np.linalg.svd(Dd,full_matrices=False); Pk=(np.eye(2048)-Vz[:a.kproj].T@Vz[:a.kproj]).astype(np.float32)
-    for D in (tr,va): D['O']=D['O']@Pk
+    for D in datasets: D['O']=D['O']@Pk
 # PCA bases over all prompt kinds of fit samples
 sel_mc=fitmask&np.isin(tr['kind'],['single','global'] if a.wg else ['single'])
 Hf=tr['H'][sel_mc]; Of=tr['O'][sel_mc][tr['mask'][sel_mc]]; muo=Of.mean(0)
 _,sh,Vh=np.linalg.svd(Hf/np.sqrt(len(Hf)),full_matrices=False); Ph=Vh[:a.p]/sh[:a.p,None]
 _,so,Vo=np.linalg.svd((Of-muo)/np.sqrt(len(Of)),full_matrices=False); Po=Vo[:a.p]/so[:a.p,None]
-for D in (tr,va): D['h']=D['H']@Ph.T; D['o']=(D['O']-muo)@Po.T
+for D in datasets: D['h']=D['H']@Ph.T; D['o']=(D['O']-muo)@Po.T
 def sm(z,mask):
     z=np.where(mask,z,-1e30); z=z-z.max(1,keepdims=True); e=np.exp(z); return e/e.sum(1,keepdims=True)
 def mc_grad(D,idx,A,typ,w):
@@ -87,9 +102,10 @@ A=np.zeros((a.p,a.p)); m1=np.zeros_like(A); m2=np.zeros_like(A)
 for t in range(1,a.steps+1):
     l1,g1=mc_grad(tr,isg,A,'ce',1); l2,g2=mc_grad(tr,isw,A,'swap',a.swap) if a.swap else (0,0)
     l3,g3=mc_grad(tr,igl,A,'ce',1) if a.wg and len(igl) else (0,0); l4,g4=zoom_grad(tr,grp,A) if a.wz and grp else (0,0)
+    if t in (1, a.steps):
+        print(f"Train losses at step {t}: single={l1:.6f}, swapped={l2:.6f}, global={l3:.6f}, zoom={l4:.6f}")
     g=g1+g2+a.wg*g3+a.wz*g4+a.l2*A
     m1=0.9*m1+0.1*g; m2=0.999*m2+0.001*g*g; A-=a.lr*(m1/(1-0.9**t))/(np.sqrt(m2/(1-0.999**t))+1e-8)
-Afull=Ph.T@A@Po
 def report(D,Af,tag=''):
     S=np.einsum('nb,nkb->nk',D['H']@Af,D['O']); out={}
     for kind in ('single','swapped','global'):
@@ -115,6 +131,26 @@ def report(D,Af,tag=''):
         zb.append(0.5*(pred[y].mean()+(~pred[~y]).mean()))
     out['zoom_bal']=tuple(zb)
     return out
-R=report(va,Afull)
-print(f"p{a.p} l2{a.l2} wg{a.wg} wz{a.wz} sw{a.swap} boot{a.seedboot} :: "+' | '.join(f"{k} {v[0]:.4f}->{v[1]:.4f}"+(f" ({v[2]}/{v[3]})" if len(v)>2 else '') for k,v in R.items()),flush=True)
-if a.out: np.savez(a.out,A=Afull@Pk)
+if va is not None or a.out:
+    Afull = Ph.T @ A @ Po
+    if va is not None:
+        R = report(va, Afull)
+        print(f"p{a.p} l2{a.l2} wg{a.wg} wz{a.wz} sw{a.swap} boot{a.seedboot} :: "+' | '.join(f"{k} {v[0]:.4f}->{v[1]:.4f}"+(f" ({v[2]}/{v[3]})" if len(v)>2 else '') for k,v in R.items()),flush=True)
+    if a.out:
+        np.savez(a.out, A=Afull @ Pk)
+
+if a.factors_out:
+    def round_bf16(values):
+        bits = np.ascontiguousarray(values, dtype=np.float32).view(np.uint32)
+        if not np.isfinite(bits.view(np.float32)).all():
+            raise ValueError("non-finite pointer factor")
+        rounded = (bits + np.uint32(0x7FFF) + ((bits >> 16) & 1)) & np.uint32(0xFFFF0000)
+        return rounded.view(np.float32)
+
+    # A constant shift from option centering cancels across options of each question.
+    # Fold the PCA bases into the SVD factors and undo PointerReadout's gate / sqrt(rank).
+    u, singular, vt = np.linalg.svd(A, full_matrices=False)
+    scale = np.sqrt(singular * np.sqrt(len(singular)) / 8.0)
+    query = scale[:, None] * (u.T @ Ph)
+    key = scale[:, None] * (vt @ Po @ Pk)
+    np.savez(a.factors_out, query=round_bf16(query), key=round_bf16(key))

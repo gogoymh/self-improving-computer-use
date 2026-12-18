@@ -51,6 +51,9 @@ pub struct DumpArgs {
     /// question and the yes/no question about the ground truth and the hardest wrong candidates.
     #[arg(long, default_value_t = false)]
     zoom_prompts: bool,
+    /// Limit the number of samples per benchmark in a token capture.
+    #[arg(long, requires = "tokens_only")]
+    max_samples: Option<usize>,
     /// Writes `<out>.jsonl` and `<out>.layer<N>.bf16`
     #[arg(long)]
     out: PathBuf,
@@ -264,38 +267,46 @@ fn run_tokens(args: DumpArgs) -> Result<()> {
             args.eval_split,
             ds.samples.len()
         );
-        for (sample, swapped_sample) in ds.samples.iter().zip(&swapped) {
-            let codes = engine.decision_cfg.codes.clone();
-            engine.clear_caches();
-            if args.zoom_prompts {
-                n += dump_zoom_prompts(
-                    &engine,
-                    sample,
-                    &ds.base_dir,
-                    &codes,
-                    args.negatives,
-                    &mut index,
-                )?;
-                continue;
-            }
-            for (kind, item) in [("single", sample), ("swapped", swapped_sample)] {
-                let (q, img) = prepare_sample_input(item, &ds.base_dir, &codes, true, true)?;
-                let out = engine.decide(&q, img.as_ref(), true)?;
-                let record = TokenRecord {
-                    kind,
-                    benchmark: sample.benchmark,
-                    sample_id: &sample.sample_id,
-                    candidate: None,
-                    correct: acceptable_options(item),
-                    num_options: q.options.len(),
-                    logits: out.logits,
-                    last_hidden: out.last_hidden.unwrap_or_default(),
-                    option_hiddens: out.option_hiddens,
-                };
-                serde_json::to_writer(&mut index, &record)?;
-                index.write_all(b"\n")?;
-                n += 1;
-            }
+        for (sample, swapped_sample) in ds
+            .samples
+            .iter()
+            .zip(&swapped)
+            .take(args.max_samples.unwrap_or(usize::MAX))
+        {
+            n += sicu_engine::with_autorelease_pool(|| -> Result<usize> {
+                let codes = engine.decision_cfg.codes.clone();
+                engine.clear_caches();
+                if args.zoom_prompts {
+                    return dump_zoom_prompts(
+                        &engine,
+                        sample,
+                        &ds.base_dir,
+                        &codes,
+                        args.negatives,
+                        &mut index,
+                    );
+                }
+                for (kind, item) in [("single", sample), ("swapped", swapped_sample)] {
+                    let (q, img) = prepare_sample_input(item, &ds.base_dir, &codes, true, true)?;
+                    let img =
+                        img.with_context(|| format!("missing image for {}", item.sample_id))?;
+                    let out = engine.decide(&q, Some(&img), true)?;
+                    let record = TokenRecord {
+                        kind,
+                        benchmark: sample.benchmark,
+                        sample_id: &sample.sample_id,
+                        candidate: None,
+                        correct: acceptable_options(item),
+                        num_options: q.options.len(),
+                        logits: out.logits,
+                        last_hidden: out.last_hidden.unwrap_or_default(),
+                        option_hiddens: out.option_hiddens,
+                    };
+                    serde_json::to_writer(&mut index, &record)?;
+                    index.write_all(b"\n")?;
+                }
+                Ok(2)
+            })?;
         }
     }
     index.flush()?;
@@ -335,7 +346,8 @@ fn dump_zoom_prompts(
     };
     let (q, img, raw) = prepare_global_input(sample, base_dir, codes)?;
     let ok = acceptable_options(sample);
-    let global = engine.decide(&q, img.as_ref(), true)?;
+    let img = img.with_context(|| format!("missing image for {}", sample.sample_id))?;
+    let global = engine.decide(&q, Some(&img), true)?;
     let logits = global.logits.clone();
     write("global", None, ok.clone(), global)?;
     let Some(raw) = raw else { return Ok(1) };

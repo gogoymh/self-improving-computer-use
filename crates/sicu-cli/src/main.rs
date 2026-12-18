@@ -8,8 +8,8 @@ use clap::{Parser, Subcommand};
 use sicu_bench::{
     build_zoom_verify_question, evaluate_all_benchmarks, evaluate_all_splits,
     evaluate_heuristic_sample, evaluate_single_sample, load_benchmark_split, parse_benchmark_list,
-    preflight, swap_benchmark_instructions, BoxHeuristic, EvalConfig, GroundingMode,
-    PredictionRecord,
+    preflight, swap_benchmark_instructions, BoxHeuristic, CandidateLocalization, EvalConfig,
+    GroundingMode, PredictionRecord,
 };
 use sicu_core::prompt::DecisionQuestion;
 use sicu_core::types::{
@@ -369,7 +369,7 @@ enum Commands {
     #[command(name = "dump_activations", alias = "dump-activations")]
     DumpActivations(dump::DumpArgs),
 
-    /// Run interleaved confirmatory evaluation across all 15 arms and write predictions JSONL
+    /// Run interleaved confirmatory evaluation and write per-sample predictions JSONL
     #[command(name = "confirm_eval", alias = "confirm-eval")]
     ConfirmEval {
         #[arg(long)]
@@ -383,7 +383,8 @@ enum Commands {
         /// Layer-LoRA checkpoint (arms `lora_*`)
         #[arg(long)]
         lora_model_dir: Option<PathBuf>,
-        /// Arm groups to run: heur, base, v1, wsp, vlx, lora. Each model group needs its directory.
+        /// Model groups: heur, base, v1, public, wsp, vlx, lora.
+        /// Both historical v1 and public use --v1-model-dir; public runs all three procedures.
         #[arg(long, default_value = "heur,base,v1,wsp,vlx")]
         models: String,
         /// Run only the arms ending in these procedures: single, short, full, swapped (default: all)
@@ -552,6 +553,9 @@ const CONFIRM_ARMS: &[&str] = &[
     "base_swapped",
     "v1_single",
     "v1_full",
+    "public_single",
+    "public_short",
+    "public_full",
     "wsp_single",
     "wsp_short",
     "wsp_full",
@@ -575,7 +579,7 @@ enum ConfirmProc {
     Swapped,
 }
 
-/// Model arms in run order per model: base -> v1 -> wsp -> vlx. Every model is measured with every
+/// Model arms in run order. Every model is measured with every
 /// procedure it is compared on; a model is loaded for a chunk only when one of its arms is missing.
 const CONFIRM_MODEL_ARMS: &[(&str, &[(&str, ConfirmProc)])] = &[
     (
@@ -592,6 +596,14 @@ const CONFIRM_MODEL_ARMS: &[(&str, &[(&str, ConfirmProc)])] = &[
         &[
             ("v1_single", ConfirmProc::Single),
             ("v1_full", ConfirmProc::Full),
+        ],
+    ),
+    (
+        "public",
+        &[
+            ("public_single", ConfirmProc::Single),
+            ("public_short", ConfirmProc::Short),
+            ("public_full", ConfirmProc::Full),
         ],
     ),
     (
@@ -634,7 +646,7 @@ fn confirm_arms_for(models: &[&str]) -> Result<Vec<&'static str>> {
             .iter()
             .find(|(name, _)| name == m)
             .with_context(|| {
-                format!("unknown --models entry '{m}' (heur, base, v1, wsp, vlx, lora)")
+                format!("unknown --models entry '{m}' (heur, base, v1, public, wsp, vlx, lora)")
             })?;
         arms.extend(model_arms.iter().map(|(arm, _)| *arm));
     }
@@ -1536,13 +1548,15 @@ fn main() -> Result<()> {
                 .map(|m| {
                     let dir = match *m {
                         "base" => base_model_dir.as_ref(),
-                        "v1" => v1_model_dir.as_ref(),
+                        "v1" | "public" => v1_model_dir.as_ref(),
                         "wsp" => wsp_model_dir.as_ref(),
                         "vlx" => vlx_model_dir.as_ref(),
                         _ => lora_model_dir.as_ref(),
                     };
-                    dir.map(|d| (*m, d))
-                        .with_context(|| format!("--models {m} needs --{m}-model-dir"))
+                    dir.map(|d| (*m, d)).with_context(|| {
+                        let flag = if *m == "public" { "v1" } else { m };
+                        format!("--models {m} needs --{flag}-model-dir")
+                    })
                 })
                 .collect::<Result<_>>()?;
             let dev_choice = DeviceChoice::from_str_name(&device)?;
@@ -1651,14 +1665,14 @@ fn main() -> Result<()> {
                         correct: evaluate_heuristic_sample(sample, mode),
                         forward_passes: 0,
                         latency_ms: 0.0,
+                        localization: None,
                     };
                     writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
                 }
             }
             writer.flush()?;
 
-            // 2. Interleaved model chunks: for each chunk of samples, run base -> v1 -> wsp -> vlx
-            //    so latency across all arms reflects the exact same machine load over time.
+            // 2. Interleave model batches over the same sample chunks to reduce timing drift.
             let step = chunk_size.max(1);
             let total_chunks = items.len().div_ceil(step);
             for (ci, chunk) in items.chunks(step).enumerate() {
@@ -1706,6 +1720,10 @@ fn main() -> Result<()> {
                                 correct: out.is_correct,
                                 forward_passes: out.forward_passes,
                                 latency_ms: out.output.latency_ms,
+                                localization: CandidateLocalization::from_prediction(
+                                    sample,
+                                    out.output.best_index,
+                                ),
                             };
                             writeln!(writer, "{}", serde_json::to_string(&rec)?)?;
                         }
@@ -2122,7 +2140,8 @@ mod confirm_tests {
             confirm_arms_for(&["lora"]).unwrap(),
             ["lora_single", "lora_short", "lora_full", "lora_swapped"]
         );
-        let all = confirm_arms_for(&["heur", "base", "v1", "wsp", "vlx", "lora"]).unwrap();
+        let all =
+            confirm_arms_for(&["heur", "base", "v1", "public", "wsp", "vlx", "lora"]).unwrap();
         assert_eq!(all.len(), CONFIRM_ARMS.len());
         assert!(confirm_arms_for(&["v2"]).is_err());
     }

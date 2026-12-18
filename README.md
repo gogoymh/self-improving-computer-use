@@ -142,6 +142,10 @@ Muon tied its step-60 Shortlist and holdout scores at step 90. All three Muon ch
 
 The report records every Muon step and the four logged AdamW steps. Muon's running mean first crossed AdamW's final loss at step 2 (77.3 s), then finished above it. The training counters cover resumed runs on a shared machine, and one full run per optimizer at seed 42 cannot separate the optimizer effect from variation across seeds. See the [report](reports/lora-muon-report.json) and [per-sample predictions](reports/lora-muon-predictions.jsonl).
 
+### Visual pointer experiment
+
+The rank-32 pointer fitted on a visual LoRA checkpoint scored 82.81% on val Shortlist verification, compared with 89.51% for the published v1 and 87.05% for the same LoRA with no pointer. The candidate missed the val accuracy, holdout, and coordinate gates. Confirm was skipped and the published v1 stayed active. See the [experiment results](reports/visual-pointer-experiment.md) for all three procedures, benchmark-level measurements, and the release decision.
+
 ### What the weight edit adds
 
 The confirm split has 1,050 samples, 150 from each of seven benchmarks with real screenshots ([split manifest](reports/split-manifest-v2.json)). The split was fixed before scoring and shares no sample or screenshot with tuning data. The LoRA checkpoint ran after the comparison models on the same M5 Max with Metal. These scores measure multiple-choice candidate selection. See the [LoRA report](reports/lora-v1-report.json) for the released model and the [v2 report](reports/wsp-v2-report.json) for the comparison models.
