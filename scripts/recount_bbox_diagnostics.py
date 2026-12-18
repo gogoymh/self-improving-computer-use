@@ -1,5 +1,7 @@
 """Independently count the two controlled selection contrasts and OCR-only recall."""
 import json
+import math
+import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -35,6 +37,18 @@ def recount(report):
         if ref['error'] or order['error'] or coords['error']:
             transitions['controlled_failure']+=1
         else:
+            retained=[r for r in traces[key]['trace'] if r['valid'] and r['suppressed_by'] is None][:48]
+            for row,items,stage in [(ref,retained,'rounded'),(coords,retained,'original'),
+                                    (order,sorted(retained,key=lambda r:r['anchor_id']),'rounded')]:
+                output=[r for r in row['candidates'] if r['source']!='fallback_grid']
+                if len(output)!=len(items):
+                    raise ValueError('control changes the frozen anchor IDs')
+                for candidate,item in zip(output,items):
+                    actual=[candidate['bbox'][k]*1000 for k in ('x1','y1','x2','y2')]
+                    want=item['rounded'] if stage=='rounded' else [
+                        math.floor(struct.unpack('f',struct.pack('f',1000*item['original'][k]))[0]+0.5) for k in ('x1','y1','x2','y2')]
+                    if any(abs(a-b)>0.001 for a,b in zip(actual,want)):
+                        raise ValueError(f'wrong {stage} geometry for anchor {item["anchor_id"]}')
             if sorted(boxes(ref))!=sorted(boxes(order)) or len(ref['candidates'])!=len(coords['candidates']):
                 raise ValueError('control changed candidate membership or count')
             transitions['order_gained']+=correct(order,tpx) and not correct(ref,tpx)

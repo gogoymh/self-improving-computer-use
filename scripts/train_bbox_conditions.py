@@ -6,6 +6,7 @@ import subprocess
 
 from bbox_development import predict
 from bbox_interval import evaluate
+from bbox_training_summary import summarize, development
 from check_bbox_runs import choose_representatives
 from run_bbox_blind import sha
 
@@ -79,12 +80,13 @@ def train(cache,report):
         observed=dict(condition=condition,seed=seed,config=state['config'],dataset_path=str(dataset.relative_to(cache)),
             segments=segments,development_path=str(out.relative_to(report)),development_sha256=sha(out),
             hits=metrics['hits'],p95_ms=metrics['p95_ms'])
+        observed["log_summary"]=summarize(cache,observed)
         if eligible:
             runs.append(observed)
         else:
             budget_result=observed
     reps,winner=choose_representatives(runs)
-    (report/'training.json').write_text(json.dumps(dict(archive=str(cache),binary_sha256=sha(binary),binary_path=str(binary.relative_to(cache)),secondary=budget_result,runs=runs,
+    (report/'training.json').write_text(json.dumps(dict(archive=str(cache),binary_sha256=sha(binary),binary_path=str(binary.relative_to(cache)),secondary=budget_result,runs=runs,development=development(runs),
         representatives=reps,winner=winner),indent=2,sort_keys=True)+'\n')
 
 

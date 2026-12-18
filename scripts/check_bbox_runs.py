@@ -155,7 +155,26 @@ def verify_training(report):
         target=10000 if eligible else budget['exposures']
         if not eligible:
             require((run['condition'],run['seed'])==(budget['condition'],budget['seed']),'wrong convergence control')
+        from bbox_training_summary import summarize, development
+        summary=summarize(root,run)
+        require(summary==run['log_summary'],'training summary differs from raw measurements')
+        if run['condition'] in 'CD':
+            require(summary['background_anchors_or_cells']>0,'reviewed backgrounds never reached the loss')
+        if run['condition'] in 'AB':
+            require(summary['background_anchors_or_cells']==0,'unexpected negative supervision')
         condition = run['condition']
+        config=run['config']
+        settings=plan['primary_training_settings']
+        for key,value in [('threads',settings['threads']),('device',settings['device']),('dtype','F32'),
+                          ('effective_batch',settings['accumulation']*settings['micro_batch']),
+                          ('memory_mib',settings['memory_mib']),('warmup',settings['warmup']),
+                          ('learning_rate',settings['learning_rate']),('order_seed',run['seed'])]:
+            require(config[key]==value,f'changed training control: {key}')
+        frozen=read(report/'data-lock.json')
+        cohort='D' if condition=='E' else condition
+        require(config['dataset']==frozen['training_inputs'][cohort],'wrong training cohort')
+        initial='b9089d92dfb69b8c0c303bd49a3c63ef086a01fda0124a07a42e5e15dc18fc3a'
+        require(config.get('initial_anchor_sha256')==(None if condition=='E' else initial),'initialization changed')
         count = 2000 if condition in ('A', 'B', 'C') else 10000
         dataset = json.loads(checked_bytes(root / run['dataset_path'], run['config']['dataset']))
         require(len(dataset['images']) == count, 'incorrect screen budget')
@@ -198,6 +217,7 @@ def verify_training(report):
         require(run['hits']==hits and run['p95_ms']==sorted(times)[284], 'invalid development measurement')
         if eligible:
             runs.append(dict(condition=condition, seed=run['seed'], hits=hits, p95_ms=sorted(times)[284]))
+    require(development(runs)==receipt['development'],'incorrect across-seed statistics')
     representatives, winner = choose_representatives(runs)
     require(total == 150000 and representatives == receipt['representatives'] and winner == receipt['winner'],
             'reported selection differs from observed development outcomes')

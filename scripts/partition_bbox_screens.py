@@ -61,7 +61,10 @@ def partition(pool,train,history):
             reasons.append('historical_or_training_perceptual_match')
         if row['source_id'] in excluded_ids or row['id'] in excluded_ids or row['source_sha256'] in excluded_raw or row['rgb_sha256'] in excluded_rgb:
             reasons.append('historical_or_training_identity')
-        if row['site'] in excluded_sites:
+        site=row['site']
+        if site in history['sites'] or site.rsplit('.',1)[0] in history['sites']:
+            reasons.append('historical_website')
+        if site in excluded_sites:
             reasons.append('training_site')
         if reasons:
             bad[i]=reasons

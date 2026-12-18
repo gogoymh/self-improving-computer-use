@@ -75,6 +75,8 @@ def verify_data(report):
     for row in rows:
         if row['split']=='train':
             continue
+        if row['site'] in history['sites'] or row['site'].rsplit('.',1)[0] in history['sites']:
+            raise ValueError('historical website overlap')
         if row['id'] in ids or row['source_sha256'] in raw or row['rgb_sha256'] in history['pixels'] or index.matches(row['aspect'],int(row['dhash'],16)):
             raise ValueError('historical overlap')
     archive=Path(lock['archive']).expanduser()
