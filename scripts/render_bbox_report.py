@@ -64,6 +64,7 @@ def render(report):
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     details = []
+    proposals = []
     for arm, label in LABELS.items():
         m = score(records[arm], truth)
         ms = m["mean_generation_ms"]
@@ -73,9 +74,20 @@ def render(report):
             f"{m['wrong_allowed']} | {m['held']} / {m['failed']} | {m['forward_passes']} | "
             f"{latency} | {m['peak_rss_bytes'] / 1048576:.1f} |"
         )
+        for limit in (8, 16, 32, 48):
+            proposals.append(
+                f"| {label} | {limit} | {m[f'center@{limit}']}/{m['n']} | "
+                f"{m[f'iou50@{limit}']}/{m['n']} | {m[f'mean_best_iou@{limit}']:.3f} |"
+            )
         for group, (hits, n) in sorted(m["strata"].items()):
             details.append(f"| {label} | {group} | {hits}/{n} |")
     lines += [
+        "",
+        "## Detector proposals",
+        "",
+        "| Method | Rank limit | Target center hits | IoU ≥ 0.50 | Mean best IoU |",
+        "|---|---:|---:|---:|---:|",
+        *proposals,
         "",
         "## Size and type strata",
         "",
@@ -86,6 +98,33 @@ def render(report):
         "Detection metrics exclude fallback grids. The available-candidate count includes all selectable proposals. "
         "Partial annotations support recall for the target. These measurements do not estimate precision over all elements.",
     ]
+    examples = {}
+    for key in sorted(truth):
+        row = records["selected_detector"][key]
+        measured = score({key: row}, {key: truth[key]})
+        if measured["hits"]:
+            continue
+        stage = (
+            "Prediction failure"
+            if measured["failed"]
+            else (
+                "No hittable candidate" if measured["candidate_misses"] else "Missed available candidate"
+            )
+        )
+        examples.setdefault(stage, (key, row, truth[key]))
+    if examples:
+        lines += [
+            "",
+            "## Failure examples",
+            "",
+            "The table gives the first anonymous ID in sorted order for each observed failure category.",
+            "",
+            "| Category | Screen ID | Target pixels (xyxy) | Selected pixel | Candidate count |",
+            "|---|---|---|---|---:|",
+        ]
+        for stage, (key, row, target) in sorted(examples.items()):
+            box = ", ".join(f"{v:.2f}" for v in target["bbox_px"])
+            lines.append(f"| {stage} | {key} | {box} | {row['click_px']} | {len(row['candidates'])} |")
     return "\n".join(lines) + "\n"
 
 
