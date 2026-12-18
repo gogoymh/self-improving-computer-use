@@ -1,6 +1,7 @@
 """Render stage, power, training and latency tables from sealed experiment rows."""
 
 import json
+from pathlib import Path
 
 from bbox_frozen import ROOT, checked_bytes, indexed, read_closed
 from bbox_metrics import score
@@ -62,6 +63,21 @@ def render(report):
     for arm, seed in zip("ABCDE", runs["representatives"]):
         d = runs["development"][arm]
         lines.append(f"| {arm} | {100 * d['mean_hit_rate']:.2f} | {100 * d['sample_sd']:.2f} | {seed} |")
+    lines += [
+        "",
+        f"Representative checkpoint paths below are relative to the project archive `{runs['archive']}`. "
+        "Each directory contains the model, AdamW moments, resume state and per-exposure log.",
+        "",
+        "| Directory | Model SHA-256 | AdamW state SHA-256 | Resume metadata SHA-256 |",
+        "|---|---|---|---|",
+    ]
+    for arm, seed in zip("ABCDE", runs["representatives"]):
+        run = next(r for r in runs["runs"] if r["condition"] == arm and r["seed"] == seed)
+        checkpoint = run["segments"][-1]
+        path = Path(runs["archive"]) / checkpoint["path"] / "state.json"
+        state = json.loads(checked_bytes(path, checkpoint["state_sha256"]))
+        lines.append(f"| `{checkpoint['path']}` | `{state['weights']}` | `{state['optimizer']}` | "
+                     f"`{checkpoint['state_sha256']}` |")
     lines += [
         "",
         f"The independently selected checkpoint was condition {runs['winner'][0]}, seed {runs['winner'][1]}. "
