@@ -1,6 +1,6 @@
 //! The desktop driver as a program: one JSON request per line on stdin, one reply on stdout.
 //!
-//! `sicu-desktop-driver [--app NAME] [--diagnose]`
+//! `sicu-desktop-driver [--app NAME] [--allow-coordinate-input] [--diagnose]`
 
 use sicu_core::gui::{answer, Driver};
 use sicu_desktop::Desktop;
@@ -25,12 +25,13 @@ fn main() -> anyhow::Result<()> {
                     .ok_or_else(|| anyhow::anyhow!("--app needs a name"))?;
                 driver.target(&name, Duration::MAX)?;
             }
+            "--allow-coordinate-input" => driver.enable_coordinate_input()?,
             "--diagnose" => {
                 let report = driver.diagnose(Duration::MAX)?;
                 println!("{}", serde_json::to_string_pretty(&report)?);
                 return Ok(());
             }
-            other => anyhow::bail!("unknown argument '{other}'; use --app NAME or --diagnose"),
+            other => anyhow::bail!("unknown argument '{other}'; use --app NAME, --allow-coordinate-input or --diagnose"),
         }
     }
     let mut stdout = std::io::stdout().lock();

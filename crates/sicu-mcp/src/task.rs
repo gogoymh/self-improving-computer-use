@@ -22,16 +22,19 @@ pub const MAX_SECONDS: u64 = 600;
 const DRIVER_TIMEOUT: Duration = Duration::from_secs(15);
 const DONE: &str = "task_done";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub instruction: String,
+    pub(crate) action: Option<crate::coordinate::Input>,
+    pub(crate) capture_id: Option<String>,
+    pub(crate) target: Option<crate::coordinate::Target>,
     /// Text the screen must show after the action.
     #[serde(default)]
     pub expect: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
     pub goal: String,
@@ -588,14 +591,12 @@ pub(crate) fn run_task_collecting<'a>(
     memory: Option<&'a mut Experience>,
     collect_visual: bool,
 ) -> Result<Outcome> {
-    anyhow::ensure!(!task.goal.trim().is_empty(), "goal is empty");
+    validate(task)?;
     anyhow::ensure!(
-        (1..=MAX_STEPS).contains(&task.max_steps),
-        "max_steps must be between 1 and {MAX_STEPS}"
-    );
-    anyhow::ensure!(
-        (1..=MAX_SECONDS).contains(&task.max_seconds),
-        "max_seconds must be between 1 and {MAX_SECONDS}"
+        !task.steps.iter().any(|step| step.action.is_some()
+            || step.capture_id.is_some()
+            || step.target.is_some()),
+        "coordinate steps require the MCP coordinate runner"
     );
     let start = Instant::now();
     let mut run = Loop {
@@ -640,6 +641,19 @@ pub(crate) fn run_task_collecting<'a>(
     })
 }
 
+pub(crate) fn validate(task: &Task) -> Result<()> {
+    anyhow::ensure!(!task.goal.trim().is_empty(), "goal is empty");
+    anyhow::ensure!(
+        (1..=MAX_STEPS).contains(&task.max_steps),
+        "max_steps must be between 1 and {MAX_STEPS}"
+    );
+    anyhow::ensure!(
+        (1..=MAX_SECONDS).contains(&task.max_seconds),
+        "max_seconds must be between 1 and {MAX_SECONDS}"
+    );
+    Ok(())
+}
+
 pub(crate) fn private_observation(screen: &Observation) -> bool {
     policy::is_private_screen(screen)
         || policy::is_private_text(&screen.state)
@@ -669,7 +683,7 @@ fn relocate(wanted: &Element, screen: &Observation) -> Option<Element> {
 
 /// Whether `text` is on the screen. Page text matches as a phrase. A control matches only when its
 /// whole label is that text, so "Open report" does not already show "Report".
-fn shows(screen: &Observation, text: &str) -> bool {
+pub(crate) fn shows(screen: &Observation, text: &str) -> bool {
     let wanted = text.to_lowercase();
     let phrase = |s: &str| s.to_lowercase().contains(&wanted);
     phrase(&screen.state)
@@ -681,7 +695,7 @@ fn shows(screen: &Observation, text: &str) -> bool {
 }
 
 /// What counts as the screen having changed. A clock token (digits and a colon) does not.
-fn changed(before: &Observation, after: &Observation) -> bool {
+pub(crate) fn changed(before: &Observation, after: &Observation) -> bool {
     fn body(screen: &Observation) -> String {
         let mut rows: Vec<String> = screen
             .elements

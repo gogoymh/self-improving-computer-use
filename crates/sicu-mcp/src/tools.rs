@@ -60,6 +60,8 @@ pub struct Tools {
     device: DeviceChoice,
     local_tune_auto: Option<usize>,
     collect_visual: bool,
+    coordinate_capture: Option<crate::coordinate::CaptureLease>,
+    capture_serial: u64,
     bbox_detector: Option<BboxDetector>,
 }
 
@@ -358,6 +360,8 @@ impl Tools {
             device: DeviceChoice::Auto,
             local_tune_auto: None,
             collect_visual: false,
+            coordinate_capture: None,
+            capture_serial: 0,
             bbox_detector: None,
         })
     }
@@ -422,7 +426,11 @@ impl Tools {
             "cu_decide_batch" => self.batch(&parse(args)?, cancel),
             "cu_verify" => self.verify(&parse(args)?, cancel),
             "cu_choose_action" => self.choose_action(&parse(args)?, cancel),
-            "cu_run_task" => self.run_task(&parse(args)?, cancel),
+            "cu_run_task" => self.run_task(
+                &parse(args).map_err(|_| anyhow::anyhow!("invalid cu_run_task arguments"))?,
+                cancel,
+            ),
+            "cu_capture" => self.capture(),
             "cu_locate" => self.locate(&parse(args)?, cancel),
             "cu_record_trace" => {
                 let a: RecordArgs = parse(args)?;
@@ -789,6 +797,33 @@ impl Tools {
         }))
     }
 
+    fn capture(&mut self) -> Result<Value> {
+        self.coordinate_capture = None;
+        if self.driver_command.is_empty() {
+            return Ok(json!({"act": false, "reason": "no_driver"}));
+        }
+        let mut driver = match self.driver.take() {
+            Some(driver) => driver,
+            None => SubprocessDriver::start(&self.driver_command)?,
+        };
+        self.capture_serial += 1;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+        let id = format!("{:x}-{:x}", now.as_nanos(), self.capture_serial);
+        match crate::coordinate::capture(&mut driver, id) {
+            Ok((lease, response)) => {
+                self.coordinate_capture = Some(lease);
+                self.driver = Some(driver);
+                Ok(response)
+            }
+            Err(reason) => {
+                if reason != "driver_error" {
+                    self.driver = Some(driver);
+                }
+                Ok(json!({"act": false, "reason": reason}))
+            }
+        }
+    }
+
     fn run_task(&mut self, task: &Task, cancel: &AtomicBool) -> Result<Value> {
         let mut simulated = SimDriver::default();
         let use_driver = !task.simulated && !self.driver_command.is_empty();
@@ -805,6 +840,31 @@ impl Tools {
                            pass simulated: true to try the built-in simulated screen",
             }));
         }
+        if task
+            .steps
+            .iter()
+            .any(|s| s.action.is_some() || s.target.is_some() || s.capture_id.is_some())
+        {
+            let Some(mut driver) = external else {
+                return Ok(
+                    json!({"status": "handed_back", "reason": "no_coordinate_driver", "executed": []}),
+                );
+            };
+            let outcome = crate::coordinate::run_task(
+                self.backend.as_mut(),
+                &mut driver,
+                task,
+                &mut self.coordinate_capture,
+                cancel,
+            )?;
+            if outcome["reason"] != "driver_error" {
+                self.driver = Some(driver);
+            } else {
+                self.coordinate_capture = None;
+            }
+            return Ok(outcome);
+        }
+        self.coordinate_capture = None;
         let mut traces = Vec::new();
         let mut trace_states = Vec::new();
         let mut on_decision = |screen: &Observation,
@@ -1477,6 +1537,37 @@ pub fn list() -> Value {
         with(screen.clone(), question.clone()),
         json!({"mark": mark, "top_k": count("Ranking length", 1_000)}),
     );
+    let target = schema(
+        &[],
+        json!({
+            "point": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1000},
+                      "minItems": 2, "maxItems": 2},
+            "bbox": bbox, "act": flag("False vetoes execution")}),
+    );
+    let action = |kind: &str, fields: &[&str], properties: Value| {
+        let required = ["type"]
+            .into_iter()
+            .chain(fields.iter().copied())
+            .collect::<Vec<_>>();
+        schema(
+            &required,
+            with(json!({"type": {"const": kind}}), properties),
+        )
+    };
+    let coordinate_action = json!({"oneOf": [
+        action("click", &[], json!({})),
+        action("double_click", &[], json!({})),
+        action("right_click", &[], json!({})),
+        action("type", &["text"], json!({"text": string("Text to enter in the focused field")})),
+        action("press_key", &["key"], json!({"key": string("Key or chord, e.g. cmd+a")})),
+        action("scroll", &["direction", "amount"], json!({
+            "direction": {"enum": ["up", "down", "left", "right"]},
+            "amount": {"type": "number", "minimum": 0.01, "maximum": 5, "description": "Pages"}
+        })),
+        action("drag", &["to"], json!({"to": schema(&["instruction"], json!({
+            "instruction": string("What to drop onto"), "target": target
+        }))}))
+    ]});
     let read = json!({"readOnlyHint": true, "openWorldHint": false});
     let write = json!({"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false});
     let destroy = json!({"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false});
@@ -1538,6 +1629,12 @@ pub fn list() -> Value {
             &read
         ),
         tool(
+            "cu_capture",
+            "Capture the configured coordinate driver's current view and return a short-lived capture_id.",
+            schema(&[], json!({})),
+            &read
+        ),
+        tool(
             "cu_run_task",
             "Run a task on the screen: observe, decide, act, verify. Hands back \
               with a reason when unsure, when nothing changes, or before anything irreversible or \
@@ -1548,7 +1645,9 @@ pub fn list() -> Value {
                 "goal": {"type": "string"},
                 "steps": {"type": "array", "description": "Plan, one action each (recommended)",
                     "items": schema(&["instruction"], json!({"instruction": {"type": "string"},
-                        "expect": string("Text the screen must show afterwards")}))},
+                        "expect": string("Text that must newly appear after the action"),
+                        "capture_id": string("Current cu_capture ID, required with supplied geometry"),
+                        "target": target, "action": coordinate_action}))},
                 "inputs": {"type": "object", "additionalProperties": {"type": "string"},
                            "description": "Text to type, by element id or label"},
                 "max_steps": count("Default 15", crate::task::MAX_STEPS),

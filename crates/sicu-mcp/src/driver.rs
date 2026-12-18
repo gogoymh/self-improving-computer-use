@@ -17,8 +17,8 @@ use std::time::Duration;
 pub const MAX_LINE: u64 = 48 * 1024 * 1024;
 
 pub use sicu_core::gui::{
-    answer, refuse, usable, Action, Direction, Driver, Dropped, Element, Observation, Refused,
-    MAX_WAIT_MS,
+    answer, refuse, usable, Action, CoordinateAction, CoordinateResult, Direction, Driver, Dropped,
+    Element, Observation, Refused, MAX_WAIT_MS,
 };
 
 /// A driver program. It is killed when it does not answer in time and when this value is dropped.
@@ -114,6 +114,30 @@ impl Driver for SubprocessDriver {
     fn act(&mut self, action: &Action, timeout: Duration) -> Result<()> {
         self.call(&json!({"op": "act", "action": action}), timeout)?;
         Ok(())
+    }
+
+    fn observe_coordinates(&mut self, timeout: Duration) -> Result<Observation> {
+        match self.call(&json!({"op": "observe_coordinates"}), timeout) {
+            Ok(mut reply) => Ok(serde_json::from_value(reply["observation"].take())?),
+            Err(e) if !self.broken && e.to_string() == "driver error: unknown op" => {
+                refuse("unsupported")
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn act_at(&mut self, action: &CoordinateAction, timeout: Duration) -> Result<CoordinateResult> {
+        let request = json!({
+            "op": "act_at", "action": action,
+            "timeout_ms": timeout.saturating_sub(Duration::from_millis(250)).as_millis(),
+        });
+        match self.call(&request, timeout) {
+            Ok(response) => Ok(serde_json::from_value(response["result"].clone())?),
+            Err(e) if !self.broken && e.to_string() == "driver error: unknown op" => {
+                Ok(CoordinateResult::Unsupported)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn target(&mut self, app: &str, timeout: Duration) -> Result<()> {
