@@ -10,8 +10,8 @@ use sicu_mcp::{
     decide::Verify,
     gate::Book,
     locate::{
-        bbox_anchors, locate_fixed, locate_with, locate_with_detector, BboxDetector, LocateRequest,
-        Strategy,
+        bbox_anchors, locate_fixed, locate_with_detector, locate_with_ocr, recognize, BboxDetector,
+        LocateRequest, Strategy,
     },
 };
 use std::{
@@ -84,6 +84,8 @@ fn main() -> Result<()> {
     let budget = 48;
     for line in BufReader::new(File::open(args.inputs)?).lines() {
         let input: Input = serde_json::from_str(&line?)?;
+        let calls_before = backend.decision_calls();
+        let mut ocr_calls = 0;
         let start = Instant::now();
         let mut size = [0, 0];
         let result = with_autorelease_pool(|| {
@@ -139,11 +141,24 @@ fn main() -> Result<()> {
                     budget,
                     detector.as_ref().context("bbox checkpoint")?,
                 ),
-                Source::Tile => {
-                    locate_with(&mut backend, &request, &cancel, Strategy::Tile, budget)
-                }
-                Source::Screen => {
-                    locate_with(&mut backend, &request, &cancel, Strategy::Screen, budget)
+                Source::Tile | Source::Screen => {
+                    let strategy = if matches!(args.source, Source::Tile) {
+                        Strategy::Tile
+                    } else {
+                        Strategy::Screen
+                    };
+                    locate_with_ocr(
+                        &mut backend,
+                        &request,
+                        &cancel,
+                        strategy,
+                        budget,
+                        "eng11",
+                        |frame| {
+                            ocr_calls += 1;
+                            recognize(frame)
+                        },
+                    )
                 }
             }
         });
@@ -155,6 +170,8 @@ fn main() -> Result<()> {
             "detector": detector.as_ref().map(BboxDetector::fingerprint),
             "device": device,
             "elapsed_ms": elapsed_ms,
+            "model_calls": backend.decision_calls() - calls_before,
+            "ocr_calls": ocr_calls,
         });
         match result {
             Ok(found) => {

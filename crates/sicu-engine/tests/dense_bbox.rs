@@ -102,3 +102,18 @@ fn changed_pixels_in_a_distant_ignored_region_do_not_change_the_supervised_loss(
     }
     assert_eq!(before, loss(image));
 }
+
+#[test]
+fn restores_the_first_content_cell_after_horizontal_or_vertical_padding() {
+    let detector = DenseBBox::new(&Device::Cpu, 17).unwrap();
+    for (width, height, expected) in [
+        (200, 100, [0., 0., 31., 63.]),
+        (100, 200, [0., 0., 63., 31.]),
+    ] {
+        let image = DynamicImage::ImageRgb8(RgbImage::new(width, height));
+        let first = detector.detect(&image, 1).unwrap();
+        // Zero logits give four canvas pixels per side and a center two pixels inside the content.
+        assert_eq!(first[0].bbox, expected);
+        assert_eq!(first[0].confidence, 0.5);
+    }
+}

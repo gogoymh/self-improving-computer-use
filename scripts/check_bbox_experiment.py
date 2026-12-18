@@ -121,6 +121,9 @@ if __name__ == '__main__':
         if actual != fragment:
             raise ValueError('documentation inputs differ from paired endpoint')
         from publish_wcd87 import PACKAGES
+        from render_bbox_report import render as render_details
+        if (ROOT/'measurement-details.md').read_text()!=render_details(ROOT):
+            raise ValueError('detailed report differs from measurement logs')
         from render_bbox_cards import render
         from render_wcd87 import verify_docs
         verify_docs()

@@ -42,7 +42,10 @@ def score(records, truth):
         totals['wrong_allowed']+=row['act'] and not hit
         totals['held']+=not row['act'] and not failed
         totals['failed']+=failed
-        totals['forward_passes']+=pred['forward_passes'] if pred else 0
+        if pred is not None and pred['forward_passes']!=row['model_calls']:
+            raise ValueError('reported model passes differ from actual calls')
+        totals['forward_passes']+=row['model_calls']
+        totals['ocr_calls']+=row['ocr_calls']
         proposals=[p for p in candidates if p['source']!='fallback_grid']
         best=0.
         center=False

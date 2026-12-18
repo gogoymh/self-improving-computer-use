@@ -22,7 +22,26 @@ def reject(action):
     raise ValueError('verification accepted deliberately altered evidence')
 
 
+def score_fixture():
+    from bbox_metrics import score
+    truth={key:dict(width=200,height=100,bbox_px=[98,48,100,50],role='button') for key in ('a','b','c')}
+    def row(point,source,act):
+        chosen=dict(point=point,source=source,bbox=dict(x1=.48,x2=.52,y1=.47,y2=.53))
+        return dict(candidates=[chosen],prediction=dict(selected=0,point=point,forward_passes=2,generation_ms=1.),
+                    click_px=[round(point[0]/5),round(point[1]/10)],elapsed_ms=4.,rss_bytes=4096,
+                    act=act,model_calls=2,ocr_calls=0,error=None)
+    rows={'a':row([500,500],'fallback_grid',False),'b':row([800,500],'tile_edge',True),
+          'c':dict(candidates=[],click_px=None,error='unreadable image',act=False,elapsed_ms=1.,
+                   rss_bytes=4096,model_calls=0,ocr_calls=0)}
+    observed=score(rows,truth)
+    expected={'n':3,'hits':1,'available':1,'center@48':0,'wrong_allowed':1,'held':1,'failed':1,
+              'forward_passes':4,'p95_ms':4.}
+    if {key:observed[key] for key in expected}!=expected:
+        raise ValueError('boundary, fallback, held or failure scoring changed')
+
+
 def exercise():
+    score_fixture()
     with TemporaryDirectory() as directory:
         root=Path(directory)
         weights=root/'model.safetensors'
@@ -42,7 +61,7 @@ def exercise():
             point=[500,500]
             pixel=[100,10] if arm=='selected_detector' else [101,12]
             row=dict(id=key,checkpoint=digest,detector=arms[arm].get('sha256'),act=False,elapsed_ms=1.,
-                     rss_bytes=4096,candidates=[dict(point=point)],error=None,click_px=pixel,
+                     rss_bytes=4096,model_calls=2,ocr_calls=int(arm=='screen'),candidates=[dict(point=point)],error=None,click_px=pixel,
                      prediction=dict(point=point,selected=0,proposals=1,forward_passes=2))
             sealed[arm]=write(root/(arm+'.jsonl'),row,row=True)
         write(root/'prediction-hashes.json',sealed)

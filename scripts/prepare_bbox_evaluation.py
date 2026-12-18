@@ -1,5 +1,6 @@
 """Build a private screen pool from source-provided prompts before partitioning it."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -62,23 +63,37 @@ def extract(cache):
     dest=cache/'evaluation-pool'
     dest.mkdir(exist_ok=True)
     records=[]
-    with tarfile.open(cache/'showui-images.tar.gz','r|gz') as archive:
+    def convert(key, raw, row):
+        with Image.open(io.BytesIO(raw)) as src:
+            if 'A' in src.getbands() and src.getchannel('A').getextrema()!=(255,255):
+                return None
+            image=src.convert('RGB')
+        pixels,(aspect,bits)=signature(image)
+        ident=rank('anonymous/'+key)[:24]
+        # A freshly allocated RGB raster carries no text, ICC or filename fields.
+        clean=Image.frombytes('RGB',image.size,image.tobytes())
+        clean.save(dest/(ident+'.png'),compress_level=2)
+        return dict(row,id=ident,source_id=key,source_sha256=hashlib.sha256(raw).hexdigest(),
+            rgb_sha256=pixels,width=image.width,height=image.height,aspect=aspect,dhash=f'{bits:016x}',
+            png_sha256=digest(dest/(ident+'.png')))
+    def collect(future):
+        row=future.result()
+        if row is None:
+            excluded['ambiguous_transparency']+=1
+        else:
+            records.append(row)
+    # Buffer only a handful of compressed members while workers decode independent screens.
+    with ThreadPoolExecutor(max_workers=3) as workers, tarfile.open(cache/'showui-images.tar.gz','r|gz') as archive:
+        pending=deque()
         for member in archive:
             key=member.name.removeprefix('images/')
             if key not in selected or not member.isfile():
                 continue
-            raw=archive.extractfile(member).read()
-            with Image.open(io.BytesIO(raw)) as src:
-                image=src.convert('RGB')
-            pixels,(aspect,bits)=signature(image)
-            row=selected.pop(key)
-            ident=rank('anonymous/'+key)[:24]
-            # Re-encode from pixels to strip textual and color-profile metadata.
-            clean=Image.frombytes('RGB',image.size,image.tobytes())
-            clean.save(dest/(ident+'.png'))
-            records.append(dict(row,id=ident,source_id=key,source_sha256=hashlib.sha256(raw).hexdigest(),
-                rgb_sha256=pixels,width=image.width,height=image.height,aspect=aspect,dhash=f'{bits:016x}',
-                png_sha256=hashlib.sha256((dest/(ident+'.png')).read_bytes()).hexdigest()))
+            pending.append(workers.submit(convert,key,archive.extractfile(member).read(),selected.pop(key)))
+            if len(pending)>=6:
+                collect(pending.popleft())
+        while pending:
+            collect(pending.popleft())
     excluded['missing_archive_member']=len(selected)
     (dest/'pool.jsonl').write_text(''.join(json.dumps(r,sort_keys=True)+'\n' for r in sorted(records,key=lambda r:r['id'])))
     (dest/'exclusions.json').write_text(json.dumps(excluded,sort_keys=True)+'\n')

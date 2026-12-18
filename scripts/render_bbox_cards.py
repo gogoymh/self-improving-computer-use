@@ -34,6 +34,10 @@ def render():
           'Replacement is deferred under the prespecified adoption rule.',
           '','The public weights and default action policy retain their existing behavior. '
           'The comparison covers the sampled English web screens. The interval resamples sites and describes one selected training seed.']
+    selected=metrics['selected_detector']
+    largest=max(('candidate_misses','selection_errors'),key=lambda k:selected[k])
+    label={'candidate_misses':'screens with no hittable candidate','selection_errors':'screens where selection missed an available target'}[largest]
+    rows+=['',f"The largest loss for the selected procedure was {label} ({selected[largest]}/{n})."]
     return '\n'.join(rows)+'\n'
 
 
@@ -43,13 +47,18 @@ def replace_block(path,block):
         prefix,rest=text.split(BEGIN,1)
         _,suffix=rest.split(END,1)
     else:
-        prefix=text.rstrip()+'\n\n'
-        suffix='\n'
+        if path==ROOT/'README.md':
+            head,tail=text.split('\n',1)
+            prefix=head+'\n\n'
+            suffix='\n'+tail.replace('The independent final comparison is pending. ','')
+        else:
+            prefix=text.rstrip()+'\n\n'
+            suffix='\n'
     path.write_text(prefix+BEGIN+'\n'+block+END+suffix)
 
 
 if __name__=='__main__':
     block=render()
     (ROOT/'card-results.md').write_text(block)
-    for path in (Path('README.md'),Path('artifacts/screen-bbox-v1/README.md')):
+    for path in (ROOT/'README.md',Path('README.md'),Path('artifacts/screen-bbox-v1/README.md')):
         replace_block(path,block)

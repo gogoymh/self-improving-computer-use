@@ -1,5 +1,6 @@
 """Collect the pretraining development controls, including all anchors and full OCR detection."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 import subprocess
@@ -39,9 +40,9 @@ def main(cache,report,paddle_python,paddle_dir):
         row['id']=input_['id']
         tally.update(trace_counts(row['trace'],target['bbox'],row['production']))
         traces.append(row)
-    atomic_new(report/'development-traces.jsonl',lines(traces))
+    atomic_new(report/'development-traces.jsonl.gz',gzip.compress(lines(traces),mtime=0))
     atomic_new(report/'stage-changes.json',json.dumps(tally,sort_keys=True,indent=2).encode()+b'\n')
-    diagnostic_lock=dict(archive=str(cache),truth_sha256=lock['truth_sha256'],trace_sha256=sha(report/'development-traces.jsonl'),
+    diagnostic_lock=dict(archive=str(cache),truth_sha256=lock['truth_sha256'],trace_sha256=sha(report/'development-traces.jsonl.gz'),
                          ocr_sha256=sha(root/'ocr.jsonl'),models={name:sha(root/name/'predictions.jsonl') for name,_,_ in modes})
     atomic_new(report/'diagnostics-lock.json',json.dumps(diagnostic_lock,sort_keys=True,indent=2).encode()+b'\n')
     from recount_bbox_diagnostics import recount

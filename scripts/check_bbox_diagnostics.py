@@ -1,5 +1,6 @@
 """Recount candidate losses and gains and verify the exhaustive NMS prefix."""
 from collections import Counter
+import gzip
 import json
 
 from bbox_frozen import checked_bytes
@@ -54,7 +55,7 @@ def trace_counts(trace, truth, production):
 def verify_diagnostics(root):
     lock = json.loads((root/'diagnostics-lock.json').read_bytes())
     truth = {r['id']:r for r in map(json.loads, checked_bytes(root/'dev-truth.jsonl',lock['truth_sha256']).splitlines())}
-    traces = list(map(json.loads, checked_bytes(root/'development-traces.jsonl', lock['trace_sha256']).splitlines()))
+    traces = list(map(json.loads, gzip.decompress(checked_bytes(root/'development-traces.jsonl.gz', lock['trace_sha256'])).splitlines()))
     if len(truth) != 300 or len(traces) != 300 or {r['id'] for r in traces} != truth.keys():
         raise ValueError('development traces do not cover frozen screens')
     totals = Counter()

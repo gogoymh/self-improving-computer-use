@@ -71,6 +71,9 @@ def read_closed(root):
                 raise ValueError('invalid action gate')
             if not math.isfinite(row['elapsed_ms']) or row['elapsed_ms'] < 0 or row['rss_bytes'] <= 0:
                 raise ValueError('invalid cost record')
+            if not isinstance(row['model_calls'],int) or row['model_calls']<0 or row['ocr_calls'] not in (
+                    (0,1) if arm=='screen' else (0,)):
+                raise ValueError('invalid model or OCR calls')
             if len(row['candidates']) > lock['candidate_limit']:
                 raise ValueError('candidate budget exceeded')
             if row.get('error') is None:

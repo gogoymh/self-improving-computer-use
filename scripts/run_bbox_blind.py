@@ -82,7 +82,7 @@ def run(root, pixels, arm):
             raise ValueError('detector checkpoint changed')
         command+=['--detector',str(path)]
         detector=path
-    work=root/'closed-rows'/sha(lock_path)/arm
+    work=pixels.parent/'runs'/'closed-rows'/sha(lock_path)/arm
     work.mkdir(parents=True,exist_ok=True)
     missing=[]
     sizes={}

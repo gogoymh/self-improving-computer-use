@@ -1,4 +1,5 @@
 """Independently count the two controlled selection contrasts and OCR-only recall."""
+import gzip
 import json
 import math
 import struct
@@ -17,7 +18,7 @@ def recount(report):
     truth=indexed(checked_bytes(report/'dev-truth.jsonl',lock['truth_sha256']))
     models={arm:indexed(checked_bytes(root/arm/'predictions.jsonl',digest)) for arm,digest in lock['models'].items()}
     ocr=indexed(checked_bytes(root/'ocr.jsonl',lock['ocr_sha256']))
-    traces=indexed(checked_bytes(report/'development-traces.jsonl',lock['trace_sha256']))
+    traces=indexed(gzip.decompress(checked_bytes(report/'development-traces.jsonl.gz',lock['trace_sha256'])))
     if any(rows.keys()!=truth.keys() for rows in [*models.values(),ocr,traces]):
         raise ValueError('diagnostic inputs have different coverage')
     transitions=Counter()
