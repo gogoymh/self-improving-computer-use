@@ -157,16 +157,25 @@ fn decision_verify_and_swapped_steps_keep_memory_flat_on_metal() {
         engine.model.device.synchronize().unwrap();
         metal.device().current_allocated_size()
     };
-    let gpu_before = (0..20).map(|_| step()).last().unwrap();
-    let before = sicu_core::current_footprint_bytes();
-    let gpu_after = (0..60).map(|_| step()).last().unwrap();
-    let grown = sicu_core::current_footprint_bytes() as i64 - before as i64;
+    // The footprint swings by up to 20 MiB between steps as the pool is trimmed, so compare the
+    // low points of two windows; a leak of the size the tests above guard against lifts the
+    // second one by far more.
+    let mut low = |steps: usize| {
+        (0..steps)
+            .map(|_| (step(), sicu_core::current_footprint_bytes()))
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1)))
+            .unwrap()
+    };
+    low(10);
+    let (gpu_before, before) = low(30);
+    low(40);
+    let (gpu_after, after) = low(30);
     assert!(
         gpu_after < gpu_before + (1 << 20),
-        "GPU allocation grew from {gpu_before} to {gpu_after} bytes over 60 steps"
+        "GPU allocation grew from {gpu_before} to {gpu_after} bytes"
     );
     assert!(
-        grown < 16 << 20,
-        "footprint grew {grown} bytes over 60 steps"
+        after < before + (16 << 20),
+        "footprint grew from {before} to {after} bytes"
     );
 }

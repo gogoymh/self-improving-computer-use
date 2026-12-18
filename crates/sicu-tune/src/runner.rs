@@ -101,8 +101,8 @@ pub struct TuneConfig {
     /// Layer LoRA: samples of the final evaluation, for the swapped-instruction check
     /// ([`shortcut_check`]).
     pub shortcut_final_pairs: usize,
-    /// Directory that keeps the baseline's val results between runs of the same checkpoint,
-    /// procedure, seed and samples.
+    /// Directory that keeps val results between runs of the same checkpoint, procedure, seed and
+    /// samples.
     pub val_cache_dir: Option<PathBuf>,
 }
 
@@ -533,6 +533,13 @@ fn load_lora_recipe(path: &Path, base_model: &str) -> Result<WeightEditRecipe> {
     Ok(recipe)
 }
 
+/// 64-bit FNV-1a, for names of cache files.
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 /// A cached evaluation, if `path` holds one of this checkpoint under this procedure.
 fn cached_summary(path: &Path, checkpoint: &str, procedure: &str) -> Option<ModelEvalSummary> {
     let summary: ModelEvalSummary =
@@ -625,54 +632,39 @@ impl TuneRunner {
             evaluate_all_benchmarks(&engine, data_root, &cfg.benchmarks, eval, label)
                 .map(|(summary, _)| summary)
         };
-        // Baseline val results, from the cache when it has this checkpoint and procedure.
-        let baseline_val = |name: &str, eval: &EvalConfig, label: &str| -> Result<_> {
-            let cached = match &cfg.val_cache_dir {
-                None => None,
-                Some(dir) => {
-                    let (device, _, _) = cfg.device.resolve()?;
-                    let compute = sicu_engine::accel::status_for(&device).path();
-                    let shape = format!(
-                        "{data_root:?}|{compute}|{:?}|{:?}|{}",
-                        cfg.benchmarks, cfg.max_samples_per_benchmark, cfg.seed
-                    );
-                    let hash: String = shape
-                        .bytes()
-                        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
-                            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-                        })
-                        .to_be_bytes()
-                        .iter()
-                        .map(|b| format!("{b:02x}"))
-                        .collect();
-                    Some((
-                        dir.join(format!("{name}-{hash}.json")),
-                        sicu_engine::checkpoint_fingerprint(base_model_dir)?,
-                        sicu_bench::procedure_string(eval, cfg.image_profile),
-                    ))
-                }
+        // Val results, from the cache when it has this checkpoint and procedure. A stopped run
+        // then repeats no finished evaluation.
+        let val_summary = |dir: &Path, eval: &EvalConfig, label: &str| -> Result<_> {
+            let Some(cache) = &cfg.val_cache_dir else {
+                return evaluate_with(dir, eval, label);
             };
-            if let Some((path, fingerprint, procedure)) = &cached {
-                if let Some(summary) = cached_summary(path, fingerprint, procedure) {
-                    tracing::info!("tune: baseline {name} read from {}", path.display());
-                    return Ok(summary);
-                }
-            }
-            tracing::info!(
-                "tune: evaluating baseline {} on val ({name})",
-                base_model_dir.display()
+            let (device, _, _) = cfg.device.resolve()?;
+            let fingerprint = sicu_engine::checkpoint_fingerprint(dir)?;
+            let procedure = sicu_bench::procedure_string(eval, cfg.image_profile);
+            let key = format!(
+                "{fingerprint}|{procedure}|{data_root:?}|{}|{:?}|{:?}|{}",
+                sicu_engine::accel::status_for(&device).path(),
+                cfg.benchmarks,
+                cfg.max_samples_per_benchmark,
+                cfg.seed
             );
-            let summary = evaluate_with(base_model_dir, eval, label)?;
-            if let Some((path, ..)) = &cached {
-                if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                std::fs::write(path, serde_json::to_string(&summary)?)?;
+            let path = cache.join(format!("{:016x}.json", fnv1a(&key)));
+            if let Some(mut summary) = cached_summary(&path, &fingerprint, &procedure) {
+                tracing::info!("tune: {label} read from {}", path.display());
+                summary.model_name = label.to_string();
+                return Ok(summary);
             }
+            let summary = evaluate_with(dir, eval, label)?;
+            std::fs::create_dir_all(cache)?;
+            std::fs::write(&path, serde_json::to_string(&summary)?)?;
             Ok(summary)
         };
-        let baseline_val_summary = baseline_val(
-            "val",
+        tracing::info!(
+            "tune: evaluating baseline {} on val",
+            base_model_dir.display()
+        );
+        let baseline_val_summary = val_summary(
+            base_model_dir,
             &eval_cfg(DatasetSplit::Val, false),
             &format!("{base_model} (baseline, val)"),
         )?;
@@ -759,19 +751,19 @@ impl TuneRunner {
                     sel.reject_noop(method, hypothesis, label.clone(), &check);
                     false
                 } else if check.passed {
-                    let (val, ..) =
-                        evaluate(&stage, DatasetSplit::Val, false, &format!("{label} (val)"))?;
+                    let val_cfg = eval_cfg(DatasetSplit::Val, false);
+                    let val = val_summary(&stage, &val_cfg, &format!("{label} (val)"))?;
                     let shortcut = if probe_shortcut {
                         let base = match &mut baseline_swapped {
                             Some(b) => b,
-                            none => none.insert(baseline_val(
-                                "val-swapped",
+                            none => none.insert(val_summary(
+                                base_model_dir,
                                 &swapped_cfg(),
                                 &format!("{base_model} (baseline, val, swapped)"),
                             )?),
                         };
                         let name = format!("{label} (val, swapped)");
-                        let cand = evaluate_with(&stage, &swapped_cfg(), &name)?;
+                        let cand = val_summary(&stage, &swapped_cfg(), &name)?;
                         let pct = |m: &ModelEvalSummary| m.overall_evaluated_avg_pct.unwrap_or(0.0);
                         Some(shortcut_check(
                             pct(base),

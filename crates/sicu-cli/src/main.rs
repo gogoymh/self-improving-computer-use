@@ -217,7 +217,14 @@ enum Commands {
         /// fails when its rates would be significant on this many samples
         #[arg(long, default_value_t = 0)]
         shortcut_final_pairs: usize,
-        /// Keep the baseline's val results in this directory and reuse them
+        /// Layer LoRA: keep the training state here and continue from it when the same run is
+        /// started again (needs --lora-save-epochs)
+        #[arg(long)]
+        lora_resume: Option<PathBuf>,
+        /// Layer LoRA: save the state and stop at this step (start again to continue)
+        #[arg(long, requires = "lora_resume")]
+        pause_at: Option<usize>,
+        /// Keep val results in this directory and reuse them
         #[arg(long)]
         val_cache: Option<PathBuf>,
         /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
@@ -957,6 +964,8 @@ fn main() -> Result<()> {
             lora_recipes,
             merge_scales,
             shortcut_final_pairs,
+            lora_resume,
+            pause_at,
             val_cache,
             no_test,
             benchmarks,
@@ -980,6 +989,8 @@ fn main() -> Result<()> {
                 swapped_cache,
                 checkpoints_per_epoch,
                 max_steps,
+                resume_dir: lora_resume,
+                pause_at,
                 ..Default::default()
             };
             if let Some(m) = lora_modules {

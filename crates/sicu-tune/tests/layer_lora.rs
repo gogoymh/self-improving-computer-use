@@ -450,3 +450,52 @@ fn swapped_penalty_run_saves_checkpoints_and_rejudges_them_at_merge_scales() {
         );
     }
 }
+
+/// A stopped training process continues from its saved state and ends with the same adapters.
+#[test]
+fn a_stopped_run_resumes_to_the_same_adapters() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (base, data) = (tmp.path().join("base"), tmp.path().join("data"));
+    sicu_testkit::write_checkpoint(&base, 23).unwrap();
+    let fit = write_benchmark(&data, BenchmarkId::ScreenSpotV2);
+    let manifest = tmp.path().join("split-manifest.json");
+    write_manifest(&manifest, &fit);
+    let config = |name: &str, resume: Option<&Path>| {
+        let mut cfg = lora_config(&manifest);
+        cfg.benchmarks = vec![BenchmarkId::ScreenSpotV2];
+        cfg.finetune.batch_size = 3;
+        cfg.finetune.layer.swapped_weight = 1.0;
+        cfg.finetune.layer.save_epochs_dir = Some(tmp.path().join(name));
+        cfg.finetune.layer.resume_dir = resume.map(Path::to_path_buf);
+        cfg.val_cache_dir = Some(tmp.path().join("val"));
+        cfg
+    };
+    let train = |name: &str, resume: Option<&Path>| {
+        let cfg = config(name, resume);
+        let run = TuneRunner::run(&base, &data, &tmp.path().join("out"), &cfg).unwrap();
+        let bytes = std::fs::read(tmp.path().join(name).join("epoch-2.json")).unwrap();
+        (bytes, run.layer_lora.unwrap().epochs)
+    };
+    let (straight, records) = train("straight", None);
+    let state = tmp.path().join("state");
+    assert!(train("resumed", Some(&state)).0 == straight);
+    let state_files = || std::fs::read_dir(&state).unwrap().count();
+    assert_eq!(state_files(), 2, "only the newest tensors are kept");
+
+    // Stop in the middle of the second epoch, then start the same run again.
+    let mid = tmp.path().join("mid");
+    let mut cfg = config("resumed", Some(&mid));
+    cfg.finetune.layer.pause_at = Some(17);
+    let err = TuneRunner::run(&base, &data, &tmp.path().join("out"), &cfg).unwrap_err();
+    assert!(format!("{err:#}").contains("paused at step 17"), "{err:#}");
+    let (resumed, resumed_records) = train("resumed", Some(&mid));
+    assert!(resumed == straight, "the resumed run ended elsewhere");
+    assert_eq!(resumed_records.len(), records.len());
+    for (a, b) in resumed_records.iter().zip(&records) {
+        assert_eq!(
+            (a.steps, a.decision_examples),
+            (b.steps, b.decision_examples)
+        );
+        assert!((a.mean_loss - b.mean_loss).abs() < 1e-12);
+    }
+}

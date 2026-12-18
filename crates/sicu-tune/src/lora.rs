@@ -77,6 +77,13 @@ pub struct LayerLoraSettings {
     /// exactly these steps).
     #[serde(default)]
     pub max_steps: Option<usize>,
+    /// Keep the state of the run here and continue from it when the same run is started again.
+    /// Needs `save_epochs_dir`.
+    #[serde(default)]
+    pub resume_dir: Option<PathBuf>,
+    /// Save the state and stop at this optimizer step, to continue later.
+    #[serde(default)]
+    pub pause_at: Option<usize>,
 }
 
 fn one() -> usize {
@@ -102,6 +109,8 @@ impl Default for LayerLoraSettings {
             swapped_cache: None,
             checkpoints_per_epoch: 1,
             max_steps: None,
+            resume_dir: None,
+            pause_at: None,
         }
     }
 }
@@ -593,7 +602,10 @@ pub fn train_layer_lora(
         mode.as_str()
     );
     let settings = &cfg.layer;
-    let started = Instant::now();
+    anyhow::ensure!(
+        settings.resume_dir.is_none() || settings.save_epochs_dir.is_some(),
+        "resuming a run needs a directory for its checkpoints (save_epochs_dir)"
+    );
     let engine = DecisionEngine::load(base_dir, engine_opts.clone())?;
     let fmt = crate::planner::fmt_bytes;
     tracing::info!(
@@ -715,15 +727,31 @@ pub fn train_layer_lora(
             })
             .collect())
     };
-    let mut epochs = Vec::new();
-    let mut step = 0usize;
-    let (mut max_seq, mut seq_sum, mut seq_n) = (0usize, 0usize, 0usize);
-    for (epoch, plan) in plans.iter().enumerate() {
+    // What another process must agree on to continue this run.
+    let run_key = serde_json::json!({
+        "base": crate::safety::identify_checkpoint(base_dir).unwrap_or_default(),
+        "lora": &lora_cfg,
+        "lr": lr,
+        "batch": batch,
+        "plan": plans.iter().map(Vec::len).collect::<Vec<_>>(),
+        "samples": samples.len(),
+        "warmup_frac": settings.warmup_frac,
+        "verify": (settings.verify_weight, settings.verify_negatives),
+        "swapped_weight": settings.swapped_weight,
+        "checkpoints_per_epoch": settings.checkpoints_per_epoch,
+    })
+    .to_string();
+    let mut run = match &settings.resume_dir {
+        Some(dir) => Progress::resume(dir, &run_key, &mut model, settings)?,
+        None => Progress::default(),
+    };
+    run.key = run_key;
+    let first_step = run.step;
+    let process_start = Instant::now();
+    for (epoch, plan) in plans.iter().enumerate().skip(run.epoch) {
         let epoch_start = Instant::now();
-        let (mut loss_sum, mut n_loss) = (0f64, 0usize);
-        let (mut dec_n, mut dec_ok, mut ver_n, mut ver_ok) = (0usize, 0usize, 0usize, 0usize);
-        let (mut sw_n, mut sw_active, mut sw_sum) = (0usize, 0usize, 0f64);
-        for (chunk_no, chunk) in plan.iter().enumerate() {
+        let seconds_before = run.counts.seconds;
+        for (chunk_no, chunk) in plan.iter().enumerate().skip(run.chunks_done) {
             let mut grads = model.new_grads()?;
             // Examples are built one at a time, right before their pass: a full-page screenshot
             // takes up to ~0.7 GiB to decode and mark, and a batch holding 16 of them at once
@@ -769,24 +797,24 @@ pub fn train_layer_lora(
                     Ok((input.ids.len(), out))
                 })?;
                 drop(img);
-                max_seq = max_seq.max(seq);
-                seq_sum += seq;
-                seq_n += 1;
+                run.max_seq = run.max_seq.max(seq);
+                run.seq_sum += seq;
+                run.seq_n += 1;
                 if !out.loss.is_finite() {
                     return Err(AttemptFailure::Diverged(format!(
-                        "loss is {} at step {step}",
-                        out.loss
+                        "loss is {} at step {}",
+                        out.loss, run.step
                     ))
                     .into());
                 }
                 if let Kind::Swapped { .. } = kind {
-                    sw_n += 1;
-                    sw_active += usize::from(out.loss > 0.0);
-                    sw_sum += f64::from(out.loss);
+                    run.counts.sw_n += 1;
+                    run.counts.sw_active += usize::from(out.loss > 0.0);
+                    run.counts.sw_sum += f64::from(out.loss);
                     continue;
                 }
-                loss_sum += f64::from(out.loss);
-                n_loss += 1;
+                run.counts.loss_sum += f64::from(out.loss);
+                run.counts.n_loss += 1;
                 let best = out
                     .probabilities
                     .iter()
@@ -796,12 +824,12 @@ pub fn train_layer_lora(
                 let ok = labels.contains(&best);
                 match kind {
                     Kind::Verify { .. } => {
-                        ver_n += 1;
-                        ver_ok += usize::from(ok);
+                        run.counts.ver_n += 1;
+                        run.counts.ver_ok += usize::from(ok);
                     }
                     _ => {
-                        dec_n += 1;
-                        dec_ok += usize::from(ok);
+                        run.counts.dec_n += 1;
+                        run.counts.dec_ok += usize::from(ok);
                     }
                 }
             }
@@ -809,55 +837,66 @@ pub fn train_layer_lora(
                 continue;
             }
             let opt = AdamWConfig {
-                lr: learning_rate(lr, step, total_steps, settings.warmup_frac),
+                lr: learning_rate(lr, run.step, total_steps, settings.warmup_frac),
                 ..AdamWConfig::default()
             };
             let norm = model
                 .step(&mut grads, &opt)
                 .map_err(|e| AttemptFailure::Diverged(format!("{e:#}")))?;
-            step += 1;
+            run.step += 1;
+            let step = run.step;
             guard.check(&format!("lora step {step}"))?;
             if step <= 3 {
                 tracing::info!(
-                    "lora: step {step}: max {max_seq} tokens so far, footprint {} (peak {})",
+                    "lora: step {step}: max {} tokens so far, footprint {} (peak {})",
+                    run.max_seq,
                     fmt(sicu_core::current_footprint_bytes()),
                     fmt(sicu_core::peak_footprint_bytes())
                 );
             }
             if step % 25 == 0 || step == total_steps {
-                let elapsed = started.elapsed().as_secs_f64();
+                let per_step = process_start.elapsed().as_secs_f64() / (step - first_step) as f64;
                 tracing::info!(
                     "lora: epoch {} step {step}/{total_steps} loss {:.4} decision {:.1}% verify \
                      {:.1}% swapped +{:.3} ({:.0}% active) grad_norm {norm:.3} lr {:.2e} \
                      {:.2}s/step footprint {}",
                     epoch + 1,
-                    loss_sum / n_loss.max(1) as f64,
-                    100.0 * dec_ok as f64 / dec_n.max(1) as f64,
-                    100.0 * ver_ok as f64 / ver_n.max(1) as f64,
-                    sw_sum / sw_n.max(1) as f64,
-                    100.0 * sw_active as f64 / sw_n.max(1) as f64,
+                    run.counts.loss_sum / run.counts.n_loss.max(1) as f64,
+                    100.0 * run.counts.dec_ok as f64 / run.counts.dec_n.max(1) as f64,
+                    100.0 * run.counts.ver_ok as f64 / run.counts.ver_n.max(1) as f64,
+                    run.counts.sw_sum / run.counts.sw_n.max(1) as f64,
+                    100.0 * run.counts.sw_active as f64 / run.counts.sw_n.max(1) as f64,
                     opt.lr,
-                    elapsed / step as f64,
+                    per_step,
                     crate::planner::fmt_bytes(sicu_core::current_footprint_bytes())
                 );
             }
             let epoch_end = chunk_no + 1 == plan.len();
+            run.counts.seconds = seconds_before + epoch_start.elapsed().as_secs_f64();
             if !epoch_end && !is_checkpoint(chunk_no + 1, plan.len(), settings) {
+                let pause = settings.pause_at == Some(step);
+                if step % STATE_EVERY == 0 || pause {
+                    run.chunks_done = chunk_no + 1;
+                    run.save(settings, &model)?;
+                }
+                anyhow::ensure!(!pause, "lora: paused at step {step}");
                 continue;
             }
             let record = LoraEpoch {
                 epoch: epoch + 1,
-                mean_loss: loss_sum / n_loss.max(1) as f64,
-                decision_examples: dec_n,
-                decision_accuracy_pct: 100.0 * dec_ok as f64 / dec_n.max(1) as f64,
-                verify_examples: ver_n,
-                verify_accuracy_pct: 100.0 * ver_ok as f64 / ver_n.max(1) as f64,
-                swapped_examples: sw_n,
-                swapped_active: sw_active,
-                swapped_mean_penalty: sw_sum / sw_n.max(1) as f64,
+                mean_loss: run.counts.loss_sum / run.counts.n_loss.max(1) as f64,
+                decision_examples: run.counts.dec_n,
+                decision_accuracy_pct: 100.0 * run.counts.dec_ok as f64
+                    / run.counts.dec_n.max(1) as f64,
+                verify_examples: run.counts.ver_n,
+                verify_accuracy_pct: 100.0 * run.counts.ver_ok as f64
+                    / run.counts.ver_n.max(1) as f64,
+                swapped_examples: run.counts.sw_n,
+                swapped_active: run.counts.sw_active,
+                swapped_mean_penalty: run.counts.sw_sum / run.counts.sw_n.max(1) as f64,
                 steps: step,
                 epoch_end,
-                seconds: epoch_start.elapsed().as_secs_f64(),
+                seconds: run.counts.seconds,
                 ops: to_ops(&model)?,
             };
             if let Some(dir) = &settings.save_epochs_dir {
@@ -876,7 +915,14 @@ pub fn train_layer_lora(
                 record.swapped_mean_penalty,
                 record.swapped_examples
             );
-            epochs.push(record);
+            run.records.push(record);
+            run.chunks_done = chunk_no + 1;
+            if epoch_end {
+                run.epoch = epoch + 1;
+                run.chunks_done = 0;
+                run.counts = Counts::default();
+            }
+            run.save(settings, &model)?;
         }
     }
     let peak = sicu_core::peak_footprint_bytes();
@@ -885,7 +931,7 @@ pub fn train_layer_lora(
         mode,
         &crate::planner::TrainShape {
             weight_bytes: engine.model.dtype.size_in_bytes() as u64,
-            seq_len: max_seq as u64,
+            seq_len: run.max_seq as u64,
             batch: batch as u64,
             samples: samples.len() as u64,
             lora_rank: lora_cfg.rank as u64,
@@ -895,9 +941,10 @@ pub fn train_layer_lora(
         },
     )?;
     tracing::info!(
-        "lora: peak {} vs planner estimate {} at {max_seq} tokens ({:+.1}%)",
+        "lora: peak {} vs planner estimate {} at {} tokens ({:+.1}%)",
         fmt(peak),
         fmt(estimated),
+        run.max_seq,
         100.0 * (estimated as f64 - peak as f64) / peak.max(1) as f64
     );
     Ok(LayerLoraOutput {
@@ -915,15 +962,123 @@ pub fn train_layer_lora(
         examples_per_epoch,
         swapped_per_epoch,
         swapped_excluded,
-        max_seq_len: max_seq,
-        mean_seq_len: seq_sum as f64 / seq_n.max(1) as f64,
+        max_seq_len: run.max_seq,
+        mean_seq_len: run.seq_sum as f64 / run.seq_n.max(1) as f64,
         device: engine.device_name.clone(),
         dtype: format!("{:?}", engine.model.dtype).to_lowercase(),
-        seconds: started.elapsed().as_secs_f64(),
+        seconds: run.train_seconds(),
         peak_bytes: peak,
         estimated_peak_bytes: estimated,
-        epochs,
+        epochs: run.records,
     })
+}
+
+/// Optimizer steps between two saves of the resume state.
+const STATE_EVERY: usize = 10;
+const STATE_FILE: &str = "state.json";
+
+/// Counts of one epoch so far.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Counts {
+    loss_sum: f64,
+    n_loss: usize,
+    dec_n: usize,
+    dec_ok: usize,
+    ver_n: usize,
+    ver_ok: usize,
+    sw_n: usize,
+    sw_active: usize,
+    sw_sum: f64,
+    seconds: f64,
+}
+
+/// Where a run is. Saved with the adapters and the optimizer state, so a training process that
+/// was stopped (a reboot, a memory guard) continues from its last saved step.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Progress {
+    key: String,
+    epoch: usize,
+    chunks_done: usize,
+    step: usize,
+    max_seq: usize,
+    seq_sum: usize,
+    seq_n: usize,
+    counts: Counts,
+    records: Vec<LoraEpoch>,
+    /// File with the tensors of `step`, next to [`STATE_FILE`].
+    tensors: String,
+}
+
+impl Progress {
+    /// Training time over every process that worked on the run.
+    fn train_seconds(&self) -> f64 {
+        let done: f64 = self
+            .records
+            .iter()
+            .filter(|r| r.epoch_end)
+            .map(|r| r.seconds)
+            .sum();
+        done + self.counts.seconds
+    }
+
+    /// The saved state of the same run in `dir`, with `model` set to it, or a fresh start.
+    fn resume(
+        dir: &Path,
+        key: &str,
+        model: &mut LoraModel<'_>,
+        settings: &LayerLoraSettings,
+    ) -> Result<Self> {
+        let path = dir.join(STATE_FILE);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Ok(Self::default());
+        };
+        let mut state: Self = serde_json::from_str(&text)
+            .with_context(|| format!("{} is no training state", path.display()))?;
+        anyhow::ensure!(
+            state.key == key,
+            "{} belongs to a run with other settings; remove it to start over",
+            path.display()
+        );
+        model.load_state(&dir.join(&state.tensors))?;
+        for record in &mut state.records {
+            let dir = settings
+                .save_epochs_dir
+                .as_deref()
+                .context("resuming needs the directory of the saved checkpoints")?;
+            let path = dir.join(format!("{}.json", recipe_name(record)));
+            let recipe: crate::ir::WeightEditRecipe = serde_json::from_str(
+                &std::fs::read_to_string(&path)
+                    .with_context(|| format!("failed to read {}", path.display()))?,
+            )?;
+            record.ops = recipe.ops;
+        }
+        tracing::info!(
+            "lora: resumed at step {} from {}",
+            state.step,
+            dir.display()
+        );
+        Ok(state)
+    }
+
+    fn save(&mut self, settings: &LayerLoraSettings, model: &LoraModel<'_>) -> Result<()> {
+        let Some(dir) = &settings.resume_dir else {
+            return Ok(());
+        };
+        std::fs::create_dir_all(dir)?;
+        // The tensors go to a new file first; the state file switches to it in one rename.
+        let old = std::mem::replace(
+            &mut self.tensors,
+            format!("state-{}.safetensors", self.step),
+        );
+        model.save_state(&dir.join(&self.tensors))?;
+        let tmp = dir.join("state.json.partial");
+        std::fs::write(&tmp, serde_json::to_string(self)?)?;
+        std::fs::rename(&tmp, dir.join(STATE_FILE))?;
+        if !old.is_empty() && old != self.tensors {
+            let _ = std::fs::remove_file(dir.join(old));
+        }
+        Ok(())
+    }
 }
 
 /// Cut a plan into optimizer steps of `batch` decision and verify examples. A swapped prompt goes
@@ -981,12 +1136,12 @@ fn base_swapped_log_probs(
         return Ok(SwappedBase::default());
     }
     let key = format!(
-        "{}|{}|{:?}|{}|som={use_som}|{}",
+        "{}|{}|{:?}|{}|som={use_som}|{:?}",
         sicu_engine::checkpoint_fingerprint(base_dir)?,
         engine.device_name,
         engine.model.dtype,
         sicu_engine::accel::status_for(&engine.model.device).path(),
-        format!("{:?}", engine.image_profile),
+        engine.image_profile,
     );
     let path = settings.swapped_cache.as_deref();
     let mut base = SwappedBase::load(path, key);
@@ -1023,6 +1178,14 @@ fn base_swapped_log_probs(
     Ok(base)
 }
 
+fn recipe_name(record: &LoraEpoch) -> String {
+    if record.epoch_end {
+        format!("epoch-{}", record.epoch)
+    } else {
+        format!("epoch-{}-step-{}", record.epoch, record.steps)
+    }
+}
+
 /// Write one checkpoint's adapters as a recipe that `sicu tune_apply` merges into `base_dir`.
 fn save_epoch_recipe(
     dir: &Path,
@@ -1030,11 +1193,7 @@ fn save_epoch_recipe(
     mode: TuneMode,
     record: &LoraEpoch,
 ) -> Result<()> {
-    let name = if record.epoch_end {
-        format!("epoch-{}", record.epoch)
-    } else {
-        format!("epoch-{}-step-{}", record.epoch, record.steps)
-    };
+    let name = recipe_name(record);
     std::fs::create_dir_all(dir)?;
     let base_model = crate::safety::identify_checkpoint(base_dir).unwrap_or_default();
     let recipe = crate::ir::WeightEditRecipe::new(

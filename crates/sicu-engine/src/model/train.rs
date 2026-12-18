@@ -821,6 +821,50 @@ impl<'m> LoraModel<'m> {
         Ok(())
     }
 
+    /// Save the adapters and the optimizer state, to continue training in another process.
+    pub fn save_state(&self, path: &std::path::Path) -> Result<()> {
+        let mut tensors = HashMap::new();
+        for (i, ad) in self.adapters.iter().enumerate() {
+            tensors.insert(format!("{i}.a"), ad.a.as_tensor().clone());
+            tensors.insert(format!("{i}.b"), ad.b.as_tensor().clone());
+        }
+        for (k, mom) in self.moments.iter().enumerate() {
+            tensors.insert(format!("{k}.m"), mom.m.clone());
+            tensors.insert(format!("{k}.v"), mom.v.clone());
+        }
+        let steps = Tensor::new(&[self.steps as i64], &Device::Cpu)?;
+        tensors.insert("steps".into(), steps);
+        candle_core::safetensors::save(&tensors, path)?;
+        Ok(())
+    }
+
+    /// Continue from [`Self::save_state`] of the same configuration.
+    pub fn load_state(&mut self, path: &std::path::Path) -> Result<()> {
+        self.release()?;
+        let tensors = candle_core::safetensors::load(path, &self.model.device)?;
+        let get = |name: String| {
+            tensors
+                .get(&name)
+                .with_context(|| format!("{} has no {name}", path.display()))
+        };
+        for (i, ad) in self.adapters.iter().enumerate() {
+            ad.a.set(get(format!("{i}.a"))?)?;
+            ad.b.set(get(format!("{i}.b"))?)?;
+        }
+        for (k, mom) in self.moments.iter_mut().enumerate() {
+            let (m, v) = (get(format!("{k}.m"))?, get(format!("{k}.v"))?);
+            anyhow::ensure!(
+                m.shape() == mom.m.shape() && v.shape() == mom.v.shape(),
+                "optimizer state {k} of {} has another shape",
+                path.display()
+            );
+            (mom.m, mom.v) = (m.clone(), v.clone());
+        }
+        let steps = get("steps".into())?.to_device(&Device::Cpu)?;
+        self.steps = steps.to_vec1::<i64>()?.first().copied().unwrap_or(0) as u64;
+        Ok(())
+    }
+
     /// Set every `B` to small random values (tests: an untrained adapter has zero effect).
     pub fn randomize_b(&self, scale: f32, seed: u64) -> Result<()> {
         let mut rng = Rng::new(seed);
