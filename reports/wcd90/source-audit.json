@@ -1,0 +1,16 @@
+{
+  "screenparse_first_shard": {
+    "boxes": 17775,
+    "distinct_urls": 1000,
+    "interactable": 8689,
+    "out_of_bounds_interactable": 252,
+    "screens": 1000,
+    "sha256": "feee2590a33362497f8100c8ff9d49acc45a60a2f656b30276f96c52952216cc"
+  },
+  "showui_web_metadata": {
+    "missing_box_or_instruction": 330,
+    "normalized_box_instruction_pairs": 598856,
+    "screens": 21988,
+    "sha256": "f1fb300ef9a46a10f4adf7d160b014bfb90c9544d888b24ef0d16513aede13b0"
+  }
+}
