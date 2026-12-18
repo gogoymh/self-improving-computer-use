@@ -1,5 +1,7 @@
 """Reject any cross-split edge, including indirect leakage through a third screen."""
+import gzip
 import json
+from pathlib import Path
 import math
 import re
 from collections import defaultdict
@@ -49,7 +51,7 @@ def audit(rows):
 def verify_data(report):
     lock = json.loads((report / 'data-lock.json').read_bytes())
     rows = []
-    for split in ('history', 'train', 'dev', 'test'):
+    for split in ('train', 'dev', 'test'):
         data = checked_bytes(report / f'{split}-identities.jsonl', lock['identity_sha256'][split])
         for line in data.splitlines():
             row = json.loads(line)
@@ -59,6 +61,30 @@ def verify_data(report):
     counts = audit(rows)
     if counts != lock['counts'] or counts.get('train') != 10000 or counts.get('dev') != 300:
         raise ValueError('incomplete frozen split')
-    if counts.get('test', 0) != lock['power']['frozen_screens'] or not counts.get('history'):
+    if counts.get('test', 0) != lock['power']['frozen_screens']:
         raise ValueError('incomplete history or power lock')
+    from partition_bbox_screens import SimilarityIndex
+    history=json.loads(gzip.decompress(checked_bytes(report/'historical-inventory.json.gz',lock['history_sha256'])))
+    if history['audit']['historical_manifest_missing'] or not history['ids'] or not history['pixels']:
+        raise ValueError('incomplete historical catalog')
+    index=SimilarityIndex()
+    ids=set(history['ids'])
+    raw=set(history['raw'])
+    for key,(ratio,bits) in history['pixels'].items():
+        index.add(ratio,bits,key)
+    for row in rows:
+        if row['split']=='train':
+            continue
+        if row['id'] in ids or row['source_sha256'] in raw or row['rgb_sha256'] in history['pixels'] or index.matches(row['aspect'],int(row['dhash'],16)):
+            raise ValueError('historical overlap')
+    archive=Path(lock['archive']).expanduser()
+    datasets={a:json.loads(checked_bytes(archive/'training'/(a+'.json'),lock['training_inputs'][a]))['images'] for a in 'ABCD'}
+    if [len(datasets[a]) for a in 'ABCD']!=[2000,2000,2000,10000] or datasets['C']!=datasets['D'][:2000]:
+        raise ValueError('training cohorts are not nested')
+    for a,b,c in zip(datasets['A'],datasets['B'],datasets['C']):
+        if len(a['boxes'])!=1 or a['boxes'][0] not in b['boxes'] or b['boxes']!=c['boxes'] or not a['image']==b['image']==c['image']:
+            raise ValueError('invalid annotation comparison')
+    decisions=json.loads(checked_bytes(report/'background-decisions.json',lock['review_sha256']))
+    if len(decisions)<200 or not any(r['decision']=='background' and r['reason'].strip() for r in decisions.values()):
+        raise ValueError('missing reviewed background evidence')
     return counts

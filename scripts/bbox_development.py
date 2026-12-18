@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import shutil
 
 from bbox_frozen import checked_bytes, indexed
 from bbox_metrics import score
@@ -33,7 +34,12 @@ def freeze(cache, report):
     report.mkdir(exist_ok=True,parents=True)
     atomic_new(cache/'development-inputs.jsonl',lines(inputs))
     atomic_new(report/'dev-truth.jsonl',lines(truth))
-    binary=Path('target/release/examples/bbox_evaluate').resolve()
+    built=Path('target/release/examples/bbox_evaluate').resolve()
+    binary=(cache/'runs'/('bbox-evaluate-'+sha(built))).resolve()
+    if not binary.exists():
+        shutil.copy2(built,binary)
+    if sha(binary)!=sha(built):
+        raise ValueError('archived binary differs from build')
     selector=Path('artifacts/v1').resolve()
     baseline=json.loads(Path('reports/wcd87/lock.json').read_bytes())
     model_files=dict(baseline['v1']['files'])
