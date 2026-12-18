@@ -62,7 +62,7 @@ def verify_data(report):
     counts = audit(rows)
     if counts != lock["counts"] or counts.get("train") != 10000 or counts.get("dev") != 300:
         raise ValueError("incomplete frozen split")
-    if counts.get("test", 0) != lock["power"]["frozen_screens"]:
+    if not 0 < lock["power"]["frozen_screens"] <= counts.get("test", 0):
         raise ValueError("incomplete history or power lock")
     from partition_bbox_screens import SimilarityIndex
 
@@ -91,6 +91,31 @@ def verify_data(report):
     archive = Path(lock["archive"]).expanduser()
     from run_bbox_blind import sha
 
+    from freeze_bbox_data import power_for
+
+    if (
+        sha(archive / "test-pool-private.jsonl") != lock["reserve_sha256"]
+        or sha(archive / "dev-private.jsonl") != lock["private_dev_sha256"]
+    ):
+        raise ValueError("pretraining evaluation reserve or development catalog changed")
+    if power_for(archive, report, archive / "diagnostics/tuned/predictions.jsonl") != lock["power"]:
+        raise ValueError("pretraining power estimate differs from development outcomes")
+    final_lock = report / "test-lock.json"
+    if final_lock.exists():
+        final = json.loads(final_lock.read_bytes())
+        arm, seed = final["winner"]
+        expected = power_for(archive, report, report / "development" / f"{arm}-{seed}.jsonl")
+        if expected != final["power"] or expected["powered"] != final["powered"]:
+            raise ValueError("final power estimate differs from selected detector versus Tile")
+        reserve = [
+            json.loads(s)["id"] for s in (archive / "test-pool-private.jsonl").read_bytes().splitlines()
+        ]
+        observed = [
+            json.loads(s)["id"]
+            for s in checked_bytes(report / "inputs.jsonl", final["inputs_sha256"]).splitlines()
+        ]
+        if observed != reserve[: expected["frozen_screens"]]:
+            raise ValueError("wrong final test IDs or ordering")
     source = json.loads((report / "training-source.json").read_bytes())
     if sha(archive / "training/identities.jsonl") != source["identity_sha256"]:
         raise ValueError("training identity inventory changed")

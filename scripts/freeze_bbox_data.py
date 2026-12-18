@@ -1,4 +1,4 @@
-"""Seal identity catalogs, audited labels, and the powered final denominator."""
+"""Seal the eligible reserve and training data before fitting any primary model."""
 
 import argparse
 import gzip
@@ -12,16 +12,16 @@ from bbox_frozen import indexed
 from run_bbox_blind import atomic_new, sha
 
 
-def main(cache, report):
+def power_for(cache, report, prediction_file):
     dev = rows(cache / "dev-private.jsonl")
     pool = rows(cache / "test-pool-private.jsonl")
     truth = indexed((report / "dev-truth.jsonl").read_bytes())
     if {r["id"] for r in dev} != truth.keys():
         raise ValueError("development truth changed")
 
-    def outcomes(name):
+    def outcomes(path):
         result = {}
-        records = indexed((cache / "diagnostics" / name / "predictions.jsonl").read_bytes())
+        records = indexed(path.read_bytes())
         if records.keys() != truth.keys():
             raise ValueError("incomplete development power inputs")
         for key, row in records.items():
@@ -32,8 +32,18 @@ def main(cache, report):
             )
         return result
 
-    power = plan({r["id"]: r["cluster"] for r in dev}, outcomes("tuned"), outcomes("tile"), pool)
-    test = pool[: power["frozen_screens"]]
+    return plan(
+        {r["id"]: r["cluster"] for r in dev},
+        outcomes(prediction_file),
+        outcomes(cache / "diagnostics/tile/predictions.jsonl"),
+        pool,
+    )
+
+
+def main(cache, report):
+    dev = rows(cache / "dev-private.jsonl")
+    test = rows(cache / "test-pool-private.jsonl")
+    power = power_for(cache, report, cache / "diagnostics/tuned/predictions.jsonl")
     history = json.loads((cache / "history.json").read_bytes())
     for split in ("dev", "test"):
         for r in rows(Path("reports/wcd87") / (split + ".jsonl")):
@@ -53,6 +63,33 @@ def main(cache, report):
         )
         atomic_new(report / f"{split}-identities.jsonl", body)
         catalogs[split] = sha(report / f"{split}-identities.jsonl")
+    lock = dict(
+        identity_sha256=catalogs,
+        history_sha256=sha(report / "historical-inventory.json.gz"),
+        counts=dict(train=len(train), dev=len(dev), test=len(test)),
+        power=power,
+        dev_truth_sha256=sha(report / "dev-truth.jsonl"),
+        reserve_sha256=sha(cache / "test-pool-private.jsonl"),
+        private_dev_sha256=sha(cache / "dev-private.jsonl"),
+        archive=str(cache),
+        training_inputs={a: sha(cache / "training" / (a + ".json")) for a in "ABCD"},
+        review_sha256=sha(report / "background-decisions.json"),
+        candidate_review_sha256=sha(cache / "review/candidates.json"),
+        random_sample_sha256=sha(cache / "training/review-sample.json"),
+        partition_sha256=sha(cache / "partition-audit.json"),
+        sources_sha256=sha(report / "source-audit.json"),
+    )
+    atomic_new(report / "data-lock.json", json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n")
+
+
+def fix_test_size(cache, report, selected):
+    data = json.loads((report / "data-lock.json").read_bytes())
+    pool_path = cache / "test-pool-private.jsonl"
+    if sha(pool_path) != data["reserve_sha256"]:
+        raise ValueError("test reserve changed after training")
+    measured = report / "development" / f"{selected[0]}-{selected[1]}.jsonl"
+    power = power_for(cache, report, measured)
+    test = rows(pool_path)[: power["frozen_screens"]]
     inputs = [dict(id=r["id"], instruction=r["instruction"], png_sha256=r["png_sha256"]) for r in test]
     answers = [
         dict(
@@ -76,24 +113,12 @@ def main(cache, report):
     ]
     atomic_new(report / "inputs.jsonl", lines(public_inputs))
     atomic_new(report / "truth.jsonl", lines(answers))
-    lock = dict(
-        identity_sha256=catalogs,
-        history_sha256=sha(report / "historical-inventory.json.gz"),
-        counts=dict(train=len(train), dev=len(dev), test=len(test)),
+    return dict(
         power=power,
-        dev_truth_sha256=sha(report / "dev-truth.jsonl"),
         inputs_sha256=sha(report / "inputs.jsonl"),
         truth_sha256=sha(report / "truth.jsonl"),
-        archive=str(cache),
         private_inputs_sha256=sha(cache / "test-inputs.jsonl"),
-        training_inputs={a: sha(cache / "training" / (a + ".json")) for a in "ABCD"},
-        review_sha256=sha(report / "background-decisions.json"),
-        candidate_review_sha256=sha(cache / "review/candidates.json"),
-        random_sample_sha256=sha(cache / "training/review-sample.json"),
-        partition_sha256=sha(cache / "partition-audit.json"),
-        sources_sha256=sha(report / "source-audit.json"),
     )
-    atomic_new(report / "data-lock.json", json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n")
 
 
 if __name__ == "__main__":

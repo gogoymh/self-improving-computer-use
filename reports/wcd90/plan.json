@@ -98,7 +98,7 @@
     "power": 0.8,
     "absolute_difference": 0.05,
     "minimum_test_screens": 1200,
-    "reestimate": "Estimate disagreement and nonnegative cluster ICC from tuned versus Tile on development. Use observed unequal cluster sizes; withhold adoption if the final reserve falls short."
+    "reestimate": "Estimate tuned\u2013Tile disagreement before primary training and freeze the ordered eligible reserve. After representative selection, use selected detector\u2013Tile development disagreements and nonnegative cluster ICC to fix the final test prefix. Withhold adoption if the available reserve falls short."
   },
   "timing": {
     "device": "Apple Metal public BF16 selector; CPU proposal detectors; four Rust threads",

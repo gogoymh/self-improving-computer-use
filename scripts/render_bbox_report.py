@@ -13,11 +13,11 @@ def render(report):
     data = json.loads((report / "data-lock.json").read_bytes())
     runs = json.loads((report / "training.json").read_bytes())
     controls = json.loads((report / "diagnostic-controls.json").read_bytes())
-    power = data["power"]
+    power = lock["power"]
     lines = [
         "# WCD-90 measured details",
         "",
-        f"Development used {data['counts']['dev']} screens. The observed tuned–Tile disagreement was "
+        f"Development used {data['counts']['dev']} screens. The observed selected detector–Tile disagreement was "
         f"{power['development_discordance']:.3f}. The estimated within-cluster correlation was "
         f"{power['icc']:.3f}, with design effect {power['design_effect']:.3f}. The resulting sample "
         f"target was {power['required_screens']} screens and {power['required_groups']} clusters. "

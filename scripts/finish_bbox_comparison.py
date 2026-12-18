@@ -7,6 +7,7 @@ import subprocess
 
 from bbox_frozen import ARMS, checked_bytes, indexed, paired_endpoint
 from bbox_metrics import score
+from freeze_bbox_data import fix_test_size
 from check_bbox_runs import verify_training
 from check_bbox_splits import verify_data
 from run_bbox_blind import atomic_new, run, sha
@@ -16,7 +17,7 @@ def lock_test(cache, report):
     verify_data(report)
     selected = verify_training(report)["winner"]
     spec = json.loads((report / "development-lock.json").read_bytes())
-    data = json.loads((report / "data-lock.json").read_bytes())
+    data = fix_test_size(cache, report, selected)
     arms = {}
     for arm, path in [
         (
@@ -44,6 +45,7 @@ def lock_test(cache, report):
         inputs_sha256=data["inputs_sha256"],
         truth_sha256=data["truth_sha256"],
         private_inputs_sha256=data["private_inputs_sha256"],
+        power=data["power"],
         powered=data["power"]["powered"],
         measurement_order=["initial", "tile", "screen", "tuned", "selected_detector"],
         threads=4,
