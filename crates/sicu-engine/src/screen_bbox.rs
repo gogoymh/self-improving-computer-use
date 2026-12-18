@@ -51,6 +51,22 @@ struct Example {
     image: PathBuf,
     coverage: Coverage,
     boxes: Vec<Label>,
+    review: Option<Review>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Review {
+    background: Vec<Background>,
+    ignore: Vec<[f32; 4]>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Background {
+    bbox: [f32; 4],
+    reason: String,
+    source: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -72,7 +88,10 @@ impl Dataset {
         let mut dataset: Self = serde_json::from_reader(BufReader::new(File::open(path)?))
             .with_context(|| format!("invalid screen box dataset {}", path.display()))?;
         ensure!(
-            dataset.schema == "sicu-screen-bbox/1",
+            matches!(
+                dataset.schema.as_str(),
+                "sicu-screen-bbox/1" | "sicu-screen-bbox/2"
+            ),
             "unknown screen box dataset schema"
         );
         ensure!(
@@ -81,10 +100,40 @@ impl Dataset {
         );
         let root = path.parent().unwrap_or_else(|| Path::new("."));
         for row in &mut dataset.images {
+            ensure!(
+                row.review.is_some() == (dataset.schema == "sicu-screen-bbox/2"),
+                "review must be supplied only for schema 2"
+            );
+            if let Some(review) = &row.review {
+                let mut occupied = Vec::new();
+                for b in &review.background {
+                    ensure!(
+                        !b.reason.trim().is_empty() && !b.source.trim().is_empty(),
+                        "background needs a reason and source"
+                    );
+                    let rect = bbox_from_1000(b.bbox).map_err(anyhow::Error::msg)?;
+                    ensure!(!occupied.contains(&b.bbox), "duplicate background");
+                    occupied.push(b.bbox);
+                    for other in row.boxes.iter().map(|l| &l.bbox).chain(&review.ignore) {
+                        ensure!(
+                            rect.iou(bbox_from_1000(*other).map_err(anyhow::Error::msg)?) == 0.,
+                            "conflicting background annotation"
+                        );
+                    }
+                }
+                for b in &review.ignore {
+                    bbox_from_1000(*b).map_err(anyhow::Error::msg)?;
+                }
+            }
             ensure!(!row.image.as_os_str().is_empty(), "empty image path");
             row.image = root.join(&row.image);
             ensure!(
-                row.coverage == Coverage::Exhaustive || !row.boxes.is_empty(),
+                row.coverage == Coverage::Exhaustive
+                    || !row.boxes.is_empty()
+                    || row
+                        .review
+                        .as_ref()
+                        .is_some_and(|r| !r.background.is_empty()),
                 "partial image {} has no approved boxes",
                 row.image.display()
             );
@@ -285,8 +334,12 @@ impl ScreenBbox {
                         .iter()
                         .map(|label| bbox_from_1000(label.bbox).map_err(anyhow::Error::msg))
                         .collect::<Result<Vec<_>>>()?;
-                    let supervision =
-                        Supervision::match_anchors(propose(&image), &labels, example.coverage);
+                    let supervision = Supervision::match_anchors(
+                        propose(&image),
+                        &labels,
+                        example.coverage,
+                        example.review.as_ref(),
+                    )?;
                     if supervision.anchors.is_empty() {
                         return Ok(());
                     }
@@ -445,7 +498,22 @@ struct Supervision {
 }
 
 impl Supervision {
-    fn match_anchors(anchors: Vec<Rect>, labels: &[Rect], coverage: Coverage) -> Self {
+    fn match_anchors(
+        anchors: Vec<Rect>,
+        labels: &[Rect],
+        coverage: Coverage,
+        review: Option<&Review>,
+    ) -> Result<Self> {
+        let mut background = Vec::new();
+        let mut ignored = Vec::new();
+        if let Some(r) = review {
+            for b in &r.background {
+                background.push(bbox_from_1000(b.bbox).map_err(anyhow::Error::msg)?);
+            }
+            for b in &r.ignore {
+                ignored.push(bbox_from_1000(*b).map_err(anyhow::Error::msg)?);
+            }
+        }
         let mut result = Self {
             anchors: Vec::new(),
             confidences: Vec::new(),
@@ -454,6 +522,9 @@ impl Supervision {
             positives: 0,
         };
         for anchor in anchors {
+            if ignored.iter().any(|&r| anchor.iou(r) > 0.) {
+                continue;
+            }
             let best = labels
                 .iter()
                 .map(|&label| (anchor.iou(label), label))
@@ -464,14 +535,19 @@ impl Supervision {
                 result.deltas.extend(encode(anchor, label));
                 result.mask.push(1.);
                 result.positives += 1;
-            } else if coverage == Coverage::Exhaustive && best.is_none_or(|(iou, _)| iou < 0.05) {
+            } else if (review.is_none() && coverage == Coverage::Exhaustive
+                || background.iter().any(|r| {
+                    r.x1 <= anchor.x1 && r.y1 <= anchor.y1 && r.x2 >= anchor.x2 && r.y2 >= anchor.y2
+                }))
+                && best.is_none_or(|(iou, _)| iou < 0.05)
+            {
                 result.anchors.push(anchor);
                 result.confidences.push(0.);
                 result.deltas.extend([0.; 4]);
                 result.mask.push(0.);
             }
         }
-        result
+        Ok(result)
     }
 
     fn loss(&self, output: &Tensor) -> Result<Tensor> {
