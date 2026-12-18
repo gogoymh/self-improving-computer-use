@@ -8,7 +8,7 @@ use sicu_core::coords::NormalizedBBox;
 use sicu_core::prompt::DecisionQuestion;
 use sicu_core::types::{BenchmarkId, CandidateBox, DatasetSplit, EvalSample};
 use sicu_engine::{
-    DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel,
+    DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel, OptimizerKind,
 };
 use sicu_tune::{
     apply_edit_cow, apply_recipe_cow, CheckpointEdit, FinetuneConfig, Strategy, TargetFile,
@@ -497,5 +497,53 @@ fn a_stopped_run_resumes_to_the_same_adapters() {
             (b.steps, b.decision_examples)
         );
         assert!((a.mean_loss - b.mean_loss).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn muon_exports_step_metrics_when_paused_at_a_checkpoint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("base");
+    let data = tmp.path().join("data");
+    let out = tmp.path().join("out");
+    let epochs = tmp.path().join("epochs");
+    let manifest = tmp.path().join("split-manifest.json");
+    sicu_testkit::write_checkpoint(&base, 23).unwrap();
+    let fit = write_benchmark(&data, BenchmarkId::ScreenSpotV2);
+    write_manifest(&manifest, &fit);
+
+    let mut cfg = lora_config(&manifest);
+    cfg.benchmarks = vec![BenchmarkId::ScreenSpotV2];
+    cfg.finetune.epochs = 1;
+    cfg.finetune.layer.optimizer = OptimizerKind::Muon.config();
+    cfg.finetune.layer.max_steps = Some(2);
+    cfg.finetune.layer.checkpoints_per_epoch = 2;
+    cfg.finetune.layer.pause_at = Some(1);
+    cfg.finetune.layer.save_epochs_dir = Some(epochs.clone());
+    cfg.finetune.layer.resume_dir = Some(tmp.path().join("state"));
+
+    let err = TuneRunner::run(&base, &data, &out, &cfg).unwrap_err();
+    assert!(format!("{err:#}").contains("paused at step 1"), "{err:#}");
+    assert!(epochs.join("epoch-1-step-1.json").is_file());
+
+    cfg.finetune.layer.pause_at = None;
+    let run = TuneRunner::run(&base, &data, &out, &cfg).unwrap();
+    let records = &run.layer_lora.unwrap().epochs;
+    assert_eq!(records.len(), 2);
+    assert_eq!((records[0].steps, records[1].steps), (1, 2));
+    assert!(epochs.join("epoch-1.json").is_file());
+
+    let step_log = std::fs::read_to_string(epochs.join("steps.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = step_log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row["step"], index + 1);
+        assert_eq!(row["optimizer"], "muon");
+        assert!(row["step_loss"].as_f64().unwrap().is_finite());
+        assert!(row["step_seconds"].as_f64().unwrap() > 0.0);
+        assert!(row["peak_bytes"].as_u64().unwrap() >= row["footprint_bytes"].as_u64().unwrap());
     }
 }

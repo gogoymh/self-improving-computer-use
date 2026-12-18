@@ -89,6 +89,7 @@ fn dry_run(base: &Path, out: &Path) -> PublishVerification {
         repo_id: REPO.into(),
         license: "apache-2.0".into(),
         report_path: None,
+        comparison_report_path: None,
         dry_run: true,
         commit_message: None,
     })
@@ -206,6 +207,7 @@ fn a_broken_report_is_an_error_not_an_empty_card() {
         repo_id: REPO.into(),
         license: "apache-2.0".into(),
         report_path: Some(report),
+        comparison_report_path: None,
         dry_run: true,
         commit_message: None,
     };

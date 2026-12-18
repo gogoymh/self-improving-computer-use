@@ -505,6 +505,9 @@ enum Commands {
         license: String,
         #[arg(long)]
         report: Option<PathBuf>,
+        /// Original v2 report supplying the comparison arms for a LoRA release.
+        #[arg(long)]
+        comparison_report: Option<PathBuf>,
         #[arg(long, default_value_t = false)]
         dry_run: bool,
         /// Hub commit message of the upload.
@@ -2017,6 +2020,7 @@ fn main() -> Result<()> {
             repo_id,
             license,
             report,
+            comparison_report,
             dry_run,
             commit_message,
         } => {
@@ -2026,6 +2030,7 @@ fn main() -> Result<()> {
                 repo_id,
                 license,
                 report_path: report,
+                comparison_report_path: comparison_report,
                 dry_run,
                 commit_message,
             })?;

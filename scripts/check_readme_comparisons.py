@@ -15,7 +15,7 @@ decimal (Avg is Macro Avg (7)), the best of each column within a procedure in bo
 The line above it states n per benchmark; the holdout footnote and the GUI-360° line follow it.
 
 Internal arm names (`wsp_single`, `base_full`, a row labelled `` `wsp` ``, ...) stay in
-reports/wsp-v2-report.json: any of them in a checked file fails. The model card generator
+the JSON reports: any of them in a checked file fails. The model card generator
 (`generate_model_card_v2` in crates/sicu-publish) writes the same tables.
 """
 
@@ -26,13 +26,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "reports" / "wsp-v2-report.json"
+LORA_REPORT = ROOT / "reports" / "lora-v1-report.json"
 MATRIX_HEADER = "| Model | One pass | Shortlist verification | Every candidate verified |"
 MATRIX_ALIGN = "|---|---:|---:|---:|"
 # Paper order: comparison model, base, ours last. (arm-name prefix, public label)
 MATRIX_ROWS = (
     ("vlx", "VLX-Decide-2B"),
     ("base", "d3.1-nano (base)"),
-    ("wsp", "**computer-use-2b-v1 (ours)**"),
+    ("lora", "**computer-use-2b-v1 (ours)**"),
 )
 MATRIX_PROCEDURES = ("single", "short", "full")
 # (report field, cells carry the Wilson CI): score, then holdout.
@@ -187,7 +188,7 @@ def check_benchmark_table(rel, lines, report):
         values = {w: bench_values(arms, f"{w}_{proc}") for w, _ in MATRIX_ROWS}
         for w, v in values.items():
             if v is not None and abs(sum(v[:-1]) / len(BENCH_COLUMNS) - v[-1]) > 0.01:
-                problems.append(f"{REPORT.name}: arms.{w}_{proc} macro_overall_pct {v[-1]} is not the mean "
+                problems.append(f"{LORA_REPORT.name if w == 'lora' else REPORT.name}: arms.{w}_{proc} macro_overall_pct {v[-1]} is not the mean "
                                 "of its benchmark accuracies")
         measured = [v for v in values.values() if v is not None]
         best = [f"{max(v[c] for v in measured):.1f}" for c in range(len(BENCH_COLUMNS) + 1)] if measured else []
@@ -247,6 +248,9 @@ def check(files, report):
 
 def main(argv):
     report = json.loads(REPORT.read_text(encoding="utf-8"))
+    lora = json.loads(LORA_REPORT.read_text(encoding="utf-8"))
+    report["arms"].update({name: arm for name, arm in lora["arms"].items()
+                           if name.startswith("lora_")})
     files = [Path(p).resolve() for p in argv] or default_files()
     problems, tables = check(files, report)
     if tables:

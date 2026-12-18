@@ -789,6 +789,9 @@ pub fn train_layer_lora(
                 .map(|(_, kind)| weight(*kind))
                 .sum::<f64>()
                 .max(1e-9);
+            let loss_before = run.counts.loss_sum;
+            let n_loss_before = run.counts.n_loss;
+            let step_started = Instant::now();
             for &(i, kind) in chunk {
                 let Some((q, img, labels, k)) = build_example(&samples, i, kind, &codes, use_som)?
                 else {
@@ -865,35 +868,70 @@ pub fn train_layer_lora(
             run.step += 1;
             let step = run.step;
             guard.check(&format!("lora step {step}"))?;
-            if step <= 3 {
-                tracing::info!(
-                    "lora: step {step}: max {} tokens so far, footprint {} (peak {})",
-                    run.max_seq,
-                    fmt(sicu_core::current_footprint_bytes()),
-                    fmt(sicu_core::peak_footprint_bytes())
-                );
+            let epoch_end = chunk_no + 1 == plan.len();
+            run.counts.seconds = seconds_before + epoch_start.elapsed().as_secs_f64();
+            let step_n = run.counts.n_loss.saturating_sub(n_loss_before);
+            let step_loss =
+                (step_n > 0).then(|| (run.counts.loss_sum - loss_before) / step_n as f64);
+            let loss_mean = run.counts.loss_sum / run.counts.n_loss.max(1) as f64;
+            let footprint = sicu_core::current_footprint_bytes();
+            let peak_now = sicu_core::peak_footprint_bytes();
+            if let Some(dir) = &settings.save_epochs_dir {
+                append_step_metrics(
+                    dir,
+                    &serde_json::json!({
+                        "epoch": epoch + 1,
+                        "step": step,
+                        "steps": total_steps,
+                        "optimizer": optimizer.kind().as_str(),
+                        "lr": opt.lr(),
+                        "loss_mean": loss_mean,
+                        "step_loss": step_loss,
+                        "decision_accuracy_pct": 100.0 * run.counts.dec_ok as f64
+                            / run.counts.dec_n.max(1) as f64,
+                        "verify_accuracy_pct": 100.0 * run.counts.ver_ok as f64
+                            / run.counts.ver_n.max(1) as f64,
+                        "swapped_mean_penalty": run.counts.sw_sum
+                            / run.counts.sw_n.max(1) as f64,
+                        "swapped_active": run.counts.sw_active,
+                        "swapped_examples": run.counts.sw_n,
+                        "grad_norm": norm,
+                        "step_seconds": step_started.elapsed().as_secs_f64(),
+                        "seconds": run.counts.seconds,
+                        "footprint_bytes": footprint,
+                        "peak_bytes": peak_now,
+                    }),
+                )?;
             }
-            if step % 25 == 0 || step == total_steps {
+            if step <= 3 || step % 25 == 0 || step == total_steps {
                 let per_step = process_start.elapsed().as_secs_f64() / (step - first_step) as f64;
                 tracing::info!(
                     "lora: epoch {} step {step}/{total_steps} loss {:.4} decision {:.1}% verify \
                      {:.1}% swapped +{:.3} ({:.0}% active) grad_norm {norm:.3} lr {:.2e} \
-                     {:.2}s/step footprint {}",
+                     {:.2}s/step footprint {} (peak {})",
                     epoch + 1,
-                    run.counts.loss_sum / run.counts.n_loss.max(1) as f64,
+                    loss_mean,
                     100.0 * run.counts.dec_ok as f64 / run.counts.dec_n.max(1) as f64,
                     100.0 * run.counts.ver_ok as f64 / run.counts.ver_n.max(1) as f64,
                     run.counts.sw_sum / run.counts.sw_n.max(1) as f64,
                     100.0 * run.counts.sw_active as f64 / run.counts.sw_n.max(1) as f64,
                     opt.lr(),
                     per_step,
-                    crate::planner::fmt_bytes(sicu_core::current_footprint_bytes())
+                    fmt(footprint),
+                    fmt(peak_now)
                 );
             }
-            let epoch_end = chunk_no + 1 == plan.len();
-            run.counts.seconds = seconds_before + epoch_start.elapsed().as_secs_f64();
             if !epoch_end && !is_checkpoint(chunk_no + 1, plan.len(), settings) {
                 let pause = settings.pause_at == Some(step);
+                // A pause is not a val candidate of the resumed run (that run has no pause), but
+                // the adapters are still written so the step can be judged on its own.
+                if pause {
+                    if let Some(dir) = &settings.save_epochs_dir {
+                        let record =
+                            epoch_record(epoch + 1, step, false, &run.counts, to_ops(&model)?);
+                        save_epoch_recipe(dir, base_dir, mode, &record)?;
+                    }
+                }
                 if step % STATE_EVERY == 0 || pause {
                     run.chunks_done = chunk_no + 1;
                     run.save(settings, &model)?;
@@ -901,23 +939,7 @@ pub fn train_layer_lora(
                 anyhow::ensure!(!pause, "lora: paused at step {step}");
                 continue;
             }
-            let record = LoraEpoch {
-                epoch: epoch + 1,
-                mean_loss: run.counts.loss_sum / run.counts.n_loss.max(1) as f64,
-                decision_examples: run.counts.dec_n,
-                decision_accuracy_pct: 100.0 * run.counts.dec_ok as f64
-                    / run.counts.dec_n.max(1) as f64,
-                verify_examples: run.counts.ver_n,
-                verify_accuracy_pct: 100.0 * run.counts.ver_ok as f64
-                    / run.counts.ver_n.max(1) as f64,
-                swapped_examples: run.counts.sw_n,
-                swapped_active: run.counts.sw_active,
-                swapped_mean_penalty: run.counts.sw_sum / run.counts.sw_n.max(1) as f64,
-                steps: step,
-                epoch_end,
-                seconds: run.counts.seconds,
-                ops: to_ops(&model)?,
-            };
+            let record = epoch_record(epoch + 1, step, epoch_end, &run.counts, to_ops(&model)?);
             if let Some(dir) = &settings.save_epochs_dir {
                 save_epoch_recipe(dir, base_dir, mode, &record)?;
             }
@@ -942,6 +964,12 @@ pub fn train_layer_lora(
                 run.counts = Counts::default();
             }
             run.save(settings, &model)?;
+            // Stop after the checkpoint is on disk. A non-checkpoint step stops above, before any
+            // record is kept, so resuming still matches a run that was never paused.
+            anyhow::ensure!(
+                settings.pause_at != Some(step),
+                "lora: paused at step {step}"
+            );
         }
     }
     let peak = sicu_core::peak_footprint_bytes();
@@ -1201,6 +1229,43 @@ fn base_swapped_log_probs(
     Ok(base)
 }
 
+/// One line of `steps.jsonl`: the loss, the step time and the footprint after an optimizer step.
+fn append_step_metrics(dir: &Path, row: &serde_json::Value) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("steps.jsonl"))?;
+    serde_json::to_writer(&mut file, row)?;
+    use std::io::Write;
+    file.write_all(b"\n")?;
+    Ok(())
+}
+
+fn epoch_record(
+    epoch: usize,
+    step: usize,
+    epoch_end: bool,
+    counts: &Counts,
+    ops: Vec<WeightEditOp>,
+) -> LoraEpoch {
+    LoraEpoch {
+        epoch,
+        mean_loss: counts.loss_sum / counts.n_loss.max(1) as f64,
+        decision_examples: counts.dec_n,
+        decision_accuracy_pct: 100.0 * counts.dec_ok as f64 / counts.dec_n.max(1) as f64,
+        verify_examples: counts.ver_n,
+        verify_accuracy_pct: 100.0 * counts.ver_ok as f64 / counts.ver_n.max(1) as f64,
+        swapped_examples: counts.sw_n,
+        swapped_active: counts.sw_active,
+        swapped_mean_penalty: counts.sw_sum / counts.sw_n.max(1) as f64,
+        steps: step,
+        epoch_end,
+        seconds: counts.seconds,
+        ops,
+    }
+}
+
 fn recipe_name(record: &LoraEpoch) -> String {
     if record.epoch_end {
         format!("epoch-{}", record.epoch)
@@ -1362,6 +1427,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(at(1, 365), [365]);
+        assert_eq!(at(3, 90), [30, 60, 90]);
         assert_eq!(at(4, 365), [92, 183, 274, 365]);
         assert_eq!(at(9, 3), [1, 2, 3]);
     }

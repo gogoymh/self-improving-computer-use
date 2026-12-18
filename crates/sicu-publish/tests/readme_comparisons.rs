@@ -98,8 +98,8 @@ fn matrix_layout_is_enforced() {
     let drift = check(
         "drift",
         card.replacen(
-            "| **computer-use-2b-v1 (ours)** | 58.86%",
-            "| **computer-use-2b-v1 (ours)** | 59.86%",
+            "| **computer-use-2b-v1 (ours)** | **72.19%**",
+            "| **computer-use-2b-v1 (ours)** | **73.19%**",
             1,
         ),
     );
@@ -181,17 +181,24 @@ fn benchmark_table_is_enforced() {
     assert_eq!(lines[at + 2], "| **One pass** | | | | | | | | |");
     let (vlx, base, ours) = (lines[at + 3], lines[at + 4], lines[at + 5]);
     assert!(
-        ours.starts_with("| **computer-use-2b-v1 (ours)** | 69.3 |"),
+        ours.starts_with("| **computer-use-2b-v1 (ours)** |"),
         "{ours}"
     );
+    let first_score = ours.split('|').nth(2).unwrap().trim();
 
     // A cell that drifts from reports/wsp-v2-report.json fails.
     let drift = check(
         "bench-drift",
-        card.replacen(ours, &ours.replacen("| 69.3 |", "| 69.4 |", 1), 1),
+        card.replacen(
+            ours,
+            &ours.replacen(&format!("| {first_score} |"), "| 0.0 |", 1),
+            1,
+        ),
     );
     assert!(
-        drift.contains("One pass ScreenSpot-v2 cell is '69.4', report says '69.3'"),
+        drift.contains(&format!(
+            "One pass ScreenSpot-v2 cell is '0.0', report says '{first_score}'"
+        )),
         "{drift}"
     );
 
@@ -208,7 +215,15 @@ fn benchmark_table_is_enforced() {
     // A blank cell fails.
     let blank = check(
         "bench-blank",
-        card.replacen(vlx, &vlx.replacen("| **80.0** |", "| – |", 1), 1),
+        card.replacen(
+            vlx,
+            &vlx.replacen(
+                &format!("| {} |", vlx.split('|').nth(2).unwrap().trim()),
+                "| – |",
+                1,
+            ),
+            1,
+        ),
     );
     assert!(
         blank.contains("per-benchmark row has a blank cell"),
@@ -239,11 +254,20 @@ fn benchmark_table_is_enforced() {
 /// The committed report holds an arm for every model × procedure cell of the tables.
 #[test]
 fn report_has_every_table_arm() {
-    let report: serde_json::Value = serde_json::from_str(
+    let comparison: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(root().join("reports/wsp-v2-report.json")).unwrap(),
     )
     .unwrap();
+    let lora: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root().join("reports/lora-v1-report.json")).unwrap(),
+    )
+    .unwrap();
     for (w, label) in sicu_publish::MATRIX_ROWS {
+        let (report, w) = if w == "wsp" {
+            (&lora, "lora")
+        } else {
+            (&comparison, w)
+        };
         for (p, procedure) in sicu_publish::MATRIX_PROCEDURES {
             let arm = &report["arms"][format!("{w}_{p}")];
             assert_eq!(
@@ -255,29 +279,22 @@ fn report_has_every_table_arm() {
     }
 }
 
-/// The committed v1 card is what `generate_model_card_v2` writes from the
-/// committed v2 report (`wsp-experiment-report/2`), so a fix to one cannot drift from the other.
-/// Regenerate with `SICU_BLESS_CARD=1 cargo test -p sicu-publish --test readme_comparisons`.
+/// Regenerate the committed LoRA release card with SICU_BLESS_CARD=1.
 #[test]
 fn v1_card_matches_generator() {
     let root = root();
-    let report: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join("reports/wsp-v2-report.json")).unwrap())
-            .unwrap();
-    let dir = root.join("artifacts/v1");
-    let card = sicu_publish::generate_model_card_v2(
+    let read_report = |name: &str| {
+        serde_json::from_str(&fs::read_to_string(root.join("reports").join(name)).unwrap()).unwrap()
+    };
+    let card = sicu_publish::generate_lora_model_card(
         "preconquer/computer-use-2b-v1",
         "apache-2.0",
-        &report,
-        Some(&dir),
+        &read_report("lora-v1-report.json"),
+        &read_report("wsp-v2-report.json"),
     );
-    let path = dir.join("README.md");
+    let path = root.join("artifacts/v1/README.md");
     if std::env::var_os("SICU_BLESS_CARD").is_some() {
         fs::write(&path, &card).unwrap();
     }
-    assert_eq!(
-        fs::read_to_string(&path).unwrap(),
-        card,
-        "artifacts/v1/README.md differs from generate_model_card_v2; regenerate with SICU_BLESS_CARD=1"
-    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), card);
 }
