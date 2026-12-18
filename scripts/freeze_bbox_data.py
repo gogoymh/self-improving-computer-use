@@ -1,6 +1,7 @@
 """Seal identity catalogs, audited labels, and the powered final denominator."""
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 
@@ -45,12 +46,15 @@ def main(cache,report):
     inputs=[dict(id=r['id'],instruction=r['instruction'],png_sha256=r['png_sha256']) for r in test]
     answers=[dict(id=r['id'],cluster=r['cluster'],role=r['role'],width=r['width'],height=r['height'],
                   bbox_px=[v*n for v,n in zip(r['bbox'],[r['width'],r['height']]*2)]) for r in test]
-    atomic_new(report/'inputs.jsonl',lines(inputs))
+    atomic_new(cache/'test-inputs.jsonl',lines(inputs))
+    public_inputs=[dict(id=r['id'],png_sha256=r['png_sha256'],
+                        instruction_sha256=hashlib.sha256(r['instruction'].encode()).hexdigest()) for r in inputs]
+    atomic_new(report/'inputs.jsonl',lines(public_inputs))
     atomic_new(report/'truth.jsonl',lines(answers))
     lock=dict(identity_sha256=catalogs,history_sha256=sha(report/'historical-inventory.json.gz'),
               counts=dict(train=len(train),dev=len(dev),test=len(test)),power=power,
               dev_truth_sha256=sha(report/'dev-truth.jsonl'),inputs_sha256=sha(report/'inputs.jsonl'),
-              truth_sha256=sha(report/'truth.jsonl'),archive=str(cache),
+              truth_sha256=sha(report/'truth.jsonl'),archive=str(cache),private_inputs_sha256=sha(cache/'test-inputs.jsonl'),
               training_inputs={a:sha(cache/'training'/(a+'.json')) for a in 'ABCD'},
               review_sha256=sha(report/'background-decisions.json'))
     atomic_new(report/'data-lock.json',json.dumps(lock,sort_keys=True,indent=2).encode()+b'\n')

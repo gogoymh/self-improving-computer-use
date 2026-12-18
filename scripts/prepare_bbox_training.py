@@ -72,7 +72,8 @@ def prepare(cache, wait_for_shards=False):
                 image_path.write_bytes(raw)
             sites[site] += 1
             boxes=[dict(bbox=box,role=role) for box, role in sorted(positive.items())]
-            images[key]=dict(image=image_path.name,coverage='partial',boxes=boxes,review=dict(background=[],ignore=[]))
+            images[key]=dict(image=image_path.name,coverage='partial',boxes=boxes,review=dict(background=[],ignore=[]),
+                             sha256=hashlib.sha256(raw).hexdigest(),dimensions=[w,h])
             provenance[key]=dict(id=key,source_sha256=hashlib.sha256(raw).hexdigest(),rgb_sha256=pixels,
                 width=w,height=h,aspect=ratio,dhash=f'{bits:016x}',site=site,template=None,split='train',
                 shard=entry['path'],source_revision='bc0113f94e262ac39bf881c60547a09b5b4e4462')

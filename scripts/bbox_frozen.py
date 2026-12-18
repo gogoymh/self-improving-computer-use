@@ -46,7 +46,9 @@ def read_closed(root):
     sealed = json.loads((root / 'prediction-hashes.json').read_bytes())
     inputs = indexed(checked_bytes(root / 'inputs.jsonl', lock['inputs_sha256']))
     for row in inputs.values():
-        blind_input(row)
+        if set(row) != {'id','instruction_sha256','png_sha256'} or not all(
+                re.fullmatch(r'[a-f0-9]{64}',row[k]) for k in ('instruction_sha256','png_sha256')):
+            raise ValueError('invalid public input identity')
     if set(sealed) != set(ARMS):
         raise ValueError('missing or extra prediction arm')
     predictions = {}

@@ -63,6 +63,8 @@ struct Example {
     coverage: Coverage,
     boxes: Vec<Label>,
     review: Option<Review>,
+    sha256: Option<String>,
+    dimensions: Option<[u32; 2]>,
     #[serde(skip)]
     identity: Option<String>,
 }
@@ -141,8 +143,22 @@ impl Dataset {
             }
             ensure!(!row.image.as_os_str().is_empty(), "empty image path");
             row.image = root.join(&row.image);
+            ensure!(
+                row.review.is_some() || (row.sha256.is_none() && row.dimensions.is_none()),
+                "source identities require schema 2"
+            );
             if row.review.is_some() {
                 let fingerprint = crate::sha256_file(&row.image)?;
+                ensure!(
+                    row.sha256.as_ref().is_none_or(|v| v == &fingerprint),
+                    "training source hash mismatch"
+                );
+                if let Some([width, height]) = row.dimensions {
+                    let size = image::ImageReader::open(&row.image)?
+                        .with_guessed_format()?
+                        .into_dimensions()?;
+                    ensure!(size == (width, height), "training image dimensions differ");
+                }
                 ensure!(
                     identities.insert(fingerprint.clone()),
                     "repeated training image"

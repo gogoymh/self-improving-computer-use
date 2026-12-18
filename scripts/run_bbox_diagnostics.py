@@ -41,9 +41,11 @@ def main(cache,report,paddle_python,paddle_dir):
         traces.append(row)
     atomic_new(report/'development-traces.jsonl',lines(traces))
     atomic_new(report/'stage-changes.json',json.dumps(tally,sort_keys=True,indent=2).encode()+b'\n')
-    diagnostic_lock=dict(truth_sha256=lock['truth_sha256'],trace_sha256=sha(report/'development-traces.jsonl'),
+    diagnostic_lock=dict(archive=str(cache),truth_sha256=lock['truth_sha256'],trace_sha256=sha(report/'development-traces.jsonl'),
                          ocr_sha256=sha(root/'ocr.jsonl'),models={name:sha(root/name/'predictions.jsonl') for name,_,_ in modes})
     atomic_new(report/'diagnostics-lock.json',json.dumps(diagnostic_lock,sort_keys=True,indent=2).encode()+b'\n')
+    from recount_bbox_diagnostics import recount
+    atomic_new(report/'diagnostic-controls.json',json.dumps(recount(report),sort_keys=True,indent=2).encode()+b'\n')
 
 
 if __name__=='__main__':

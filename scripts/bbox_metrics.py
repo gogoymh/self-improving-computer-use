@@ -19,7 +19,7 @@ def score(records, truth):
         def inside(point):
             return point is not None and x1<=point[0]<=x2 and y1<=point[1]<=y2
         def candidate_point(p):
-            return [min(n-1,int(v*n/1000+0.5)) for v,n in zip(p['point'],(width,height))]
+            return [int(min(n-1,(v/1000)*n)+0.5) for v,n in zip(p['point'],(width,height))]
         candidates=row['candidates']
         if len(candidates)>48:
             raise ValueError('candidate budget exceeded')

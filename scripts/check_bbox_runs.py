@@ -56,6 +56,11 @@ def verify_segment(directory, receipt, config, cursor, updates, screen_count):
     return cursor, updates, indices
 
 
+def monitored_samples(rows):
+    return [{k:r[k] for k in ('exposure','rss_bytes','peak_rss_bytes','device_allocated_bytes')}
+            for r in rows if r['exposure'] in (1,128,256,384,512)]
+
+
 def verify_pilot(report):
     receipt = read(report / 'pilot.json')
     root = Path(receipt['archive']).expanduser()
@@ -100,6 +105,26 @@ def verify_pilot(report):
                         for key, tensor in header.items() for a,b in [tensor['data_offsets']]}
     require(layers == receipt['layer_hashes'] and all(layers['before'][k] != layers['after'][k]
             for k in ('dense_v1.stride4','dense_v1.head')), 'required pilot layers did not update')
+    monitored = read(report/'pilot-monitor.json')
+    checked_bytes(root/'runs/sicu-monitored', monitored['binary_sha256'])
+    for device in ('cpu','metal'):
+        segment = monitored[device]
+        directory = root/segment['path']
+        state = read(directory/'state.json')
+        end, steps, replay = verify_segment(directory,segment,state['config'],0,0,512)
+        require(state['config']['dataset']==config['dataset'] and state['config']['device']==device and
+                (end,steps,replay)==(cursor,updates,seen),'monitored pilot coverage changed')
+        measured = list(map(json.loads,(directory/'training.jsonl').read_bytes().splitlines()))
+        require(monitored_samples(measured)==segment['samples'],'monitored memory samples changed')
+        require(all(r['peak_rss_bytes']>=r['rss_bytes']>0 and
+                    (device=='cpu' or r['device_allocated_bytes']>0) for r in measured),
+                'missing process or device memory')
+    cpu=read(root/monitored['cpu']['path']/'state.json')
+    n=u=0
+    for segment in monitored['resume']:
+        directory=root/segment['path']
+        n,u,_=verify_segment(directory,segment,cpu['config'],n,u,512)
+    require((n,u)==(512,updates) and read(directory/'state.json')==cpu,'monitored resume diverged')
     return {'screens': cursor, 'updates': updates}
 
 

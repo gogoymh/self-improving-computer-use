@@ -73,6 +73,13 @@ impl AccumulatedGradients {
 }
 pub trait Parameters {
     fn parameters(&self) -> Vec<&Var>;
+    fn device_bytes(&self) -> Option<u64> {
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        if let Device::Metal(metal) = self.parameters()[0].device() {
+            return Some(metal.device().current_allocated_size() as u64);
+        }
+        None
+    }
     fn optimizer(&self) -> Result<crate::Optimizer> {
         crate::Optimizer::new(crate::OptimizerConfig::default().kind(), &self.parameters())
     }

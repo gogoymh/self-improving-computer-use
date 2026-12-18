@@ -49,7 +49,11 @@ def atomic_new(path, data):
         temp.flush()
         os.fsync(temp.fileno())
     try:
-        os.link(temp.name,path)
+        try:
+            os.link(temp.name,path)
+        except FileExistsError:
+            if path.read_bytes()!=data:
+                raise ValueError(f'immutable file differs: {path}')
     finally:
         os.unlink(temp.name)
 
@@ -58,6 +62,9 @@ def run(root, pixels, arm):
     lock_path=root/'test-lock.json'
     lock=json.loads(lock_path.read_bytes())
     inputs=indexed(checked_bytes(root/'inputs.jsonl',lock['inputs_sha256']))
+    private=indexed(checked_bytes(pixels.parent/'test-inputs.jsonl',lock['private_inputs_sha256']))
+    if private.keys()!=inputs.keys():
+        raise ValueError('private test inputs differ from frozen public catalog')
     binary=Path(lock['binary']).expanduser().resolve()
     if sha(binary)!=lock['binary_sha256']:
         raise ValueError('executable changed')
@@ -76,8 +83,11 @@ def run(root, pixels, arm):
     work.mkdir(parents=True,exist_ok=True)
     missing=[]
     sizes={}
-    for key,row in inputs.items():
+    for key,row in private.items():
         blind_input(row)
+        if inputs[key]!=dict(id=key,png_sha256=row['png_sha256'],
+                             instruction_sha256=hashlib.sha256(row['instruction'].encode()).hexdigest()):
+            raise ValueError('instruction or image changed')
         image=pixels/(key+'.png')
         sizes[key]=png_size(checked_bytes(image,row['png_sha256']))
         if not (work/(key+'.json')).exists():

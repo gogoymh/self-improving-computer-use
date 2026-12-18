@@ -26,7 +26,7 @@ def lock_test(cache,report):
     keys=('binary','binary_sha256','selector_dir','selector_files','selector_fingerprint')
     spec={k:spec[k] for k in keys}
     spec.update(arms=arms,winner=selected,inputs_sha256=data['inputs_sha256'],truth_sha256=data['truth_sha256'],
-        powered=data['power']['powered'],candidate_limit=48,shortlist_limit=8,bootstrap_seed=87,
+        private_inputs_sha256=data['private_inputs_sha256'],powered=data['power']['powered'],candidate_limit=48,shortlist_limit=8,bootstrap_seed=87,
         repetitions=10000,plan_sha256=sha(report/'plan.json'),training_sha256=sha(report/'training.json'),
         scorer_hashes={p:sha(Path('scripts')/p) for p in ['bbox_metrics.py','bbox_paired.py','bbox_frozen.py','run_bbox_blind.py']},
         git_head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())

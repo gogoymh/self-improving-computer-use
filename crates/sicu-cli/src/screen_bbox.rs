@@ -385,7 +385,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                     "{}",
                     json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.map(|d|d.1),"regression":details.map(|d|d.2),
                     "positives":details.map_or(0,|d|d.3),"background":details.map_or(0,|d|d.4),
-                    "skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
+                    "skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"peak_rss_bytes":sicu_core::peak_rss_bytes(),"device_allocated_bytes":model.device_bytes(),"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
                 )?;
                 ensure!(
                     memory_mib.is_none_or(|m| rss <= m.saturating_mul(1048576)),
@@ -401,6 +401,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let weights = stage.path().join("model.safetensors");
             let moments = stage.path().join("optimizer.safetensors");
             model.save(&weights)?;
+            DetectorTrainer::load(&weights, &selected.device, anchor_checkpoint.is_some())?;
             model.save_optimizer(&optimizer, &moments)?;
             let state = json!({"config":config,"exposures":cursor,"updates":updates,
                 "weights":sha256_file(&weights)?,"optimizer":sha256_file(&moments)?});

@@ -62,4 +62,7 @@ def verify_diagnostics(root):
         totals.update(trace_counts(row['trace'],truth[row['id']]['bbox'],row['production']))
     if dict(totals) != json.loads((root/'stage-changes.json').read_bytes()):
         raise ValueError('reported stage transitions do not match traces')
+    from recount_bbox_diagnostics import recount
+    if recount(root)!=json.loads((root/'diagnostic-controls.json').read_bytes()):
+        raise ValueError('reported controlled comparisons differ from development rows')
     return totals

@@ -22,6 +22,7 @@ def freeze(cache, report):
     dataset=rows(cache/'dev-private.jsonl')
     if len(dataset)!=300 or len({r['id'] for r in dataset})!=300:
         raise ValueError('incomplete development data')
+    visual_types=json.loads((report/'development-types.json').read_bytes())
     inputs=[]
     truth=[]
     for row in dataset:
@@ -29,7 +30,9 @@ def freeze(cache, report):
         image=cache/'evaluation-pool'/(ident+'.png')
         w,h=png_size(checked_bytes(image,row['png_sha256']))
         inputs.append(dict(id=ident,image=str(image.resolve()),instruction=row['instruction']))
-        truth.append(dict(id=ident,width=w,height=h,role=row['role'],bbox=row['bbox'],cluster=row['cluster'],
+        if visual_types[ident]['type'] not in ('text','icon','mixed') or not visual_types[ident]['reason'].strip():
+            raise ValueError('development target lacks visual type evidence')
+        truth.append(dict(id=ident,width=w,height=h,role=row['role'],visual_type=visual_types[ident]['type'],bbox=row['bbox'],cluster=row['cluster'],
                           bbox_px=[v*n for v,n in zip(row['bbox'],[w,h,w,h])]))
     report.mkdir(exist_ok=True,parents=True)
     atomic_new(cache/'development-inputs.jsonl',lines(inputs))

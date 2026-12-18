@@ -1,0 +1,63 @@
+"""Independently count the two controlled selection contrasts and OCR-only recall."""
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from bbox_frozen import checked_bytes,indexed
+from check_bbox_diagnostics import center_hit
+from check_wcd87 import iou
+
+
+def recount(report):
+    lock=json.loads((report/'diagnostics-lock.json').read_bytes())
+    root=Path(lock['archive']).expanduser()/'diagnostics'
+    truth=indexed(checked_bytes(report/'dev-truth.jsonl',lock['truth_sha256']))
+    models={arm:indexed(checked_bytes(root/arm/'predictions.jsonl',digest)) for arm,digest in lock['models'].items()}
+    ocr=indexed(checked_bytes(root/'ocr.jsonl',lock['ocr_sha256']))
+    traces=indexed(checked_bytes(report/'development-traces.jsonl',lock['trace_sha256']))
+    if any(rows.keys()!=truth.keys() for rows in [*models.values(),ocr,traces]):
+        raise ValueError('diagnostic inputs have different coverage')
+    transitions=Counter()
+    ocr_strata=defaultdict(Counter)
+    def point_hit(p,box):
+        return box[0]<=p[0]<=box[2] and box[1]<=p[1]<=box[3]
+    def boxes(row):
+        return [tuple(r['bbox'][k] for k in ('x1','y1','x2','y2')) for r in row['candidates']]
+    def correct(row,box):
+        p=row['click_px']
+        return bool(p and row['candidates'] and not row['error'] and point_hit(p,box))
+    for key,t in truth.items():
+        box=t['bbox']
+        tpx=t['bbox_px']
+        ref=models['tuned'][key]
+        order=models['order'][key]
+        coords=models['coordinates'][key]
+        if ref['error'] or order['error'] or coords['error']:
+            transitions['controlled_failure']+=1
+        else:
+            if sorted(boxes(ref))!=sorted(boxes(order)) or len(ref['candidates'])!=len(coords['candidates']):
+                raise ValueError('control changed candidate membership or count')
+            transitions['order_gained']+=correct(order,tpx) and not correct(ref,tpx)
+            transitions['order_lost']+=correct(ref,tpx) and not correct(order,tpx)
+            transitions['correction_gained']+=correct(ref,tpx) and not correct(coords,tpx)
+            transitions['correction_lost']+=correct(coords,tpx) and not correct(ref,tpx)
+            available=any(point_hit([v/1000 for v in r['point']],box) for r in ref['candidates'])
+            first=ref['before_verification']
+            if not isinstance(first,int) or not 0<=first<len(ref['candidates']):
+                raise ValueError('missing pre-verification selection')
+            first_hit=point_hit([v/1000 for v in ref['candidates'][first]['point']],box)
+            transitions['selection_lost']+=available and not first_hit
+            transitions['verification_lost']+=first_hit and not correct(ref,tpx)
+            transitions['verification_gained']+=not first_hit and correct(ref,tpx)
+        transitions['invalid_corrected_boxes']+=sum(not r['valid'] for r in traces[key]['trace'])
+        candidates=[tuple(b[k] for k in ('x1','y1','x2','y2')) for b in ocr[key]['boxes']]
+        # Keep the source type and the independently reviewed text/icon category.
+        for label in ('all',t['role'],t['visual_type']):
+            g=ocr_strata[label]
+            g['screens']+=1
+            g['center_hits']+=any(center_hit(b,box) for b in candidates)
+            best=max((iou(box,b) for b in candidates),default=0.)
+            g['iou50']+=best>=0.5
+            g['sum_best_iou']+=best
+            g['elapsed_ms']+=ocr[key]['elapsed_ms']
+    return dict(transitions=dict(transitions),ocr={k:dict(v) for k,v in ocr_strata.items()})
