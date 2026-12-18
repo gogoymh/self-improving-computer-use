@@ -625,3 +625,226 @@ fn bbox_guard_bad_boxes_and_screens_are_reasoned_errors() {
     assert_eq!(out["choice"]["id"], "a");
     c.finish();
 }
+
+#[test]
+fn local_trace_learning() {
+    use sicu_core::types::BenchmarkId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("model");
+    let state = dir.path().join("state");
+    let data = dir.path().join("benchmarks");
+    sicu_testkit::write_checkpoint(&model, 5).unwrap();
+    for id in BenchmarkId::ALL {
+        let root = data.join(id.slug());
+        std::fs::create_dir_all(&root).unwrap();
+        image::RgbImage::from_pixel(320, 200, image::Rgb([160, 180, 200]))
+            .save(root.join("screen.png"))
+            .unwrap();
+        let manifest = sicu_bench::loader::default_manifest(id, 42);
+        std::fs::write(
+            root.join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let rows = ["Find the calendar", "Find the address book"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, instruction)| {
+                json!({
+                "sample_id": format!("val-{i}"),
+                "benchmark": id,
+                "instruction": instruction,
+                "state_context": "The office",
+                "image_path": "screen.png",
+                "dataset_split": "val",
+                "candidates": [
+                    {"id":"a", "label":"Calendar", "bbox":{"x1":0.0,"y1":0.0,"x2":0.2,"y2":0.2}},
+                    {"id":"b", "label":"Address book", "bbox":{"x1":0.5,"y1":0.5,"x2":0.8,"y2":0.8}}
+                ],
+                "ground_truth_index": i
+            }).to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(root.join("samples.jsonl"), rows).unwrap();
+    }
+
+    let driver = json!([env!("CARGO_BIN_EXE_sicu-sim-driver")]).to_string();
+    let mut collector = Client::start(&state, &["--demo", "--driver-cmd", &driver]);
+    let task = json!({"goal": "Change settings", "steps": [
+        {"instruction": "Open settings", "expect": "Choose a category"},
+        {"instruction": "Network"},
+        {"instruction": "Wi-Fi switch", "expect": "Wi-Fi is on"}
+    ]});
+    let outcome = collector.call("cu_run_task", task);
+    assert_eq!(outcome["status"], "completed", "{outcome}");
+    collector.call(
+        "cu_record_trace",
+        json!({"instruction":"open docs", "choice":"docs","success":true}),
+    );
+    collector.finish();
+
+    let trace_path = state.join("traces.jsonl");
+    let raw = std::fs::read_to_string(&trace_path).unwrap();
+    let mut rows: Vec<Value> = raw
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert!(rows[0]["verified_click"].is_object(), "{raw}");
+    assert!(rows[1]["verified_click"].is_null(), "{raw}");
+    assert!(rows[2]["verified_click"].is_object(), "{raw}");
+    let choice = rows[2]["verified_click"]["option_index"].as_u64().unwrap() as usize;
+    assert_eq!(rows[2]["options"][choice], "Wi-Fi switch");
+
+    // The same prompt in reverse candidate order is one case. An expired, otherwise eligible
+    // click has a different prompt so deduplication alone cannot make the check pass.
+    let mut duplicate = rows[2].clone();
+    let options = duplicate["options"].as_array_mut().unwrap();
+    let reversed = options.len() - 1 - choice;
+    options.reverse();
+    duplicate["verified_click"]["option_index"] = json!(reversed);
+    rows.push(duplicate);
+    let mut expired = rows[2].clone();
+    expired["at_utc"] = json!("2000-01-01T00:00:00Z");
+    expired["instruction"] = json!("Expired instruction");
+    rows.push(expired);
+    std::fs::write(
+        &trace_path,
+        rows.iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n",
+    )
+    .unwrap();
+
+    let args = [
+        "--model-dir",
+        model.to_str().unwrap(),
+        "--data-root",
+        data.to_str().unwrap(),
+        "--device",
+        "cpu",
+    ];
+    let mut c = Client::start(&state, &args);
+    let cfg = json!({"local":true,"min_examples":1,"benchmarks":"screenspot-v2,omniact",
+                     "vision":false,"epochs":1,"memory_budget_gb":8,"activate":true});
+    assert_eq!(
+        c.call("tune_status", json!({}))["pending_local_examples"],
+        2
+    );
+    assert_eq!(
+        c.call("tune_run", json!({"local":true}))["status"],
+        "insufficient_examples"
+    );
+    let mut other = Client::start(&state, &args);
+    let (first, second) = std::thread::scope(|scope| {
+        let cfg2 = cfg.clone();
+        let concurrent = scope.spawn(move || {
+            let result = other.call("tune_run", cfg2);
+            other.finish();
+            result
+        });
+        (c.call("tune_run", cfg.clone()), concurrent.join().unwrap())
+    });
+    let (result, skipped) = if first["status"] == "insufficient_examples" {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    assert_eq!(skipped["pending"], 0, "{skipped}");
+    eprintln!(
+        "local training: {} examples, {} steps, val {}, holdout {} → {}, swapped {} → {}, {} changed tensors, {}",
+        result["trained_examples"], result["finetune"]["steps"], result["val_overall_pct"],
+        result["steps"][0]["holdout_before_pct"], result["steps"][0]["holdout_after_pct"],
+        result["steps"][0]["shortcut"]["baseline_pct"], result["steps"][0]["shortcut"]["candidate_pct"],
+        result["steps"][0]["tensor_deltas"].as_array().map_or(0, Vec::len), result["status"]
+    );
+    assert_eq!(result["trained_examples"], 2, "{result}");
+    assert!(result["finetune"]["steps"].as_u64().unwrap() > 0);
+    assert_eq!(result["status"], "rejected", "{result}");
+    assert!(
+        !result["steps"][0]["tensor_deltas"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{result}"
+    );
+    assert!(
+        result["steps"][0]["holdout_after_pct"].is_number(),
+        "{result}"
+    );
+    assert!(result["steps"][0]["shortcut"].is_object(), "{result}");
+    let status = c.call("tune_status", json!({}));
+    assert_eq!(status["active"], "base");
+    assert_eq!(status["checkpoints"], json!([]));
+    c.finish();
+
+    let mut c = Client::start(&state, &args);
+    assert_eq!(c.call("tune_run", cfg.clone())["pending"], 0);
+    assert_eq!(
+        c.call("tune_status", json!({}))["last_local_run"]["status"],
+        "rejected"
+    );
+    let mut failed = Client::start(&state, &["--demo", "--driver-cmd", &driver]);
+    let outcome = failed.call(
+        "cu_run_task",
+        json!({"goal":"Open", "steps":[
+            {"instruction":"Open settings", "expect":"A screen that never appears"}
+        ]}),
+    );
+    assert_eq!(outcome["reason"], "expectation_failed", "{outcome}");
+    failed.finish();
+    assert_eq!(c.call("tune_run", cfg.clone())["pending"], 0);
+    c.finish();
+
+    // Reset the consumed records, then exercise the opt-in threshold on a fresh click.
+    let mut args = args.to_vec();
+    args.extend(["--driver-cmd", &driver, "--local-tune-auto", "2"]);
+    let mut c = Client::start(&state, &args);
+    assert_eq!(
+        c.call("tune_status", json!({}))["local_tune_auto_min_examples"],
+        2
+    );
+    c.call("cu_trace_purge", json!({"all":true}));
+    assert!(!trace_path.exists());
+    // The demo confirmed this click already; replay it through the real checkpoint server.
+    let mut collector = Client::start(&state, &["--demo", "--driver-cmd", &driver]);
+    let one_click = json!({"goal":"Open", "steps":[
+        {"instruction":"Open settings", "expect":"Choose a category"}
+    ]});
+    assert_eq!(
+        collector.call("cu_run_task", one_click.clone())["status"],
+        "completed"
+    );
+    collector.finish();
+    let automatic = c.call("cu_run_task", one_click.clone());
+    assert_eq!(
+        automatic["local_tune"]["status"], "insufficient_examples",
+        "{automatic}"
+    );
+    assert_eq!(automatic["local_tune"]["pending"], 1, "{automatic}");
+    c.call("cu_trace_purge", json!({"all":true}));
+    assert!(!trace_path.exists());
+    assert_eq!(c.call("tune_run", cfg)["status"], "insufficient_examples");
+    c.finish();
+
+    // The same entry point also starts a run when the opt-in threshold is reached.
+    *args.last_mut().unwrap() = "1";
+    let mut c = Client::start(&state, &args);
+    let automatic = c.call("cu_run_task", one_click);
+    let result = &automatic["local_tune"];
+    assert_eq!(result["trained_examples"], 1, "{result}");
+    assert!(result["finetune"]["steps"].as_u64().unwrap() > 0);
+    assert!(result["steps"][0]["shortcut"].is_object(), "{result}");
+    assert_eq!(
+        c.call("tune_status", json!({}))["pending_local_examples"],
+        0
+    );
+    eprintln!(
+        "automatic run: {} example, {} steps, {}",
+        result["trained_examples"], result["finetune"]["steps"], result["status"]
+    );
+    c.finish();
+}

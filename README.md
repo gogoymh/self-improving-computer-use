@@ -62,7 +62,7 @@ flowchart LR
 | `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, M5 Neural Accelerator matrix products, tensor-by-tensor loading, screen caches, injection-safe tokenization |
 | `crates/sicu-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
 | `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (multi-layer LoRA with a from-scratch Gated DeltaNet backward, tail, head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
-| `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces. `tune_run` uses the same planner and does not train on those traces |
+| `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces. `tune_run` uses the same planner for benchmark training and can fit verified desktop clicks |
 | `crates/sicu-desktop` | Real-screen driver (`sicu-desktop-driver`): macOS Accessibility, Windows UI Automation, Linux AT-SPI. Actions that would take the focus are refused where that path is not confirmed |
 | `crates/sicu-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
 | `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `neural_accel_bench`, `model_publish`, and `parity_check` |
@@ -368,13 +368,38 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 | `cu_choose_action` | Next action and its target, without executing it |
 | `cu_run_task` | Observe, decide, act, verify, until done or handed back |
 | `cu_record_trace` `cu_trace_purge` `cu_status` | Local traces, local-handling rate, estimated saved tokens |
-| `tune_plan` `tune_run` | Plan from free memory, then fine-tune and WSP on the benchmark splits, gated on `val`. Traces from `cu_record_trace` are not training data |
+| `tune_plan` `tune_run` | Plan from free memory. Run benchmark tuning by default or fit verified desktop clicks with `local: true` |
 | `tune_status` `tune_apply` `tune_rollback` `wsp_inspect` `bench_eval` | Edit, serve, score, and roll back checkpoints |
 
 - **Hands back instead of guessing**: below the gate calibrated for the procedure and checkpoint in use (see [Limits](#limits)), on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
 - **Rejects bad input with a reason**: boxes that are `NaN`, infinite, inverted, of zero area or outside 0–1000, and screenshots smaller than 8×8, wider or taller than 65,535 pixels, or over 128 M pixels.
 - **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
 - **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is the simulated screen. `sicu-desktop-driver` is the real one: macOS Accessibility, Windows UI Automation, Linux AT-SPI. Windows and Linux refuse an action that could take the focus.
+
+### Train from verified desktop clicks
+
+Start the MCP server with the checkpoint, a trusted screen driver, and the independent benchmark data prepared in [Quickstart](#2-run-bench_eval-tune-and-model_publish).
+
+```sh
+sicu mcp_serve --model-dir /path/to/checkpoint --driver-cmd /path/to/sicu-desktop-driver \
+  --state-dir /path/to/local-state --data-root data/benchmarks
+```
+
+Give `cu_run_task` explicit steps. Use an `expect` string that appears only after the intended click, for example `{"goal":"Open Settings","steps":[{"instruction":"Open Settings","expect":"Choose a category"}]}`.
+
+Call `tune_run` with these MCP arguments to train manually.
+
+```json
+{"local":true,"min_examples":50,"activate":true}
+```
+
+Local runs fit layer LoRA from verified clicks and compare the merged candidate with the checkpoint currently selected in the state directory. They use every configured benchmark `val` sample by default, including holdouts, and require the swapped-instruction check. Set `vision:false` for text-only benchmark data. A rejected candidate is discarded and the active checkpoint stays in use. With `activate:false` (the manual default), an accepted checkpoint is saved locally for later selection with `tune_rollback {"to":"<checkpoint>"}`. The default `tune_run` call still uses benchmark training.
+
+Add `--local-tune-auto` to the server command to train after 50 new eligible cases and activate an accepted checkpoint, or use `--local-tune-auto 100` to change the threshold. The triggering task waits for training and returns its result under `local_tune`. To run on a schedule, have your MCP client call the same `tune_run` request with the same state directory. Remove the flag to disable automatic runs.
+
+Check `tune_status` for `pending_local_examples`, `last_local_run` (losses, tensor changes and gate results), and `active`. Completed validation consumes the cases even when it rejects the candidate. Too few cases returns `insufficient_examples`. If a selected case expires or is deleted during training, the run returns `records_changed` and discards the candidate. Training and its outputs stay in the local state directory.
+
+To reproduce the loop on a tiny checkpoint and a simulated driver over MCP stdio, run `cargo test -p sicu-mcp --test mcp_stdio local_trace_learning -- --nocapture`.
 
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
@@ -498,7 +523,9 @@ Named controls are decided from their names before any screenshot. A separate ga
 }
 ```
 
-`cu_record_trace` stores the masked candidate labels and whether the task's expect was confirmed. `tune_run` does not read those traces, so collecting them does not change the weights. Windows and Linux drivers compile and answer `diagnose`. A live window there is not pressed: an action that could take the focus is refused until that path is confirmed on a runner. macOS presses accessibility actions and gives the focus back if the app comes forward.
+For local training, `cu_run_task` saves the masked instruction, text state, ordered candidate labels, selected index, and driver provenance in `traces.jsonl` when the click makes that step's expectation appear. The record contains no screenshot, typed payload, or expectation text. Training skips sensitive screens, ambiguous labels, duplicate or conflicting examples, and records older than 30 days. Caller reports from `cu_record_trace`, built-in simulated tasks, and older traces without step-level proof remain readable for telemetry. `cu_trace_purge {}` removes expired traces. `cu_trace_purge {"all":true}` removes the full trace log and the processed-case digests. Replay memory in `experience.json` and any already-trained checkpoints are separate files. Use `tune_rollback {"to":"base"}` to stop serving learned weights before removing their checkpoint directories.
+
+Windows and Linux drivers compile and answer `diagnose`. A live window there is not pressed: an action that could take the focus is refused until that path is confirmed on a runner. macOS presses accessibility actions and gives the focus back if the app comes forward.
 
 Recalibrate the text gate, the evidence limit and the risk limit after a checkpoint change with one command. It reads `val` and the development risk list only:
 
@@ -511,7 +538,6 @@ python3 scripts/build_desktop_v1_report.py
 
 - **Windows and Linux live windows**: the drivers compile and answer `diagnose`. A live window is not pressed until that path is confirmed on a runner.
 - **Instruction-faithful LoRA**: the swapped-instruction penalty is in the trainer. A checkpoint replaces v1 only after the `val` gate, the shortcut check, and a confirm gain on Shortlist.
-- **Continuous local self-improvement**: `tune_run` still does not train on `cu_record_trace`. A schedule that does is later work.
 
 ---
 

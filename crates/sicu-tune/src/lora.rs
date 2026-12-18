@@ -204,14 +204,21 @@ pub struct LayerLoraOutput {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
+    Local,
     /// One-pass Set-of-Marks question.
     Single,
     /// Stage-1 question of the zoom procedures.
     Global,
     /// Yes/no question about one candidate crop.
-    Verify { candidate: usize, yes: bool },
+    Verify {
+        candidate: usize,
+        yes: bool,
+    },
     /// The prompt of `prompt` with the instruction of sample `donor`.
-    Swapped { donor: usize, prompt: SwappedPrompt },
+    Swapped {
+        donor: usize,
+        prompt: SwappedPrompt,
+    },
 }
 
 /// Which prompt a swapped example changes.
@@ -430,6 +437,7 @@ fn build_example(
     }
     let k = sample.candidates.len();
     Ok(Some(match kind {
+        Kind::Local => unreachable!("local questions are built directly"),
         Kind::Single => {
             let (q, img) = prepare_sample_input(sample, &s.base_dir, codes, use_som, true)?;
             (q, img, labels, k)
@@ -606,6 +614,38 @@ pub fn train_layer_lora(
     use_som: bool,
     guard: &BudgetGuard,
 ) -> Result<LayerLoraOutput> {
+    train_layer_lora_with_local(
+        base_dir,
+        data_root,
+        benchmarks,
+        mode,
+        cfg,
+        engine_opts,
+        use_som,
+        guard,
+        &[],
+    )
+}
+
+/// A text-only decision with a confirmed answer in its own candidate order.
+#[derive(Debug, Clone)]
+pub struct LocalDecision {
+    pub question: DecisionQuestion,
+    pub answer: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn train_layer_lora_with_local(
+    base_dir: &Path,
+    data_root: &Path,
+    benchmarks: &[BenchmarkId],
+    mode: TuneMode,
+    cfg: &crate::finetune::FinetuneConfig,
+    engine_opts: &EngineOptions,
+    use_som: bool,
+    guard: &BudgetGuard,
+    local: &[LocalDecision],
+) -> Result<LayerLoraOutput> {
     anyhow::ensure!(
         mode.is_layer_lora(),
         "{} is not a layer-LoRA mode",
@@ -644,7 +684,12 @@ pub fn train_layer_lora(
         engine.decision_cfg.temperature,
     )?;
     model.set_optimizer(settings.optimizer.kind())?;
-    let (samples, per_benchmark) = load_train_samples(data_root, benchmarks, cfg.seed, settings)?;
+    let (samples, per_benchmark) = if local.is_empty() {
+        load_train_samples(data_root, benchmarks, cfg.seed, settings)?
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let sample_count = samples.len() + local.len();
     // Header reads only: the largest screenshot bounds the CPU side of one example.
     let max_image_pixels = samples
         .iter()
@@ -674,7 +719,14 @@ pub fn train_layer_lora(
     let batch = cfg.batch_size.max(1);
     let mut rng = Rng::new(cfg.seed);
     let mut plans: Vec<Vec<(usize, Kind)>> = (0..cfg.epochs.max(1))
-        .map(|e| epoch_plan(&samples, e, settings.verify_negatives, &mut rng))
+        .map(|e| {
+            if local.is_empty() {
+                return epoch_plan(&samples, e, settings.verify_negatives, &mut rng);
+            }
+            let mut plan: Vec<_> = (0..local.len()).map(|i| (i, Kind::Local)).collect();
+            rng.shuffle(&mut plan);
+            plan
+        })
         .collect();
     let examples_per_epoch = plans[0].len();
     // Optimizer steps are cut at `batch` examples of the decision and verify losses; swapped
@@ -716,7 +768,7 @@ pub fn train_layer_lora(
         layers.0,
         layers.1,
         n_layers,
-        samples.len(),
+        sample_count,
         examples_per_epoch,
         plans.len(),
         total_steps,
@@ -751,7 +803,7 @@ pub fn train_layer_lora(
         "lr": lr,
         "batch": batch,
         "plan": plans.iter().map(Vec::len).collect::<Vec<_>>(),
-        "samples": samples.len(),
+        "samples": sample_count,
         "warmup_frac": settings.warmup_frac,
         "verify": (settings.verify_weight, settings.verify_negatives),
         "swapped_weight": settings.swapped_weight,
@@ -793,8 +845,18 @@ pub fn train_layer_lora(
             let n_loss_before = run.counts.n_loss;
             let step_started = Instant::now();
             for &(i, kind) in chunk {
-                let Some((q, img, labels, k)) = build_example(&samples, i, kind, &codes, use_som)?
-                else {
+                let example = if kind == Kind::Local {
+                    let row = &local[i];
+                    Some((
+                        row.question.clone(),
+                        None,
+                        vec![row.answer],
+                        row.question.options.len(),
+                    ))
+                } else {
+                    build_example(&samples, i, kind, &codes, use_som)?
+                };
+                let Some((q, img, labels, k)) = example else {
                     continue;
                 };
                 let w = weight(kind);
@@ -980,7 +1042,7 @@ pub fn train_layer_lora(
             weight_bytes: engine.model.dtype.size_in_bytes() as u64,
             seq_len: run.max_seq as u64,
             batch: batch as u64,
-            samples: samples.len() as u64,
+            samples: sample_count as u64,
             lora_rank: lora_cfg.rank as u64,
             scan_chunk: lora_cfg.scan_chunk as u64,
             max_image_pixels,
@@ -1006,7 +1068,7 @@ pub fn train_layer_lora(
         learning_rate: lr,
         optimizer,
         batch_size: batch,
-        train_samples: samples.len(),
+        train_samples: sample_count,
         train_samples_per_benchmark: per_benchmark,
         examples_per_epoch,
         swapped_per_epoch,

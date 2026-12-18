@@ -103,6 +103,14 @@ pub struct Outcome {
     pub forward_passes: usize,
     pub input_tokens: usize,
     pub elapsed_ms: f64,
+    #[serde(skip)]
+    pub(crate) verified_clicks: Vec<VerifiedClick>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct VerifiedClick {
+    pub decision: usize,
+    pub choice: usize,
 }
 
 /// Called for every decision of the loop, with the screen it was made on.
@@ -155,6 +163,8 @@ struct Loop<'a> {
     input_tokens: usize,
     /// An `expect` became true because of an action.
     confirmed: bool,
+    decisions: usize,
+    verified_clicks: Vec<VerifiedClick>,
 }
 
 /// A clock is not a change of the screen. A number without a colon stays: it can be a badge.
@@ -205,6 +215,8 @@ impl Loop<'_> {
             .driver
             .observe(timeout)
             .map_err(|e| Stop::because("driver_error", format!("{e:#}")))?;
+        let mut raw = raw;
+        raw.sensitive |= policy::is_private_screen(&raw);
         Ok(usable(raw))
     }
 
@@ -224,6 +236,7 @@ impl Loop<'_> {
         objection: Option<&str>,
     ) {
         (self.on_decision)(screen, instruction, label, decision, objection);
+        self.decisions += 1;
     }
 
     fn remembered(&mut self, screen: &Observation, instruction: &str) -> Option<Element> {
@@ -381,6 +394,9 @@ impl Loop<'_> {
 
             // The target itself may have changed while the model was thinking. A clock may not.
             let (now, dropped_now) = self.look()?;
+            if now.sensitive {
+                return Err(Stop::new("sensitive_screen"));
+            }
             if now.elements.is_empty() {
                 return Err(Stop::because("no_elements", dropped_now.to_string()));
             }
@@ -447,6 +463,20 @@ impl Loop<'_> {
             }
             if fresh {
                 self.confirmed = true;
+            }
+            if fresh && !private_observation(&before) && !private_observation(&after) {
+                if kind == "click"
+                    && screen.state == before.state
+                    && screen.app == before.app
+                    && screen.elements == before.elements
+                {
+                    if let Some(choice) = screen.elements.iter().position(|e| e.id == element.id) {
+                        self.verified_clicks.push(VerifiedClick {
+                            decision: self.decisions - 1,
+                            choice,
+                        });
+                    }
+                }
                 if let Some(memory) = self.memory.as_mut() {
                     memory.remember(&before, &instruction, &element);
                 }
@@ -513,6 +543,8 @@ pub fn run_task_remembering<'a>(
         forward_passes: 0,
         input_tokens: 0,
         confirmed: false,
+        decisions: 0,
+        verified_clicks: Vec::new(),
     };
     let stop = run.run().err();
     let (reason, detail, proposal) = match stop {
@@ -535,7 +567,21 @@ pub fn run_task_remembering<'a>(
         forward_passes: run.forward_passes,
         input_tokens: run.input_tokens,
         elapsed_ms: start.elapsed().as_secs_f64() * 1e3,
+        verified_clicks: run.verified_clicks,
     })
+}
+
+pub(crate) fn private_observation(screen: &Observation) -> bool {
+    policy::is_private_screen(screen)
+        || policy::is_private_text(&screen.state)
+        || screen
+            .dialog
+            .as_deref()
+            .is_some_and(policy::is_private_text)
+        || screen.elements.iter().any(|e| {
+            policy::is_private_text(&e.label)
+                || e.value.as_deref().is_some_and(policy::is_private_text)
+        })
 }
 
 /// The same control after a refresh: the same id and name, or the only control of that name.

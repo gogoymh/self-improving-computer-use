@@ -14,6 +14,10 @@ const ACTIVE_FILE: &str = "active.json";
 pub struct Active {
     /// Names below `checkpoints/`, newest last; `None` stands for the base model.
     pub history: Vec<Option<String>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) consumed: std::collections::BTreeMap<String, chrono::DateTime<chrono::Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) local_run: Option<serde_json::Value>,
 }
 
 impl Active {
@@ -103,7 +107,15 @@ impl StateDir {
 
     /// Hold the lock that serializes writers of several servers. Released on drop.
     pub fn lock(&self) -> Result<File> {
-        let path = self.file(".lock")?;
+        self.named_lock(".lock")
+    }
+
+    pub(crate) fn tuning_lock(&self) -> Result<File> {
+        self.named_lock(".tuning.lock")
+    }
+
+    fn named_lock(&self, name: &str) -> Result<File> {
+        let path = self.file(name)?;
         let file = match create_private(&path) {
             Ok(file) => file,
             Err(_) => OpenOptions::new().write(true).open(&path)?,
@@ -162,6 +174,23 @@ impl StateDir {
         out
     }
 
+    /// Follow the checkpoint's parents back to the configured base, guarding against cycles.
+    pub(crate) fn belongs_to(&self, name: &str, base: &str) -> bool {
+        let checkpoints: std::collections::BTreeMap<_, _> =
+            self.checkpoints().into_iter().collect();
+        let mut parent = name;
+        for _ in 0..checkpoints.len() {
+            let Some(next) = checkpoints.get(parent) else {
+                return false;
+            };
+            if next == base {
+                return true;
+            }
+            parent = next;
+        }
+        false
+    }
+
     pub fn active(&self) -> Result<Active> {
         let path = self.root.join(ACTIVE_FILE);
         match fs::read_to_string(&path) {
@@ -174,6 +203,13 @@ impl StateDir {
 
     pub fn set_active(&self, active: &Active) -> Result<()> {
         let _lock = self.lock()?;
+        let mut latest = self.active()?;
+        latest.history.clone_from(&active.history);
+        self.save_active(&latest)
+    }
+
+    /// Save the history and local training result together. Call with the state lock held.
+    pub(crate) fn save_active(&self, active: &Active) -> Result<()> {
         self.replace(ACTIVE_FILE, &serde_json::to_vec_pretty(active)?)
     }
 }

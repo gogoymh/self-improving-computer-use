@@ -180,7 +180,9 @@ fn write_benchmark(root: &Path, id: BenchmarkId) -> Vec<(String, String)> {
     ] {
         for shot in screens {
             let rel = format!("images/{shot}.png");
-            screen(shot as u8 * 9).save(dir.join(&rel)).unwrap();
+            screen((shot as u8).wrapping_mul(9))
+                .save(dir.join(&rel))
+                .unwrap();
             for (task, instruction) in TASKS.iter().enumerate() {
                 let sample = EvalSample {
                     sample_id: format!("{}-{shot}-{task}", id.slug()),
