@@ -70,6 +70,15 @@ def main():
     for trial in report["muon_trials"]:
         check_checkpoint(predictions, f"muon_{trial['name']}_s30", 30, trial["iterations"][0], holdout)
     muon = report["muon_full"]
+    eligible_trials = [
+        trial for trial in report["muon_trials"] if trial["iterations"][0]["shortcut"]["passed"]
+    ] or report["muon_trials"]
+    winning_trial = max(
+        eligible_trials,
+        key=lambda trial: (trial["iterations"][0]["val_pct"], trial["iterations"][0]["holdout_pct"]),
+    )
+    assert report["search"]["chosen_trial"] == winning_trial["name"] == muon["name"]
+    assert muon["learning_rate"] == winning_trial["learning_rate"]
     assert [it["step"] for it in muon["iterations"]] == [30, 60, 90]
     for it in muon["iterations"]:
         check_checkpoint(predictions, f"muon_{muon['name']}_s{it['step']}", it["step"], it, holdout)
