@@ -32,14 +32,10 @@ def score_fixture():
     }
 
     def row(point, source, act):
-        chosen = dict(
-            point=point, source=source, bbox=dict(x1=0.48, x2=0.52, y1=0.47, y2=0.53)
-        )
+        chosen = dict(point=point, source=source, bbox=dict(x1=0.48, x2=0.52, y1=0.47, y2=0.53))
         return dict(
             candidates=[chosen],
-            prediction=dict(
-                selected=0, point=point, forward_passes=2, generation_ms=1.0
-            ),
+            prediction=dict(selected=0, point=point, forward_passes=2, generation_ms=1.0),
             click_px=[round(point[0] / 5), round(point[1] / 10)],
             elapsed_ms=4.0,
             rss_bytes=4096,

@@ -19,10 +19,7 @@ class SimilarityIndex:
         found = set()
         for key in self.keys(bits):
             for ratio, value, index in self.bands[key]:
-                if (
-                    0.9 <= aspect / ratio <= 1 / 0.9
-                    and bin(bits ^ value).count("1") <= 6
-                ):
+                if 0.9 <= aspect / ratio <= 1 / 0.9 and bin(bits ^ value).count("1") <= 6:
                     found.add(index)
         return found
 
@@ -74,9 +71,7 @@ def partition(pool, train, history):
         ):
             reasons.append("historical_or_training_identity")
         site = row["site"]
-        if site and (
-            site in history["sites"] or site.rsplit(".", 1)[0] in history["sites"]
-        ):
+        if site and (site in history["sites"] or site.rsplit(".", 1)[0] in history["sites"]):
             reasons.append("historical_website")
         if site and site in excluded_sites:
             reasons.append("training_site")
@@ -99,9 +94,7 @@ def partition(pool, train, history):
     clusters = []
     for members in groups.values():
         sites = sorted({r["site"] for r in members if r["site"]})
-        identity = (
-            "/".join(sites) if sites else "visual/" + min(r["id"] for r in members)
-        )
+        identity = "/".join(sites) if sites else "visual/" + min(r["id"] for r in members)
         key = hashlib.sha256(identity.encode()).hexdigest()[:24]
         for row in members:
             row["cluster"] = key
@@ -163,9 +156,7 @@ def main(cache):
     train = lines(cache / "training/identities.jsonl")
     pool = lines(cache / "evaluation-pool/pool.jsonl")
     dev, test, audit = partition(pool, train, history)
-    (cache / "partition-audit.json").write_text(
-        json.dumps(audit, indent=2, sort_keys=True) + "\n"
-    )
+    (cache / "partition-audit.json").write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n")
     write(cache / "dev-private.jsonl", dev)
     write(cache / "test-pool-private.jsonl", test)
     if len(dev) < 300 or not test:

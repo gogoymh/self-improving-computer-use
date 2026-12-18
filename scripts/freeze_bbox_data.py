@@ -28,11 +28,7 @@ def power_for(cache, report, prediction_file):
             x1, y1, x2, y2 = truth[key]["bbox_px"]
             p = row["click_px"]
             result[key] = bool(
-                row["candidates"]
-                and not row["error"]
-                and p
-                and x1 <= p[0] <= x2
-                and y1 <= p[1] <= y2
+                row["candidates"] and not row["error"] and p and x1 <= p[0] <= x2 and y1 <= p[1] <= y2
             )
         return result
 
@@ -105,10 +101,7 @@ def fix_test_size(cache, report, selected):
     measured = report / "development" / f"{selected[0]}-{selected[1]}.jsonl"
     power = power_for(cache, report, measured)
     test = rows(pool_path)[: power["frozen_screens"]]
-    inputs = [
-        dict(id=r["id"], instruction=r["instruction"], png_sha256=r["png_sha256"])
-        for r in test
-    ]
+    inputs = [dict(id=r["id"], instruction=r["instruction"], png_sha256=r["png_sha256"]) for r in test]
     answers = [
         dict(
             id=r["id"],
