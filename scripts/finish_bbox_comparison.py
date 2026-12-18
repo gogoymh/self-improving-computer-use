@@ -1,4 +1,5 @@
 """Before inference lock one representative model, then seal every arm before scoring."""
+
 import argparse
 import json
 from pathlib import Path
@@ -11,58 +12,94 @@ from check_bbox_splits import verify_data
 from run_bbox_blind import atomic_new, run, sha
 
 
-def lock_test(cache,report):
+def lock_test(cache, report):
     verify_data(report)
-    selected=verify_training(report)['winner']
-    spec=json.loads((report/'development-lock.json').read_bytes())
-    data=json.loads((report/'data-lock.json').read_bytes())
-    arms={}
-    for arm,path in [
-        ('selected_detector',cache/'runs'/f'{selected[0]}-{selected[1]}'/'10000/model.safetensors'),
-        ('initial',Path('target/wcd87/initial.safetensors')),('tuned',Path('artifacts/screen-bbox-v1/model.safetensors')),
+    selected = verify_training(report)["winner"]
+    spec = json.loads((report / "development-lock.json").read_bytes())
+    data = json.loads((report / "data-lock.json").read_bytes())
+    arms = {}
+    for arm, path in [
+        (
+            "selected_detector",
+            cache / "runs" / f"{selected[0]}-{selected[1]}" / "10000/model.safetensors",
+        ),
+        ("initial", Path("target/wcd87/initial.safetensors")),
+        ("tuned", Path("artifacts/screen-bbox-v1/model.safetensors")),
     ]:
-        arms[arm]=dict(source='bbox',checkpoint=str(path.resolve()),sha256=sha(path))
-    arms.update(tile=dict(source='tile'),screen=dict(source='screen'))
-    keys=('binary','binary_sha256','selector_dir','selector_files','selector_fingerprint','warmup','warmup_sha256')
-    spec={k:spec[k] for k in keys}
-    spec.update(arms=arms,winner=selected,inputs_sha256=data['inputs_sha256'],truth_sha256=data['truth_sha256'],
-        private_inputs_sha256=data['private_inputs_sha256'],powered=data['power']['powered'],measurement_order=['initial','tile','screen','tuned','selected_detector'],threads=4,candidate_limit=48,shortlist_limit=8,bootstrap_seed=87,
-        repetitions=10000,plan_sha256=sha(report/'plan.json'),training_sha256=sha(report/'training.json'),
-        scorer_hashes={p:sha(Path('scripts')/p) for p in ['bbox_metrics.py','bbox_paired.py','bbox_frozen.py','run_bbox_blind.py','bbox_isolation.py']},
-        git_head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
-    atomic_new(report/'test-lock.json',json.dumps(spec,indent=2,sort_keys=True).encode()+b'\n')
+        arms[arm] = dict(source="bbox", checkpoint=str(path.resolve()), sha256=sha(path))
+    arms.update(tile=dict(source="tile"), screen=dict(source="screen"))
+    keys = (
+        "binary",
+        "binary_sha256",
+        "selector_dir",
+        "selector_files",
+        "selector_fingerprint",
+        "warmup",
+        "warmup_sha256",
+    )
+    spec = {k: spec[k] for k in keys}
+    spec.update(
+        arms=arms,
+        winner=selected,
+        inputs_sha256=data["inputs_sha256"],
+        truth_sha256=data["truth_sha256"],
+        private_inputs_sha256=data["private_inputs_sha256"],
+        powered=data["power"]["powered"],
+        measurement_order=["initial", "tile", "screen", "tuned", "selected_detector"],
+        threads=4,
+        candidate_limit=48,
+        shortlist_limit=8,
+        bootstrap_seed=87,
+        repetitions=10000,
+        plan_sha256=sha(report / "plan.json"),
+        training_sha256=sha(report / "training.json"),
+        scorer_hashes={
+            p: sha(Path("scripts") / p)
+            for p in [
+                "bbox_metrics.py",
+                "bbox_paired.py",
+                "bbox_frozen.py",
+                "run_bbox_blind.py",
+                "bbox_isolation.py",
+            ]
+        },
+        git_head=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+    )
+    atomic_new(report / "test-lock.json", json.dumps(spec, indent=2, sort_keys=True).encode() + b"\n")
 
 
-def execute(cache,report):
+def execute(cache, report):
     # Require a committed pre-inference lock. This entry point never commits or publishes.
-    rel=(report/'test-lock.json').resolve().relative_to(Path.cwd().resolve())
-    locked=subprocess.check_output(['git','show',f'HEAD:{rel}'])
-    if locked!=(report/'test-lock.json').read_bytes():
-        raise ValueError('test lock differs from committed bytes')
-    spec=json.loads(locked)
-    for name,digest in spec['scorer_hashes'].items():
-        checked_bytes(Path('scripts')/name,digest)
-    checked_bytes(report/'plan.json',spec['plan_sha256'])
-    checked_bytes(report/'training.json',spec['training_sha256'])
-    for arm in spec['measurement_order']:
-        run(report,cache/'evaluation-pool',arm)
-    seal={arm:sha(report/(arm+'.jsonl')) for arm in ARMS}
-    sealed=report/'prediction-hashes.json'
+    rel = (report / "test-lock.json").resolve().relative_to(Path.cwd().resolve())
+    locked = subprocess.check_output(["git", "show", f"HEAD:{rel}"])
+    if locked != (report / "test-lock.json").read_bytes():
+        raise ValueError("test lock differs from committed bytes")
+    spec = json.loads(locked)
+    for name, digest in spec["scorer_hashes"].items():
+        checked_bytes(Path("scripts") / name, digest)
+    checked_bytes(report / "plan.json", spec["plan_sha256"])
+    checked_bytes(report / "training.json", spec["training_sha256"])
+    for arm in spec["measurement_order"]:
+        run(report, cache / "evaluation-pool", arm)
+    seal = {arm: sha(report / (arm + ".jsonl")) for arm in ARMS}
+    sealed = report / "prediction-hashes.json"
     if sealed.exists():
-        if json.loads(sealed.read_bytes())!=seal:
-            raise ValueError('sealed rows changed')
+        if json.loads(sealed.read_bytes()) != seal:
+            raise ValueError("sealed rows changed")
     else:
-        atomic_new(sealed,json.dumps(seal,indent=2,sort_keys=True).encode()+b'\n')
-    truth=indexed(checked_bytes(report/'truth.jsonl',spec['truth_sha256']))
-    metrics={arm:score(indexed(checked_bytes(report/(arm+'.jsonl'),seal[arm])),truth) for arm in ARMS}
-    for name,data in [('arm-results',metrics),('primary-result',paired_endpoint(report))]:
-        (report/(name+'.json')).write_text(json.dumps(data,sort_keys=True,indent=2)+'\n')
+        atomic_new(sealed, json.dumps(seal, indent=2, sort_keys=True).encode() + b"\n")
+    truth = indexed(checked_bytes(report / "truth.jsonl", spec["truth_sha256"]))
+    metrics = {
+        arm: score(indexed(checked_bytes(report / (arm + ".jsonl"), seal[arm])), truth) for arm in ARMS
+    }
+    for name, data in [("arm-results", metrics), ("primary-result", paired_endpoint(report))]:
+        (report / (name + ".json")).write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
 
 
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode',choices=['lock','execute'])
-    parser.add_argument('cache',type=Path)
-    parser.add_argument('report',type=Path)
-    args=parser.parse_args()
-    (lock_test if args.mode=='lock' else execute)(args.cache,args.report)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["lock", "execute"])
+    parser.add_argument("cache", type=Path)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    (lock_test if args.mode == "lock" else execute)(args.cache, args.report)

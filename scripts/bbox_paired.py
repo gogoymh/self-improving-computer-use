@@ -1,4 +1,5 @@
 """Primary endpoint for a frozen, paired screen evaluation."""
+
 import random
 from collections import Counter, defaultdict
 
@@ -16,13 +17,13 @@ def quantile(ordered, probability):
 def compare(groups, detector, tile, powered):
     """Mappings keyed by frozen item ID, with bools including failed rows as False."""
     if not groups or groups.keys() != detector.keys() or groups.keys() != tile.keys():
-        raise ValueError('missing or extra paired outcomes')
+        raise ValueError("missing or extra paired outcomes")
     clusters = defaultdict(list)
     pairs = Counter()
     for item in sorted(groups):
         a, b = detector[item], tile[item]
         if type(a) is not bool or type(b) is not bool or not groups[item]:
-            raise ValueError('invalid click outcome or empty cluster')
+            raise ValueError("invalid click outcome or empty cluster")
         clusters[groups[item]].append(int(a) - int(b))
         pairs[a, b] += 1
     units = [(sum(clusters[g]), len(clusters[g])) for g in sorted(clusters)]
@@ -34,7 +35,14 @@ def compare(groups, detector, tile, powered):
     samples.sort()
     limits = [quantile(samples, q) for q in (0.025, 0.975)]
     delta = pairs[True, False] - pairs[False, True]
-    return dict(screens=len(groups), clusters=len(units), both_hit=pairs[True, True],
-                both_miss=pairs[False, False], gained=pairs[True, False], lost=pairs[False, True],
-                difference=delta / len(groups), ci95=limits,
-                recommend=recommend(delta, len(groups), limits[0], powered))
+    return dict(
+        screens=len(groups),
+        clusters=len(units),
+        both_hit=pairs[True, True],
+        both_miss=pairs[False, False],
+        gained=pairs[True, False],
+        lost=pairs[False, True],
+        difference=delta / len(groups),
+        ci95=limits,
+        recommend=recommend(delta, len(groups), limits[0], powered),
+    )
