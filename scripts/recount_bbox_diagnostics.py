@@ -5,6 +5,7 @@ import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from bbox_metrics import score
 from bbox_frozen import checked_bytes,indexed
 from check_bbox_diagnostics import center_hit
 from check_wcd87 import iou
@@ -74,4 +75,15 @@ def recount(report):
             g['iou50']+=best>=0.5
             g['sum_best_iou']+=best
             g['elapsed_ms']+=ocr[key]['elapsed_ms']
-    return dict(transitions=dict(transitions),ocr={k:dict(v) for k,v in ocr_strata.items()})
+    detector_strata={}
+    for arm,records in models.items():
+        detector_strata[arm]={}
+        for typ in ('all','text','icon','mixed'):
+            targets={k:t for k,t in truth.items() if typ=='all' or t['visual_type']==typ}
+            if not targets:
+                continue
+            result=score({k:records[k] for k in targets},targets)
+            detector_strata[arm][typ]={k:result[k] for k in ('n','hits','available','selection_errors',
+                'center@48','iou50@48','mean_best_iou@48','mean_ms','p95_ms','mean_generation_ms','forward_passes')}
+    return dict(transitions=dict(transitions),ocr={k:dict(v) for k,v in ocr_strata.items()},
+                methods=detector_strata)

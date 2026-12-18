@@ -24,7 +24,7 @@ def prepare(cache):
             for line in stream:
                 row=json.loads(line)
                 ids.add(row['sample_id'])
-                site=row['metadata'].get('website')
+                site=row.get('metadata',{}).get('website')
                 if site:
                     sites[site.lower().removeprefix('www.')]+=1
     prior_count=0

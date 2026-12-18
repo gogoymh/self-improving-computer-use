@@ -76,3 +76,29 @@ fn learns_a_single_center_and_four_distances() {
         detection[0].bbox
     );
 }
+
+#[test]
+fn changed_pixels_in_a_distant_ignored_region_do_not_change_the_supervised_loss() {
+    let model = DenseBBox::new(&Device::Cpu, 87).unwrap();
+    let mut image = RgbImage::from_pixel(192, 192, Rgb([88, 47, 120]));
+    let loss = |pixels: RgbImage| {
+        model
+            .loss(
+                &DynamicImage::ImageRgb8(pixels),
+                &[[100., 100., 240., 240.]],
+                &[[0., 300., 190., 400.]],
+                &[[750., 750., 1000., 1000.]],
+            )
+            .unwrap()
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap()
+    };
+    let before = loss(image.clone());
+    for y in 144..192 {
+        for x in 144..192 {
+            image.put_pixel(x, y, Rgb([200, 180, 12]));
+        }
+    }
+    assert_eq!(before, loss(image));
+}
