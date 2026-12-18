@@ -63,6 +63,8 @@ struct Example {
     coverage: Coverage,
     boxes: Vec<Label>,
     review: Option<Review>,
+    #[serde(skip)]
+    identity: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,6 +112,7 @@ impl Dataset {
             "no images in screen box dataset"
         );
         let root = path.parent().unwrap_or_else(|| Path::new("."));
+        let mut identities = std::collections::HashSet::new();
         for row in &mut dataset.images {
             ensure!(
                 row.review.is_some() == (dataset.schema == "sicu-screen-bbox/2"),
@@ -138,6 +141,19 @@ impl Dataset {
             }
             ensure!(!row.image.as_os_str().is_empty(), "empty image path");
             row.image = root.join(&row.image);
+            if row.review.is_some() {
+                let fingerprint = crate::sha256_file(&row.image)?;
+                ensure!(
+                    identities.insert(fingerprint.clone()),
+                    "repeated training image"
+                );
+                row.identity = Some(fingerprint);
+                let mut positives = Vec::new();
+                for label in &row.boxes {
+                    ensure!(!positives.contains(&label.bbox), "duplicate positive box");
+                    positives.push(label.bbox);
+                }
+            }
             ensure!(
                 row.coverage == Coverage::Exhaustive
                     || !row.boxes.is_empty()
@@ -386,7 +402,7 @@ impl ScreenBbox {
             let start_updates = report.updates;
             for example in &dataset.images {
                 with_autorelease_pool(|| -> Result<()> {
-                    let image = open_screenshot(&example.image)?;
+                    let image = example.open_image()?;
                     let labels = example
                         .boxes
                         .iter()
@@ -598,6 +614,7 @@ impl Supervision {
                     r.x1 <= anchor.x1 && r.y1 <= anchor.y1 && r.x2 >= anchor.x2 && r.y2 >= anchor.y2
                 }))
                 && best.is_none_or(|(iou, _)| iou < 0.05)
+                && (review.is_none() || result.anchors.len() - result.positives < 32)
             {
                 result.anchors.push(anchor);
                 result.confidences.push(0.);
@@ -624,6 +641,19 @@ impl Supervision {
 }
 
 impl Dataset {
+    pub fn image_fingerprint(&self) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for row in &self.images {
+            hasher.update(
+                row.identity
+                    .as_ref()
+                    .context("experiment requires schema 2")?
+                    .as_bytes(),
+            );
+        }
+        Ok(hex::encode(hasher.finalize()))
+    }
     pub fn len(&self) -> usize {
         self.images.len()
     }
@@ -641,7 +671,7 @@ impl Dataset {
             .review
             .as_ref()
             .context("dense training requires v2 reviewed regions")?;
-        let image = open_screenshot(&example.image)?;
+        let image = example.open_image()?;
         let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
         let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
         model.loss(&image, &positives, &background, &review.ignore)
@@ -659,7 +689,7 @@ impl Dataset {
             .images
             .get(index)
             .context("invalid anchor training index")?;
-        let image = open_screenshot(&row.image)?;
+        let image = row.open_image()?;
         let positives = row
             .boxes
             .iter()
@@ -677,5 +707,22 @@ impl Dataset {
         let input = Patches::new(&image, &supervision.anchors, model.weights[0].device())?;
         let output = forward(model.weights.each_ref(), &input)?;
         Ok(Some(supervision.loss(&output)?))
+    }
+}
+
+impl Example {
+    fn open_image(&self) -> Result<DynamicImage> {
+        if let Some(expected) = &self.identity {
+            use sha2::{Digest, Sha256};
+            let bytes = std::fs::read(&self.image)?;
+            ensure!(
+                hex::encode(Sha256::digest(&bytes)) == *expected,
+                "training pixels changed: {}",
+                self.image.display()
+            );
+            sicu_core::screen::decode_screenshot(&bytes)
+        } else {
+            open_screenshot(&self.image)
+        }
     }
 }

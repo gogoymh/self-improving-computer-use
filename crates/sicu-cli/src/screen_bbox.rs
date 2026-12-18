@@ -66,6 +66,20 @@ enum Command {
     /// Train the multiscale detector, saving weights and optimizer state together.
     #[command(alias = "experiment-train")]
     DenseTrain {
+        #[arg(long, default_value_t = 1)]
+        accumulation: usize,
+        #[arg(long)]
+        schedule_exposures: Option<usize>,
+        #[arg(long, default_value_t = 0)]
+        warmup: usize,
+        #[arg(long)]
+        time_limit_seconds: Option<u64>,
+        #[arg(long)]
+        memory_mib: Option<u64>,
+        #[arg(long)]
+        order_seed: Option<u64>,
+        #[arg(long)]
+        preview: bool,
         #[arg(long)]
         anchor_checkpoint: Option<PathBuf>,
         #[arg(long)]
@@ -216,6 +230,13 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
         }
         Command::DenseTrain {
+            accumulation,
+            schedule_exposures,
+            warmup,
+            time_limit_seconds,
+            memory_mib,
+            order_seed,
+            preview,
             anchor_checkpoint,
             dataset,
             output,
@@ -235,8 +256,31 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let data = Dataset::open(&dataset)?;
             let mut config = json!({"version":1,"dataset":sha256_file(&dataset)?,"seed":seed,
                 "learning_rate":learning_rate,"device":selected.name,"dtype":"F32","effective_batch":1});
+            ensure!(
+                accumulation > 0 && exposures > 0 && exposures % accumulation == 0,
+                "target must be a positive accumulation boundary"
+            );
+            ensure!(
+                schedule_exposures.is_none_or(|total| total >= exposures && warmup < total),
+                "invalid learning-rate schedule"
+            );
+            let order_seed = order_seed.unwrap_or(seed);
+            config["threads"] = sicu_engine::threads::current().into();
+            config["order_seed"] = order_seed.into();
+            config["effective_batch"] = accumulation.into();
+            config["schedule_exposures"] = schedule_exposures.into();
+            config["warmup"] = warmup.into();
+            config["memory_mib"] = memory_mib.into();
+            config["image_fingerprint"] = data.image_fingerprint()?.into();
             if let Some(path) = &anchor_checkpoint {
                 config["initial_anchor_sha256"] = sha256_file(path)?.into();
+            }
+            if preview {
+                println!(
+                    "{}",
+                    json!({"config":config,"screens":data.len(),"planned_exposures":exposures})
+                );
+                return Ok(());
             }
             let (model, mut optimizer, start, mut updates) = if let Some(dir) = resume {
                 let state: Value = serde_json::from_reader(File::open(dir.join("state.json"))?)?;
@@ -279,38 +323,71 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 std::io::BufWriter::new(File::create(stage.path().join("training.jsonl"))?);
             use std::io::Write;
             let mut order = Vec::new();
+            let mut accumulated = sicu_engine::bbox_train::AccumulatedGradients::default();
+            let clock = std::time::Instant::now();
+            let mut cursor = start;
             for step in start..exposures {
                 let epoch = step / data.len();
                 if order.is_empty() || step % data.len() == 0 {
                     order = (0..data.len()).collect();
                     order.sort_by_cached_key(|index| {
                         use sha2::{Digest, Sha256};
-                        Sha256::digest(format!("{seed}/{epoch}/{index}").as_bytes())
+                        Sha256::digest(format!("{order_seed}/{epoch}/{index}").as_bytes())
                     });
                 }
                 let index = order[step % data.len()];
                 let now = std::time::Instant::now();
-                let measurement = with_autorelease_pool(|| -> Result<_> {
-                    let Some(loss) = model.loss(&data, index, bbox_anchors)? else {
-                        return Ok(None);
+                let lr = if let Some(total) = schedule_exposures {
+                    if step < warmup {
+                        learning_rate * (step + 1) as f64 / warmup as f64
+                    } else {
+                        let phase = (step - warmup) as f64 / (total - warmup) as f64;
+                        learning_rate * 0.5 * (1. + (std::f64::consts::PI * phase).cos())
+                    }
+                } else {
+                    learning_rate
+                };
+                let boundary = (step + 1) % accumulation == 0;
+                let (value, norm) = with_autorelease_pool(|| -> Result<_> {
+                    let value = if let Some(loss) = model.loss(&data, index, bbox_anchors)? {
+                        let value = loss.to_scalar::<f32>()?;
+                        accumulated.add(&model, &loss)?;
+                        Some(value)
+                    } else {
+                        None
                     };
-                    let value = loss.to_scalar::<f32>()?;
-                    let norm = model.update(&loss, &mut optimizer, learning_rate)?;
-                    Ok(Some((value, norm)))
+                    let norm = if boundary {
+                        accumulated.apply(&model, &mut optimizer, lr)?
+                    } else {
+                        None
+                    };
+                    Ok((value, norm))
                 })?;
-                updates += usize::from(measurement.is_some());
+                updates += usize::from(norm.is_some());
+                let measurement = value.zip(norm);
+                cursor = step + 1;
+                let rss = sicu_core::current_rss_bytes();
                 writeln!(
                     log,
                     "{}",
-                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
+                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"rss_bytes":rss,"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
                 )?;
+                ensure!(
+                    memory_mib.is_none_or(|m| rss <= m.saturating_mul(1048576)),
+                    "training exceeded memory budget after exposure {cursor}"
+                );
+                if boundary
+                    && time_limit_seconds.is_some_and(|limit| clock.elapsed().as_secs() >= limit)
+                {
+                    break;
+                }
             }
             log.flush()?;
             let weights = stage.path().join("model.safetensors");
             let moments = stage.path().join("optimizer.safetensors");
             model.save(&weights)?;
             model.save_optimizer(&optimizer, &moments)?;
-            let state = json!({"config":config,"exposures":exposures,"updates":updates,
+            let state = json!({"config":config,"exposures":cursor,"updates":updates,
                 "weights":sha256_file(&weights)?,"optimizer":sha256_file(&moments)?});
             std::fs::write(
                 stage.path().join("state.json"),

@@ -9,6 +9,60 @@ use image::DynamicImage;
 use sicu_core::coords::NormalizedBBox;
 use std::path::Path;
 
+/// Detached sums keep the graph for at most one screen alive.
+#[derive(Default)]
+pub struct AccumulatedGradients {
+    sums: Vec<Option<Tensor>>,
+    count: usize,
+}
+
+impl AccumulatedGradients {
+    pub fn add(&mut self, model: &impl Parameters, loss: &Tensor) -> Result<()> {
+        ensure!(
+            loss.to_scalar::<f32>()?.is_finite(),
+            "non-finite training loss"
+        );
+        let grads = loss.backward()?;
+        let vars = model.parameters();
+        if self.sums.is_empty() {
+            self.sums.resize(vars.len(), None);
+        }
+        for (sum, var) in self.sums.iter_mut().zip(vars) {
+            if let Some(next) = grads.get(var.as_tensor()) {
+                *sum = Some(match sum.take() {
+                    Some(old) => (old + next.detach())?,
+                    None => next.detach(),
+                });
+            }
+        }
+        self.count += 1;
+        Ok(())
+    }
+
+    pub fn apply(
+        &mut self,
+        model: &impl Parameters,
+        optimizer: &mut crate::Optimizer,
+        lr: f64,
+    ) -> Result<Option<f32>> {
+        if self.count == 0 {
+            return Ok(None);
+        }
+        let cfg = crate::OptimizerConfig::default().with_lr(lr);
+        cfg.validate()?;
+        let means = self
+            .sums
+            .drain(..)
+            .map(|t| t.map(|v| v / self.count as f64).transpose())
+            .collect::<candle_core::Result<Vec<_>>>()?;
+        self.count = 0;
+        Ok(Some(optimizer.step(
+            &model.parameters(),
+            &means.iter().map(Option::as_ref).collect::<Vec<_>>(),
+            &cfg,
+        )?))
+    }
+}
 pub trait Parameters {
     fn parameters(&self) -> Vec<&Var>;
     fn optimizer(&self) -> Result<crate::Optimizer> {
