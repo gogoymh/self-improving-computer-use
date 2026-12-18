@@ -1,0 +1,17 @@
+{
+  "preconquer/computer-use-2b-v1": {
+    "parent": "e3579e723bf812f8b3d1643590f04f127e97b830",
+    "revision": "3c5cd97283a11c688ee1ae84febe0980ee1d39ec",
+    "sha256": {
+      "MODEL_MANIFEST.json": "f02c5ff4f8c4d4aa486ce820660df73a681575c6292b9f7326740ef915faa7bc",
+      "README.md": "87058099311a5a218a221856591d75f178909c94fed6faa2f8e01c9dae59e0ec"
+    }
+  },
+  "preconquer/screen-bbox-v1": {
+    "parent": "459b04dd7dae82167668e549f69d93926161d030",
+    "revision": "a5560085dca2bb187b99f9ff98919d2536757646",
+    "sha256": {
+      "README.md": "2fbdbb376cd4e037e560d769dffbfe3bbb690dd9536a37b7e77777df9186a055"
+    }
+  }
+}

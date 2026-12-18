@@ -1137,6 +1137,14 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
 {mod_md}\n"
     );
     md.push_str(&weight_edit_section(v2_report, lora));
+    if lora
+        .and_then(|report| report.pointer("/checkpoint_hashes/model.safetensors"))
+        .and_then(serde_json::Value::as_str)
+        == Some("e992248e559f069ea77bd6da43c6ba45db78570f52835bf388e3c740f9498e77")
+    {
+        md.push_str(include_str!("../../../reports/wcd87/card-results.md"));
+        md.push('\n');
+    }
 
     md.push_str(&format!(
         "## Quickstart\n\n{quickstart} Rust:\n\n```bash\ngit clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/sicu mcp_serve --model-dir <downloaded {repo_id}>\n```\n\nPython (`transformers`):\n\n```python\nfrom transformers import AutoModel\n\nmodel = AutoModel.from_pretrained(\"{repo_id}\", trust_remote_code=True)\nmodel.system_one(\n    state=\"Login dialog with Email, Password and a Sign In button.\",\n    questions={{\"click\": {{\"type\": \"choice\", \"instructions\": \"Submit the form.\",\n                         \"criteria\": {{\"email\": \"Email field\", \"sign_in\": \"Sign In button\"}}}}}},\n)\n```\n\n\
