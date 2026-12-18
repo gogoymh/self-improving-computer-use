@@ -35,6 +35,14 @@ pub trait Backend: Send {
     fn image_profile(&self) -> ImageProfile;
     /// The confidence gate of decisions made by `procedure` on the served checkpoint.
     fn gate(&mut self, procedure: &str) -> Gate;
+    /// The highest risk probability of a harmless action, see [`crate::risk`].
+    fn risk_limit(&mut self) -> f32 {
+        gate::CONSERVATIVE_RISK
+    }
+    /// `false` if the answers do not come from a model that understands the question.
+    fn is_model(&self) -> bool {
+        true
+    }
     /// The loaded engine, for evaluation.
     fn engine(&mut self) -> Result<&DecisionEngine> {
         anyhow::bail!("this server runs without a model")
@@ -156,6 +164,12 @@ impl Backend for EngineBackend {
         }
     }
 
+    fn risk_limit(&mut self) -> f32 {
+        let known = self.fingerprint().ok();
+        let limit = known.and_then(|f| self.gates.risk_limit(crate::risk::PROCEDURE, &f));
+        limit.unwrap_or(gate::CONSERVATIVE_RISK)
+    }
+
     fn status(&self) -> Value {
         let accel = match &self.engine {
             Some(e) => sicu_engine::accel::status_for(&e.model.device),
@@ -184,6 +198,13 @@ pub struct KeywordBackend {
     decisions: u64,
 }
 
+/// Label and instruction of an evidence question (see `judge::evidence_question`).
+fn quoted_label_and_instruction(question: &DecisionQuestion) -> Option<(&str, &str)> {
+    let rest = question.instructions.strip_prefix("Instruction: \"")?;
+    let (instruction, rest) = rest.split_once("\". Is \"")?;
+    Some((rest.rsplit_once("\" the right")?.0, instruction))
+}
+
 fn words(text: &str) -> HashSet<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -206,6 +227,16 @@ impl Backend for KeywordBackend {
         _image: Option<&DynamicImage>,
     ) -> Result<Answer> {
         self.decisions += 1;
+        if let Some((label, instruction)) = quoted_label_and_instruction(question) {
+            let yes = !words(label).is_disjoint(&words(instruction));
+            let logits = if yes { vec![6.0, 0.0] } else { vec![0.0, 6.0] };
+            return Ok(Answer {
+                probabilities: sicu_engine::verify::softmax_and_argmax(&logits).0,
+                logits,
+                input_tokens: question.state.len() / 4,
+                latency_ms: 0.0,
+            });
+        }
         let wanted = words(&question.instructions);
         let scores: Vec<f32> = question
             .options
@@ -235,6 +266,11 @@ impl Backend for KeywordBackend {
     /// Word matching is no model to calibrate; the demo keeps the old single-pass thresholds.
     fn gate(&mut self, procedure: &str) -> Gate {
         Gate::legacy(procedure)
+    }
+
+    /// Word matching cannot tell what a button does.
+    fn is_model(&self) -> bool {
+        false
     }
 
     fn status(&self) -> Value {

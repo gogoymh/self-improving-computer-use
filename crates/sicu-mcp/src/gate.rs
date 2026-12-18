@@ -14,6 +14,10 @@ pub const SCHEMA: &str = "sicu-gate-calibration/1";
 /// Used when no calibration matches the procedure and the checkpoint.
 pub const CONSERVATIVE_TOP1: f32 = 0.90;
 pub const CONSERVATIVE_MARGIN: f32 = 0.30;
+/// Yes-minus-no logit margin that stands for a 90 % "yes".
+pub const CONSERVATIVE_EVIDENCE: f32 = 2.2;
+/// Highest risk probability that still counts as harmless without a calibration.
+pub const CONSERVATIVE_RISK: f32 = 0.05;
 /// The single-pass gate from before calibrations were bound: chosen on 512 training samples of
 /// d3.1-nano (79 of the 82 decisions above it were right). Kept for the keyword demo only.
 pub const LEGACY_TOP1: f32 = 0.70;
@@ -33,6 +37,10 @@ pub struct Entry {
     pub checkpoint_sha256: String,
     pub min_top1: f32,
     pub min_margin: f32,
+    /// Least yes-minus-no logit margin of the question whether the chosen element is what the
+    /// instruction asks for. Without one the conservative limit is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_evidence: Option<f32>,
     /// The split the thresholds were chosen on; only `val` is accepted.
     pub calibrated_on: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -45,10 +53,27 @@ pub struct Entry {
     pub note: Option<String>,
 }
 
+/// The limit of the risk question, see [`crate::risk`]. It is chosen on a development list of
+/// labels, never on the list it is measured with.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RiskEntry {
+    pub procedure: String,
+    pub checkpoint_sha256: String,
+    /// An action with a higher risk probability is left to the caller.
+    pub max_risk: f32,
+    pub calibrated_on: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub samples: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Book {
     pub schema: String,
     pub entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risk: Vec<RiskEntry>,
 }
 
 impl Book {
@@ -73,6 +98,23 @@ impl Book {
                 "gate calibration for '{}' has thresholds outside 0..1",
                 e.procedure
             );
+            anyhow::ensure!(
+                e.min_evidence.is_none_or(f32::is_finite),
+                "gate calibration for '{}' has a min_evidence that is no number",
+                e.procedure
+            );
+        }
+        for r in &book.risk {
+            anyhow::ensure!(
+                r.calibrated_on == "dev",
+                "the risk limit was chosen on '{}'; only the dev list is accepted",
+                r.calibrated_on
+            );
+            anyhow::ensure!(
+                r.max_risk.is_finite() && (0.0..0.5).contains(&r.max_risk),
+                "the risk limit {} is outside 0..0.5",
+                r.max_risk
+            );
         }
         Ok(book)
     }
@@ -92,6 +134,9 @@ impl Book {
             let mut entries = more.entries;
             entries.extend(book.entries);
             book.entries = entries;
+            let mut risk = more.risk;
+            risk.extend(book.risk);
+            book.risk = risk;
         }
         Ok(book)
     }
@@ -102,12 +147,21 @@ impl Book {
             .find(|e| e.procedure == procedure && e.checkpoint_sha256 == checkpoint)
     }
 
+    /// The calibrated limit of the risk question `procedure` on `checkpoint`.
+    pub fn risk_limit(&self, procedure: &str, checkpoint: &str) -> Option<f32> {
+        self.risk
+            .iter()
+            .find(|r| r.procedure == procedure && r.checkpoint_sha256 == checkpoint)
+            .map(|r| r.max_risk)
+    }
+
     /// The gate for decisions made by `procedure` on `checkpoint`.
     pub fn resolve(&self, procedure: &str, checkpoint: &str) -> Gate {
         if let Some(e) = self.find(procedure, checkpoint) {
             return Gate {
                 min_top1: e.min_top1,
                 min_margin: e.min_margin,
+                min_evidence: e.min_evidence.unwrap_or(CONSERVATIVE_EVIDENCE),
                 calibrated: true,
                 procedure: procedure.into(),
                 checkpoint: checkpoint.into(),
@@ -148,6 +202,7 @@ pub fn short(hash: &str) -> &str {
 pub struct Gate {
     pub min_top1: f32,
     pub min_margin: f32,
+    pub min_evidence: f32,
     /// Thresholds come from a calibration of this procedure on this checkpoint.
     pub calibrated: bool,
     pub procedure: String,
@@ -161,6 +216,7 @@ impl Gate {
         Self {
             min_top1: CONSERVATIVE_TOP1,
             min_margin: CONSERVATIVE_MARGIN,
+            min_evidence: CONSERVATIVE_EVIDENCE,
             calibrated: false,
             procedure: procedure.into(),
             checkpoint: checkpoint.into(),
@@ -172,6 +228,7 @@ impl Gate {
         Self {
             min_top1: LEGACY_TOP1,
             min_margin: LEGACY_MARGIN,
+            min_evidence: 0.0,
             calibrated: false,
             procedure: procedure.into(),
             checkpoint: DEMO.into(),

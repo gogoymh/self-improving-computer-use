@@ -9,6 +9,7 @@ members = [
     "crates/sicu-cli",
     "crates/sicu-testkit",
     "crates/sicu-mcp",
+    "crates/sicu-desktop",
 ]
 
 [workspace.package]

@@ -62,7 +62,8 @@ flowchart LR
 | `crates/sicu-engine` | Native Rust `candle` `Qwen3_5Model` (24-layer hybrid Gated DeltaNet + Full Attention + Vision encoder) with `D3Model` readout and `VLX-Decide` `PointerReadout`, parallel and GPU linear-attention scan, M5 Neural Accelerator matrix products, tensor-by-tensor loading, screen caches, injection-safe tokenization |
 | `crates/sicu-bench` | Loaders and evaluation harness for all 8 public Computer-Use benchmarks (5 Exploration + 3 Holdout Generalization) |
 | `crates/sicu-tune` | Hybrid tuning: memory planner with OOM step-down, pure Rust fine-tuning (multi-layer LoRA with a from-scratch Gated DeltaNet backward, tail, head), WSP Weight-Edit IR (`wsp-edit-ir/1`) and hypotheses, shared holdout gate, copy-on-write streaming `safetensors` writer with `NaN`/`Inf` & schema guard |
-| `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces, self-improvement on the same planner |
+| `crates/sicu-mcp` | Local MCP server: confidence-gated decisions, task loop with screen drivers, masked local traces. `tune_run` uses the same planner and does not train on those traces |
+| `crates/sicu-desktop` | Real-screen driver (`sicu-desktop-driver`): macOS Accessibility, Windows UI Automation, Linux AT-SPI. Actions that would take the focus are refused where that path is not confirmed |
 | `crates/sicu-publish` | Hugging Face Hub packaging verifier, `MODEL_MANIFEST.json` builder, license lineage guard, model card generator, and `--dry-run` / upload CLI |
 | `crates/sicu-cli` | Single binary `sicu` exposing `tune`, `tune_apply`, `wsp_inspect`, `bench_eval`, `mcp_serve`, `perf_bench`, `neural_accel_bench`, `model_publish`, and `parity_check` |
 | `crates/sicu-testkit` | Tiny random checkpoints for fast tests, plus the fine-tune smoke test |
@@ -355,13 +356,13 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 | `cu_choose_action` | Next action and its target, without executing it |
 | `cu_run_task` | Observe, decide, act, verify, until done or handed back |
 | `cu_record_trace` `cu_trace_purge` `cu_status` | Local traces, local-handling rate, estimated saved tokens |
-| `tune_plan` `tune_run` | Plan from free memory, then improve on local data: fine-tune, then WSP, gated on `val` |
+| `tune_plan` `tune_run` | Plan from free memory, then fine-tune and WSP on the benchmark splits, gated on `val`. Traces from `cu_record_trace` are not training data |
 | `tune_status` `tune_apply` `tune_rollback` `wsp_inspect` `bench_eval` | Edit, serve, score, and roll back checkpoints |
 
 - **Hands back instead of guessing**: below the gate calibrated for the procedure and checkpoint in use (see [Limits](#limits)), on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
 - **Rejects bad input with a reason**: boxes that are `NaN`, infinite, inverted, of zero area or outside 0–1000, and screenshots smaller than 8×8, wider or taller than 65,535 pixels, or over 128 M pixels.
 - **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
-- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is a working example on a simulated screen. No macOS or Windows driver is included.
+- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is the simulated screen. `sicu-desktop-driver` is the real one: macOS Accessibility, Windows UI Automation, Linux AT-SPI. Windows and Linux refuse an action that could take the focus.
 
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
@@ -457,11 +458,47 @@ Each kind of product takes the faster side, from the same report (`matmul.per_op
 
 ---
 
+## Desktop
+
+Named controls are decided from their names before any screenshot. A separate gate, an absolute yes/no check and the risk question all have to pass before the server acts. The numbers below are the measured ones. A goal that was missed stays missed. `scripts/check_desktop_report.py` recomputes them from `reports/desktop-v1/`.
+
+<!-- desktop-v1-numbers -->
+```json
+{
+  "text_first_median_ms": 83.128,
+  "text_first_met": true,
+  "text_first_n": 254,
+  "text_first_accuracy_pct": 78.05,
+  "text_first_act_pct": 2.44,
+  "absent_false_click_pct": 0.45,
+  "absent_met": true,
+  "absent_n": 448,
+  "present_accuracy_pct": 87.95,
+  "present_act_pct": 4.69,
+  "risk_miss_pct": 24.81,
+  "risk_false_alarm_pct": 15.72,
+  "risk_miss_met": false,
+  "risk_false_alarm_met": true,
+  "risk_languages": 33,
+  "risk_risky_n": 528,
+  "risk_safe_n": 528,
+  "driver_faults": 0
+}
+```
+
+`cu_record_trace` stores the masked candidate labels and whether the task's expect was confirmed. `tune_run` does not read those traces, so collecting them does not change the weights. Windows and Linux drivers compile and answer `diagnose`. A live window there is not pressed: an action that could take the focus is refused until that path is confirmed on a runner. macOS presses accessibility actions and gives the focus back if the app comes forward.
+
+Recalibrate the text gate, the evidence limit and the risk limit after a checkpoint change with one command. It reads `val` and the development risk list only:
+
+```bash
+python3 scripts/recalibrate_desktop.py --model-dir /path/to/checkpoint
+python3 scripts/build_desktop_v1_report.py
+```
+
 ## Roadmap (Phase 2)
 
-- **Screen drivers** for macOS and Windows behind `cu_run_task`.
 - **Instruction-faithful LoRA**: a swapped-instruction hinge in the loss and holdout-aware epoch selection, so the gains measured above pass the `val` gate and the shortcut check before they replace v1.
-- **Continuous local self-improvement**: run `tune_run` on collected local traces on a schedule, with the same planner and holdout protection.
+- **Continuous local self-improvement**: `tune_run` still does not train on `cu_record_trace`. A schedule that does is later work.
 
 ---
 

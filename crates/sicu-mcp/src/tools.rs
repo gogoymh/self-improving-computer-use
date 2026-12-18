@@ -3,11 +3,14 @@
 use crate::backend::Backend;
 use crate::decide::{decide, Candidate, Decision, Request, Verify};
 use crate::driver::{Driver, Element, Observation, SimDriver, SubprocessDriver};
+use crate::experience::Experience;
 use crate::gate::Gate;
+use crate::judge::{self, Judge};
 use crate::locate::{locate, LocateRequest};
 use crate::policy;
+use crate::risk;
 use crate::state::{valid_name, StateDir};
-use crate::task::{one, open_image, run_task, Task};
+use crate::task::{one, open_image, run_task_remembering, Task};
 use crate::trace::{Trace, TraceLog, TTL_DAYS};
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -22,6 +25,8 @@ use sicu_tune::{plan_for, FinetuneConfig, Strategy, TuneConfig, TuneRunner, Weig
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::time::Duration;
 
 const MAX_QUESTIONS: usize = 64;
 
@@ -350,6 +355,7 @@ impl Tools {
                     &a.question,
                     a.mark,
                     top_k,
+                    true,
                     cancel,
                 )
             }
@@ -366,6 +372,7 @@ impl Tools {
                     &a.question,
                     a.mark,
                     a.top_k.min(1_000),
+                    false,
                     cancel,
                 )?;
                 Ok(
@@ -431,35 +438,67 @@ impl Tools {
         q: &Question,
         mark: bool,
         top_k: usize,
+        // Ask whether the chosen element is what the instruction names. Ranking leaves this off.
+        evidence: bool,
         cancel: &AtomicBool,
     ) -> Result<Value> {
-        let request = Request {
-            state,
-            instruction: &q.instruction,
-            candidates: &q.candidates,
-            image,
-            mark,
-            rotations: q.rotations,
-            verify: q.verify,
+        let (d, judged) = if evidence {
+            let mut picture = || Ok(image.cloned().map(Arc::new));
+            let judged = judge::judge(
+                self.backend.as_mut(),
+                &Judge {
+                    state,
+                    instruction: &q.instruction,
+                    candidates: &q.candidates,
+                    mark,
+                    rotations: q.rotations,
+                    verify: q.verify,
+                    nothing: None,
+                },
+                &mut picture,
+                cancel,
+            )?;
+            (judged.decision, judged.reason)
+        } else {
+            let request = Request {
+                state,
+                instruction: &q.instruction,
+                candidates: &q.candidates,
+                image,
+                mark,
+                rotations: q.rotations,
+                verify: q.verify,
+            };
+            (decide(self.backend.as_mut(), &request, cancel)?, None)
         };
-        let d = decide(self.backend.as_mut(), &request, cancel)?;
         let chosen = &q.candidates[d.best()];
         let label = if chosen.label.is_empty() {
-            &chosen.id
+            chosen.id.clone()
         } else {
-            &chosen.label
+            chosen.label.clone()
         };
-        let doubt = d.doubt().or_else(|| {
-            let element = Element {
-                label: label.clone(),
-                ..Element::default()
-            };
-            let screen = Observation {
-                state: state.into(),
-                ..Observation::default()
-            };
-            policy::objection(&element, &screen, &q.instruction)
-        });
+        let element = Element {
+            id: chosen.id.clone(),
+            label: label.clone(),
+            ..Element::default()
+        };
+        let screen = Observation {
+            state: state.into(),
+            elements: vec![element.clone()],
+            ..Observation::default()
+        };
+        let mut doubt = judged
+            .or_else(|| d.doubt())
+            .or_else(|| policy::objection(&element, &screen, &q.instruction));
+        if doubt.is_none() && evidence && self.backend.is_model() {
+            doubt = risk::objection(
+                self.backend.as_mut(),
+                &element,
+                &screen,
+                &q.instruction,
+                &mut Default::default(),
+            );
+        }
         // The state is not logged, but it can tell that this is a private screen.
         if policy::is_private_text(state) {
             self.session.decisions += 1;
@@ -470,6 +509,18 @@ impl Tools {
                 instruction: q.instruction.clone(),
                 choice: label.clone(),
                 candidates: q.candidates.len(),
+                options: q
+                    .candidates
+                    .iter()
+                    .take(400)
+                    .map(|c| {
+                        if c.label.is_empty() {
+                            c.id.clone()
+                        } else {
+                            c.label.clone()
+                        }
+                    })
+                    .collect(),
                 probability: Some(d.top1()),
                 margin: Some(d.margin()),
                 local: doubt.is_none(),
@@ -499,6 +550,7 @@ impl Tools {
                     q,
                     a.mark,
                     3,
+                    true,
                     cancel,
                 )
                 .unwrap_or_else(|e| {
@@ -576,51 +628,67 @@ impl Tools {
                 bbox: None,
             })
             .collect();
-        let ask = |tools: &mut Self,
-                   instruction: &str,
-                   candidates: &[Candidate],
-                   mark: bool,
-                   verify: Option<Verify>| {
-            let request = Request {
-                state: &a.screen.state,
-                instruction,
-                candidates,
-                image: image.as_ref(),
-                mark,
-                rotations: a.rotations,
-                verify,
-            };
-            decide(tools.backend.as_mut(), &request, cancel)
+        let judge_one = |tools: &mut Self,
+                         instruction: &str,
+                         candidates: &[Candidate],
+                         mark: bool,
+                         verify: Option<Verify>| {
+            let mut picture = || Ok(image.as_ref().cloned().map(Arc::new));
+            judge::judge(
+                tools.backend.as_mut(),
+                &Judge {
+                    state: &a.screen.state,
+                    instruction,
+                    candidates,
+                    mark,
+                    rotations: a.rotations,
+                    verify,
+                    nothing: None,
+                },
+                &mut picture,
+                cancel,
+            )
         };
         let question = format!("Goal: {}. What kind of action is next?", a.goal);
-        let kind = ask(self, &question, &kinds, false, Some(Verify::Off))?;
-        let action = kinds[kind.best()].id.as_str();
-        let action_json = describe(&kinds, &kind, kind.doubt(), 3);
-        let targets: Vec<&Element> = match action {
+        let kind = judge_one(self, &question, &kinds, false, Some(Verify::Off))?;
+        let action = kinds[kind.decision.best()].id.clone();
+        let kind_doubt = kind.reason.or_else(|| kind.decision.doubt());
+        let action_json = describe(&kinds, &kind.decision, kind_doubt, 3);
+        let targets: Vec<&Element> = match action.as_str() {
             "click" => a.elements.iter().collect(),
             "type" => fields,
             _ => {
-                return Ok(json!({"action": action, "act": kind.doubt().is_none(),
-                                 "reason": kind.doubt(), "action_decision": action_json}))
+                return Ok(json!({"action": action, "act": kind_doubt.is_none(),
+                                 "reason": kind_doubt, "action_decision": action_json}))
             }
         };
-        let candidates: Vec<Candidate> = targets.iter().map(|e| e.candidate()).collect();
-        let target = ask(self, &a.goal, &candidates, true, a.verify)?;
-        let element = targets[target.best()];
-        let reason = kind
-            .doubt()
-            .or_else(|| target.doubt())
+        let candidates: Vec<Candidate> = targets.iter().map(|e| (*e).into()).collect();
+        let target = judge_one(self, &a.goal, &candidates, true, a.verify)?;
+        let element = targets[target.decision.best()];
+        let mut reason = kind_doubt
+            .or(target.reason)
+            .or_else(|| target.decision.doubt())
             .or_else(|| policy::objection(element, &observation, &a.goal));
+        if reason.is_none() && self.backend.is_model() && !observation.simulated {
+            reason = risk::objection(
+                self.backend.as_mut(),
+                element,
+                &observation,
+                &a.goal,
+                &mut Default::default(),
+            );
+        }
         self.log(Trace {
             source: "cu_choose_action".into(),
             instruction: a.goal.clone(),
             choice: format!("{action} {}", element.label),
             candidates: candidates.len(),
-            probability: Some(target.top1()),
-            margin: Some(target.margin()),
+            options: candidates.iter().map(|c| c.label.clone()).collect(),
+            probability: Some(target.decision.top1()),
+            margin: Some(target.decision.margin()),
             local: reason.is_none(),
             reason: reason.map(str::to_string),
-            saved_tokens: saved_tokens(&target),
+            saved_tokens: saved_tokens(&target.decision),
             ..Trace::default()
         });
         Ok(json!({
@@ -629,7 +697,7 @@ impl Tools {
             "act": reason.is_none(),
             "reason": reason,
             "action_decision": action_json,
-            "target_decision": describe(&candidates, &target, target.doubt(), 3),
+            "target_decision": describe(&candidates, &target.decision, reason, 3),
         }))
     }
 
@@ -667,6 +735,13 @@ impl Tools {
                     instruction: instruction.into(),
                     choice: label.into(),
                     candidates: screen.elements.len(),
+                    options: screen
+                        .elements
+                        .iter()
+                        .take(400)
+                        .map(|e| e.label.clone())
+                        .filter(|label| !label.is_empty())
+                        .collect(),
                     probability: Some(d.top1()),
                     margin: Some(d.margin()),
                     local: why.is_none(),
@@ -680,18 +755,35 @@ impl Tools {
             Some(driver) => driver,
             None => &mut simulated,
         };
-        let outcome = run_task(
+        let mut memory = match Experience::load(&self.state) {
+            Ok(memory) => memory,
+            Err(e) => {
+                tracing::warn!("experience was not read: {e:#}");
+                Experience::default()
+            }
+        };
+        let outcome = run_task_remembering(
             self.backend.as_mut(),
             driver,
             task,
             cancel,
             &mut on_decision,
+            Some(&mut memory),
         )?;
+        if let Err(e) = memory.save(&self.state) {
+            tracing::warn!("experience was not stored: {e:#}");
+        }
         // After an error the driver's state is unknown: start a new one next time.
         if outcome.reason != Some("driver_error") {
             self.driver = external;
         }
-        for (private, trace) in traces {
+        let success = match outcome.status {
+            "completed" => Some(true),
+            "handed_back" => Some(false),
+            _ => None,
+        };
+        for (private, mut trace) in traces {
+            trace.success = success;
             if private {
                 self.session.decisions += 1;
                 self.session.local += usize::from(trace.local);
@@ -750,6 +842,24 @@ impl Tools {
         }))
     }
 
+    /// What the configured driver can do. A missing permission is reported, never fatal.
+    fn driver_diagnosis(&mut self) -> Option<Value> {
+        if self.driver_command.is_empty() {
+            return None;
+        }
+        let timeout = Duration::from_secs(5);
+        if self.driver.is_none() {
+            match SubprocessDriver::start(&self.driver_command) {
+                Ok(driver) => self.driver = Some(driver),
+                Err(e) => return Some(json!({"ok": false, "error": format!("{e:#}")})),
+            }
+        }
+        match self.driver.as_mut().unwrap().diagnose(timeout) {
+            Ok(report) => Some(report),
+            Err(e) => Some(json!({"ok": false, "error": format!("{e:#}")})),
+        }
+    }
+
     fn status(&mut self) -> Result<Value> {
         let traces = TraceLog::new(&self.state).read()?;
         let decided: Vec<&Trace> = traces.iter().filter(|t| t.source != "caller").collect();
@@ -770,6 +880,7 @@ impl Tools {
         let single = self.backend.gate(&single_procedure(true, true, profile));
         let warning = verified.warning.clone().or_else(|| single.warning.clone());
         let gates = json!({"verified": gate_json(&verified), "single_pass": gate_json(&single)});
+        let diagnosis = self.driver_diagnosis();
         let show = |c: &Counters| {
             json!({"decisions": c.decisions, "handled_locally": c.local,
                    "local_handling_rate": c.rate(), "estimated_saved_tokens": c.saved_tokens})
@@ -781,6 +892,7 @@ impl Tools {
             "gate": gates,
             "warning": warning,
             "driver": if self.driver_command.is_empty() { "simulated only" } else { "external" },
+            "diagnosis": diagnosis,
             "state_dir": self.state.root(),
             "session": show(&self.session),
             "stored_traces": {"count": traces.len(), "ttl_days": TTL_DAYS, "totals": show(&stored)},

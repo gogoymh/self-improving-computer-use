@@ -72,7 +72,11 @@ fn gate_calibration_falls_back_after_tune_apply_and_returns_after_rollback() {
     let question = json!({"instruction": "Open item 1", "image_path": shot, "state": "Files",
         "candidates": [{"id": "a", "label": "Item 1", "bbox": [100, 100, 300, 200]},
                        {"id": "b", "label": "Item 2", "bbox": [500, 500, 700, 600]}]});
-    let out = call(&mut tools, "cu_decide", question.clone());
+    // Pin the procedure this calibration is about. With no verify, named elements are tried by
+    // name first, which is a different procedure.
+    let mut pinned = question.clone();
+    pinned["verify"] = json!("shortlist");
+    let out = call(&mut tools, "cu_decide", pinned);
     assert_eq!(
         (&out["verify"], &out["gate"]),
         (&json!("shortlist"), &json!("calibrated"))

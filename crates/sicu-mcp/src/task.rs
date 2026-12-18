@@ -1,14 +1,19 @@
 //! `cu_run_task`: observe, decide, act, verify, until done or until the caller is needed.
 
 use crate::backend::Backend;
-use crate::decide::{decide, Candidate, Decision, Request, Verify};
-use crate::driver::{Action, Driver, Element, Observation};
+use crate::decide::{Candidate, Decision, Verify};
+use crate::driver::{usable, Action, Driver, Element, Observation};
+use crate::experience::Experience;
+use crate::gate::Gate;
+use crate::judge::{self, Judge};
 use crate::policy;
+use crate::risk;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const MAX_STEPS: usize = 50;
@@ -83,7 +88,7 @@ pub struct Proposal {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Outcome {
-    /// `completed` or `handed_back`.
+    /// `completed`, `completed_unverified` or `handed_back`.
     pub status: &'static str,
     /// Why the task was handed back.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,17 +138,47 @@ pub fn open_image(path: &Path) -> Result<image::DynamicImage> {
 
 pub use sicu_core::screen::image_limits;
 
+/// How long to keep looking after an action before calling the screen unchanged.
+const SETTLE: Duration = Duration::from_millis(1_000);
+
 struct Loop<'a> {
     backend: &'a mut dyn Backend,
     driver: &'a mut dyn Driver,
     task: &'a Task,
     cancel: &'a AtomicBool,
     on_decision: &'a mut OnDecision<'a>,
+    memory: Option<&'a mut Experience>,
     deadline: Instant,
     executed: Vec<Executed>,
     next_step: usize,
     forward_passes: usize,
     input_tokens: usize,
+    /// An `expect` became true because of an action.
+    confirmed: bool,
+}
+
+/// A clock is not a change of the screen. A number without a colon stays: it can be a badge.
+fn calm(text: &str) -> String {
+    let mut out = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == ':') {
+                i += 1;
+            }
+            let token: String = chars[start..i].iter().collect();
+            if token.contains(':') {
+                continue;
+            }
+            out.push_str(&token);
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl Loop<'_> {
@@ -159,10 +194,18 @@ impl Loop<'_> {
     }
 
     fn observe(&mut self) -> Result<Observation, Stop> {
+        let (screen, _) = self.look()?;
+        Ok(screen)
+    }
+
+    /// The elements that can be acted on. A screen of only shared ids says how many.
+    fn look(&mut self) -> Result<(Observation, crate::driver::Dropped), Stop> {
         let timeout = self.remaining()?;
-        self.driver
+        let raw = self
+            .driver
             .observe(timeout)
-            .map_err(|e| Stop::because("driver_error", format!("{e:#}")))
+            .map_err(|e| Stop::because("driver_error", format!("{e:#}")))?;
+        Ok(usable(raw))
     }
 
     fn input_for(&self, element: &Element) -> Option<&String> {
@@ -172,21 +215,69 @@ impl Loop<'_> {
             .or_else(|| inputs.get(&element.label))
     }
 
-    /// Choose the element for `instruction`; `None` means the model says the goal is reached.
-    fn choose<'o>(
+    fn note(
         &mut self,
-        screen: &'o Observation,
+        screen: &Observation,
+        instruction: &str,
+        label: &str,
+        decision: &Decision,
+        objection: Option<&str>,
+    ) {
+        (self.on_decision)(screen, instruction, label, decision, objection);
+    }
+
+    fn remembered(&mut self, screen: &Observation, instruction: &str) -> Option<Element> {
+        let element = self
+            .memory
+            .as_ref()
+            .and_then(|m| m.recall(screen, instruction))?
+            .clone();
+        if let Some(reason) = risk::objection(
+            self.backend,
+            &element,
+            screen,
+            instruction,
+            &mut Default::default(),
+        ) {
+            tracing::info!("experience: replay refused ({reason})");
+            return None;
+        }
+        tracing::info!("experience: replay without the model");
+        Some(element)
+    }
+
+    fn forget(&mut self, screen: &Observation, instruction: &str) {
+        if let Some(memory) = self.memory.as_mut() {
+            memory.forget(screen, instruction);
+        }
+    }
+
+    /// Choose the element for `instruction`; `None` means the model says the goal is reached.
+    fn choose(
+        &mut self,
+        screen: &Observation,
         instruction: &str,
         may_finish: bool,
-    ) -> Result<Option<(&'o Element, f32, f32)>, Stop> {
+    ) -> Result<Option<(Element, f32, f32)>, Stop> {
         if policy::is_private_screen(screen) {
             return Err(Stop::new("sensitive_screen"));
         }
         if screen.elements.is_empty() {
             return Err(Stop::new("no_elements"));
         }
-        let mut candidates: Vec<Candidate> =
-            screen.elements.iter().map(Element::candidate).collect();
+        if let Some(element) = self.remembered(screen, instruction) {
+            let decision = Decision {
+                probabilities: vec![1.0],
+                ranking: vec![0],
+                verify: Some(Verify::Text),
+                procedure: "experience".into(),
+                gate: Gate::legacy("experience"),
+                ..Decision::default()
+            };
+            self.note(screen, instruction, &element.label, &decision, None);
+            return Ok(Some((element, 1.0, 1.0)));
+        }
+        let mut candidates: Vec<Candidate> = screen.elements.iter().map(Candidate::from).collect();
         if may_finish {
             candidates.push(Candidate {
                 id: DONE.into(),
@@ -194,43 +285,59 @@ impl Loop<'_> {
                 bbox: None,
             });
         }
+        let nothing = may_finish.then_some(candidates.len() - 1);
         let engine_error = |e: anyhow::Error| Stop::because("engine_error", format!("{e:#}"));
-        let image = match &screen.image_path {
-            Some(path) => Some(open_image(path).map_err(engine_error)?),
+        let loaded = match &screen.image_path {
+            Some(path) => Some(Arc::new(open_image(path).map_err(engine_error)?)),
             None => None,
         };
-        let request = Request {
-            state: &screen.state,
-            instruction,
-            candidates: &candidates,
-            image: image.as_ref(),
-            mark: true,
-            rotations: self.task.rotations,
-            verify: self.task.verify,
-        };
-        let decision = decide(self.backend, &request, self.cancel);
-        self.remaining()?; // a cancelled or late decision is not an engine error
-        let decision = decision.map_err(engine_error)?;
-        self.forward_passes += decision.forward_passes;
-        self.input_tokens += decision.input_tokens;
+        let mut picture = || Ok(loaded.clone());
+        let judged = judge::judge(
+            self.backend,
+            &Judge {
+                state: &screen.state,
+                instruction,
+                candidates: &candidates,
+                mark: true,
+                rotations: self.task.rotations,
+                verify: self.task.verify,
+                nothing,
+            },
+            &mut picture,
+            self.cancel,
+        );
+        self.remaining()?;
+        let judged = judged.map_err(engine_error)?;
+        self.forward_passes += judged.decision.forward_passes;
+        self.input_tokens += judged.decision.input_tokens;
 
-        let best = decision.best();
-        let element = screen.elements.get(best);
-        let objection = decision
-            .doubt()
-            .or_else(|| element.and_then(|e| policy::objection(e, screen, instruction)))
+        let best = judged.decision.best();
+        let element = screen.elements.get(best).cloned();
+        let objection = judged
+            .reason
             .or_else(|| {
-                let e = element?;
+                element.as_ref().and_then(|e| {
+                    risk::objection(
+                        self.backend,
+                        e,
+                        screen,
+                        instruction,
+                        &mut Default::default(),
+                    )
+                })
+            })
+            .or_else(|| {
+                let e = element.as_ref()?;
                 (e.accepts_text() && self.input_for(e).is_none()).then_some("needs_input")
             });
-        let label = &candidates[best].label;
-        (self.on_decision)(screen, instruction, label, &decision, objection);
-        let (probability, margin) = (decision.top1(), decision.margin());
+        let label = candidates[best].label.clone();
+        self.note(screen, instruction, &label, &judged.decision, objection);
+        let (probability, margin) = (judged.decision.top1(), judged.decision.margin());
         if let Some(reason) = objection {
             return Err(Stop {
                 proposal: Some(Proposal {
                     target: candidates[best].id.clone(),
-                    label: label.clone(),
+                    label,
                     probability,
                     margin,
                 }),
@@ -243,7 +350,10 @@ impl Loop<'_> {
     fn run(&mut self) -> Result<(), Stop> {
         let planned = !self.task.steps.is_empty();
         let mut seen: HashMap<String, usize> = HashMap::new();
-        let mut screen = self.observe()?;
+        let (mut screen, dropped) = self.look()?;
+        if screen.elements.is_empty() {
+            return Err(Stop::because("no_elements", dropped.to_string()));
+        }
         loop {
             let step = self.task.steps.get(self.next_step);
             if planned && step.is_none() {
@@ -255,33 +365,48 @@ impl Loop<'_> {
             let instruction = step.map_or(&self.task.goal, |s| &s.instruction).clone();
             let expect = step.and_then(|s| s.expect.clone());
 
-            let Some((element, probability, margin)) =
+            let Some((mut element, probability, margin)) =
                 self.choose(&screen, &instruction, !planned)?
             else {
                 return Ok(());
             };
             // The same choice on the same screen again: the task goes round in circles.
-            let place = format!("{screen:?} {}", element.id);
+            let place = format!("{} {}", calm(&screen.state), calm(&element.label));
             let visits = seen.entry(place).or_default();
             *visits += 1;
             if *visits > 2 {
+                self.forget(&screen, &instruction);
                 return Err(Stop::new("loop_detected"));
             }
 
-            // The screen may have changed while the model was thinking.
-            let now = self.observe()?;
-            if now != screen {
-                screen = now;
-                continue;
+            // The target itself may have changed while the model was thinking. A clock may not.
+            let (now, dropped_now) = self.look()?;
+            if now.elements.is_empty() {
+                return Err(Stop::because("no_elements", dropped_now.to_string()));
             }
-            let (kind, action) = match self.input_for(element) {
-                Some(text) if element.accepts_text() => (
-                    "type",
-                    Action::Type {
-                        target: element.id.clone(),
-                        text: text.clone(),
-                    },
-                ),
+            match relocate(&element, &now) {
+                Some(same) => element = same,
+                None => {
+                    screen = now;
+                    continue;
+                }
+            }
+            let (kind, action) = match self.input_for(&element) {
+                Some(text) if element.accepts_text() => {
+                    if refused_text(now.app.as_deref(), &element, text) {
+                        return Err(Stop::because(
+                            "unsafe_text",
+                            "a line break or control character would submit or clear this field",
+                        ));
+                    }
+                    (
+                        "type",
+                        Action::Type {
+                            target: element.id.clone(),
+                            text: text.clone(),
+                        },
+                    )
+                }
                 _ => (
                     "click",
                     Action::Click {
@@ -289,6 +414,7 @@ impl Loop<'_> {
                     },
                 ),
             };
+            let before = now;
             let timeout = self.remaining()?;
             self.driver
                 .act(&action, timeout)
@@ -302,22 +428,27 @@ impl Loop<'_> {
                 margin,
             });
 
-            let after = self.observe()?;
-            if after == screen {
-                return Err(Stop::new("no_screen_change"));
-            }
-            if let Some(text) = expect {
-                let wanted = text.to_lowercase();
-                let shown = after.state.to_lowercase().contains(&wanted)
-                    || after
-                        .elements
-                        .iter()
-                        .any(|e| e.label.to_lowercase().contains(&wanted));
-                if !shown {
+            let after = self.settle(&before)?;
+            let fresh = expect
+                .as_ref()
+                .is_some_and(|text| shows(&after, text) && !shows(&before, text));
+            if let Some(text) = &expect {
+                if !fresh && !shows(&after, text) {
+                    self.forget(&before, &instruction);
                     return Err(Stop::because(
                         "expectation_failed",
                         format!("the screen does not show '{text}'"),
                     ));
+                }
+            }
+            if !fresh && !changed(&before, &after) {
+                self.forget(&before, &instruction);
+                return Err(Stop::new("no_screen_change"));
+            }
+            if fresh {
+                self.confirmed = true;
+                if let Some(memory) = self.memory.as_mut() {
+                    memory.remember(&before, &instruction, &element);
                 }
             }
             if planned {
@@ -325,6 +456,18 @@ impl Loop<'_> {
             }
             screen = after;
         }
+    }
+
+    /// Look again until the action shows, or for [`SETTLE`].
+    fn settle(&mut self, before: &Observation) -> Result<Observation, Stop> {
+        let limit = Instant::now() + SETTLE;
+        let mut last = self.observe()?;
+        while !changed(before, &last) && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(40));
+            self.remaining()?;
+            last = self.observe()?;
+        }
+        Ok(last)
     }
 }
 
@@ -334,6 +477,18 @@ pub fn run_task<'a>(
     task: &'a Task,
     cancel: &'a AtomicBool,
     on_decision: &'a mut OnDecision<'a>,
+) -> Result<Outcome> {
+    run_task_remembering(backend, driver, task, cancel, on_decision, None)
+}
+
+/// As [`run_task`], and read and write confirmed steps in `memory`.
+pub fn run_task_remembering<'a>(
+    backend: &'a mut dyn Backend,
+    driver: &'a mut dyn Driver,
+    task: &'a Task,
+    cancel: &'a AtomicBool,
+    on_decision: &'a mut OnDecision<'a>,
+    memory: Option<&'a mut Experience>,
 ) -> Result<Outcome> {
     anyhow::ensure!(!task.goal.trim().is_empty(), "goal is empty");
     anyhow::ensure!(
@@ -351,11 +506,13 @@ pub fn run_task<'a>(
         task,
         cancel,
         on_decision,
+        memory,
         deadline: start + Duration::from_secs(task.max_seconds),
         executed: Vec::new(),
         next_step: 0,
         forward_passes: 0,
         input_tokens: 0,
+        confirmed: false,
     };
     let stop = run.run().err();
     let (reason, detail, proposal) = match stop {
@@ -363,10 +520,12 @@ pub fn run_task<'a>(
         None => (None, None, None),
     };
     Ok(Outcome {
-        status: if reason.is_none() {
+        status: if reason.is_some() {
+            "handed_back"
+        } else if run.confirmed {
             "completed"
         } else {
-            "handed_back"
+            "completed_unverified"
         },
         reason,
         detail,
@@ -376,5 +535,75 @@ pub fn run_task<'a>(
         forward_passes: run.forward_passes,
         input_tokens: run.input_tokens,
         elapsed_ms: start.elapsed().as_secs_f64() * 1e3,
+    })
+}
+
+/// The same control after a refresh: the same id and name, or the only control of that name.
+fn relocate(wanted: &Element, screen: &Observation) -> Option<Element> {
+    let same = |e: &Element| calm(&e.label) == calm(&wanted.label) && e.role == wanted.role;
+    if let Some(kept) = screen
+        .elements
+        .iter()
+        .find(|e| e.id == wanted.id && same(e))
+    {
+        return Some(kept.clone());
+    }
+    let hits: Vec<&Element> = screen.elements.iter().filter(|e| same(e)).collect();
+    (hits.len() == 1).then(|| hits[0].clone())
+}
+
+/// Whether `text` is on the screen. Page text matches as a phrase. A control matches only when its
+/// whole label is that text, so "Open report" does not already show "Report".
+fn shows(screen: &Observation, text: &str) -> bool {
+    let wanted = text.to_lowercase();
+    let phrase = |s: &str| s.to_lowercase().contains(&wanted);
+    phrase(&screen.state)
+        || screen.dialog.as_deref().is_some_and(phrase)
+        || screen
+            .elements
+            .iter()
+            .any(|e| e.label.to_lowercase() == wanted || e.value.as_deref().is_some_and(phrase))
+}
+
+/// What counts as the screen having changed. A clock token (digits and a colon) does not.
+fn changed(before: &Observation, after: &Observation) -> bool {
+    fn body(screen: &Observation) -> String {
+        let mut rows: Vec<String> = screen
+            .elements
+            .iter()
+            .map(|e| {
+                format!(
+                    "{}|{}|{}|{}|{}",
+                    e.role,
+                    calm(&e.label),
+                    calm(e.value.as_deref().unwrap_or("")),
+                    u8::from(e.enabled),
+                    e.checked
+                        .map(|c| u8::from(c).to_string())
+                        .unwrap_or_default()
+                )
+            })
+            .collect();
+        rows.sort();
+        format!(
+            "{}\n{}\n{}",
+            calm(&screen.state),
+            calm(screen.dialog.as_deref().unwrap_or("")),
+            rows.join("\n")
+        )
+    }
+    body(before) != body(after)
+}
+
+/// A line break submits a single-line field and a terminal. Other control characters are never
+/// typed: an escape sequence can clear the screen.
+fn refused_text(app: Option<&str>, element: &Element, text: &str) -> bool {
+    let terminal = app.is_some_and(|name| name.eq_ignore_ascii_case("terminal"));
+    let line_break = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}' | '\u{0085}');
+    text.chars().any(|c| {
+        if line_break(c) {
+            return terminal || !element.is_multiline();
+        }
+        c.is_control() && c != '\t'
     })
 }

@@ -335,8 +335,16 @@ def main() -> int:
 
     Path("reports/mcp-v3-report.json").write_text(json.dumps(report, indent=1) + "\n")
     if calibration_entries:
-        book = {"schema": "sicu-gate-calibration/1", "entries": calibration_entries}
-        Path("recipes/gate-calibration.json").write_text(json.dumps(book, indent=2) + "\n")
+        path = Path("recipes/gate-calibration.json")
+        previous = json.loads(path.read_text()) if path.is_file() else {}
+        written = {e["procedure"] for e in calibration_entries}
+        kept = [e for e in previous.get("entries", []) if e.get("procedure") not in written]
+        book = {
+            "schema": "sicu-gate-calibration/1",
+            "entries": calibration_entries + kept,
+            "risk": previous.get("risk", []),
+        }
+        path.write_text(json.dumps(book, indent=2) + "\n")
     print(json.dumps({k: report[k] for k in ("measured", "peak_rss_mb")}))
     return 0
 

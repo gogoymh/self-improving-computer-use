@@ -16,7 +16,14 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-/// Chooses the option with the wanted id, with a fixed probability.
+fn fold(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// Chooses the option with the wanted id or label, with a fixed probability.
 struct Scripted {
     wants: Vec<&'static str>,
     top1: f32,
@@ -33,6 +40,20 @@ impl Scripted {
             asked: 0,
         }
     }
+
+    /// `at` is the chosen option. The rest of the probability sits on the next one.
+    fn answer(&self, at: usize, n: usize) -> Answer {
+        let mut probabilities = vec![0.0; n];
+        probabilities[(at + 1) % n] = self.second;
+        probabilities[at] = self.top1;
+        let logits = probabilities.iter().map(|p: &f32| p.ln()).collect();
+        Answer {
+            probabilities,
+            logits,
+            input_tokens: 100,
+            latency_ms: 0.0,
+        }
+    }
 }
 
 impl Backend for Scripted {
@@ -41,22 +62,43 @@ impl Backend for Scripted {
     }
 
     fn decide(&mut self, q: &DecisionQuestion, _: Option<&DynamicImage>) -> Result<Answer> {
+        let keys: Vec<&str> = q.options.iter().map(|o| o.0.as_str()).collect();
+        let pair = |a: &str, b: &str| keys.len() == 2 && keys.contains(&a) && keys.contains(&b);
+        // Yes/no and safe/risky are checks on a choice already counted, not a new choice.
+        if pair("yes", "no") {
+            let blob = format!("{} {}", q.state, q.instructions);
+            let yes = self
+                .wants
+                .iter()
+                .any(|w| blob.to_lowercase().contains(&w.to_lowercase()));
+            return Ok(self.answer(usize::from(!yes), 2));
+        }
+        if pair("safe", "risky") {
+            return Ok(self.answer(keys.iter().position(|k| *k == "safe").unwrap(), 2));
+        }
         let want = self.wants[self.asked.min(self.wants.len() - 1)];
         self.asked += 1;
         anyhow::ensure!(want != "ERROR", "out of memory");
-        let at = q.options.iter().position(|(key, _)| key == want);
-        let at = at.unwrap_or_else(|| panic!("no option {want} in {:?}", q.options));
-        let n = q.options.len();
-        let mut probabilities = vec![0.0; n];
-        probabilities[(at + 1) % n] = self.second;
-        probabilities[at] = self.top1;
-        let logits = probabilities.iter().map(|p: &f32| p.ln()).collect();
-        Ok(Answer {
-            probabilities,
-            logits,
-            input_tokens: 100,
-            latency_ms: 0.0,
-        })
+        let want_f = fold(want);
+        let mut best: Option<(usize, u8)> = None;
+        for (i, (key, desc)) in q.options.iter().enumerate() {
+            let key_f = fold(key);
+            let desc_f = fold(desc);
+            let score = if key_f == want_f || desc_f == want_f {
+                3
+            } else if key_f.contains(&want_f) || desc_f.contains(&want_f) {
+                2
+            } else {
+                0
+            };
+            if score > 0 && best.is_none_or(|(_, s)| score > s) {
+                best = Some((i, score));
+            }
+        }
+        let at = best
+            .map(|(i, _)| i)
+            .unwrap_or_else(|| panic!("no option matching {want} in {:?}", q.options));
+        Ok(self.answer(at, q.options.len()))
     }
 
     fn switch_checkpoint(&mut self, _: Option<PathBuf>) {}
@@ -302,7 +344,11 @@ fn a_screen_that_changed_meanwhile_is_judged_again() {
         acted: false,
     };
     let goal = task(json!({"goal": "Open it"}));
-    let out = run(&mut Scripted::sure(&["b"]), &mut gui, &goal);
+    let out = run(
+        &mut Scripted::sure(&["Open", "Delete all"]),
+        &mut gui,
+        &goal,
+    );
     assert_eq!(out.reason, Some("irreversible_action"));
     assert!(!gui.acted);
 }
