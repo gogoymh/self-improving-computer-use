@@ -424,6 +424,7 @@ The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_
 - The verified gate reached 95.0% precision on `val` (76.3% coverage) but **92.3% on confirm**: below the 95% target. The same verifier in the harness scores 88.4% on `val` and 83.4% on confirm, so the confirm split is harder than `val` for this checkpoint.
 - The verifier is one function (`sicu_engine::verify`) that the harness and the server both call; a test asserts bit-identical probabilities between `cu_decide` and the harness on the same sample.
 - **`cu_locate`** on ScreenSpot-v2 (official point-in-box metric, 200 val-side samples: 64 `val` + 136 never-used mobile): **45.5%** (95% Wilson 38.8–52.4%), 6.9 passes, 1.95 s on average. Its confidence never cleared the conservative gate, so every point went back to the caller. Peak memory of all runs: 4,320 MB, one model resident.
+- [ScreenSpot-v2 proposal experiment](reports/locate/README.md) measures candidate coverage and final clicks separately with the published v1. Set `proposal_strategy` to `screen` (local English Tesseract and overlapping crops) or `icons` (local OmniParser) in `cu_locate` for diagnostic points. The default remains `tile` with a 48-candidate limit. Experimental settings always return `act=false`.
 
 ---
 

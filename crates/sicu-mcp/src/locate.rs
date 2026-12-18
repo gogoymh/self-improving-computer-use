@@ -8,14 +8,19 @@
 //! 3. The proposals are decided by the same procedure as `cu_decide` (zoom verification by
 //!    default) on the region crop; the click point is the centre of the winner.
 //!
+//! The diagnostic screen and icons strategies skip step 1 and search the entire
+//! screenshot. The original strategy and its gate key stay the default.
+//!
 //! The confidence is the product of the tile probabilities and the final probability; below the
 //! gate the point goes back to the caller like every other decision.
 
+mod proposals;
 use crate::backend::Backend;
 use crate::decide::{decide, Candidate, Request, Verify};
 use crate::gate::Gate;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView};
+pub use proposals::{screen_proposals, Proposal, Word};
 use serde::Serialize;
 use sicu_core::coords::NormalizedBBox;
 use sicu_core::screen::screenshot_problem;
@@ -28,9 +33,30 @@ const GRID: usize = 3;
 const PAD: f32 = 0.25;
 const ZOOM_UNTIL_PX: u32 = 640;
 const MAX_LEVELS: usize = 3;
-const MAX_PROPOSALS: usize = 48;
+pub(crate) const MAX_PROPOSALS: usize = 48;
 /// Proposals are found on a copy at most this large on its longer side.
 const PROPOSAL_MAX_SIDE: u32 = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Strategy {
+    Tile,
+    Screen,
+    Icons,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProposalTrace {
+    pub source: String,
+    pub bbox: NormalizedBBox,
+    pub point: [f32; 2],
+    pub probability: f32,
+}
+
+fn click(b: NormalizedBBox) -> [f32; 2] {
+    let c = b.center();
+    [(c.x * 1000.).round(), (c.y * 1000.).round()]
+}
 
 pub struct LocateRequest<'a> {
     pub state: &'a str,
@@ -66,10 +92,19 @@ pub struct Located {
     pub procedure: String,
     #[serde(skip)]
     pub gate: Gate,
+    #[serde(skip)]
+    pub trace: Vec<ProposalTrace>,
+    #[serde(skip)]
+    no_elements: bool,
+    pub selected: usize,
+    pub generation_ms: f64,
 }
 
 impl Located {
     pub fn doubt(&self) -> Option<&'static str> {
+        if self.no_elements {
+            return Some("no_elements");
+        }
         self.gate.doubt(self.confidence, self.margin)
     }
 }
@@ -112,6 +147,20 @@ pub fn locate(
     req: &LocateRequest<'_>,
     cancel: &AtomicBool,
 ) -> Result<Located> {
+    locate_with(backend, req, cancel, Strategy::Tile, MAX_PROPOSALS)
+}
+
+pub fn locate_with(
+    backend: &mut dyn Backend,
+    req: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    strategy: Strategy,
+    budget: usize,
+) -> Result<Located> {
+    anyhow::ensure!(
+        (2..=MAX_PROPOSALS).contains(&budget),
+        "budget must be 2..=48"
+    );
     let start = Instant::now();
     if let Some(why) = screenshot_problem(req.image) {
         anyhow::bail!(why);
@@ -119,6 +168,10 @@ pub fn locate(
     anyhow::ensure!(
         !req.instruction.trim().is_empty(),
         "the instruction is empty"
+    );
+    anyhow::ensure!(
+        !cancel.load(std::sync::atomic::Ordering::Relaxed),
+        "cancelled"
     );
     let (w, h) = req.image.dimensions();
     let mut region = NormalizedBBox::new(0.0, 0.0, 1.0, 1.0);
@@ -128,7 +181,10 @@ pub fn locate(
     let mut confidence = 1.0f32;
 
     // 1. Zoom in tile by tile.
-    while levels.len() < MAX_LEVELS && crop.width().max(crop.height()) > ZOOM_UNTIL_PX {
+    while strategy == Strategy::Tile
+        && levels.len() < MAX_LEVELS
+        && crop.width().max(crop.height()) > ZOOM_UNTIL_PX
+    {
         let cells = tiles(GRID);
         let candidates: Vec<Candidate> = cells
             .iter()
@@ -182,10 +238,31 @@ pub fn locate(
     }
 
     // 2. Proposals inside the region.
-    let mut boxes = edge_proposals(&crop);
+    let (mut boxes, mut sources): (Vec<_>, Vec<_>) = match strategy {
+        Strategy::Tile => edges(&crop, budget)
+            .into_iter()
+            .map(|b| (b, "tile_edge".to_string()))
+            .unzip(),
+        Strategy::Icons => proposals::icons(&crop, budget)?
+            .into_iter()
+            .map(|p| (p.bbox, p.source))
+            .unzip(),
+        Strategy::Screen => {
+            let words = proposals::recognize(&crop)?;
+            screen_proposals(&crop, req.instruction, &words, budget)
+                .into_iter()
+                .map(|p| (p.bbox, p.source))
+                .unzip()
+        }
+    };
+    let no_elements = strategy != Strategy::Tile && boxes.is_empty();
     if boxes.len() < 2 {
-        boxes.extend(tiles(4));
+        for b in tiles(4).into_iter().take(budget - boxes.len()) {
+            boxes.push(b);
+            sources.push("fallback_grid".to_string());
+        }
     }
+    let generation_ms = start.elapsed().as_secs_f64() * 1e3;
     let candidates: Vec<Candidate> = boxes
         .iter()
         .enumerate()
@@ -211,16 +288,40 @@ pub fn locate(
     )?;
     passes += d.forward_passes;
     let chosen = to_outer(region, boxes[d.best()]);
-    let center = chosen.center();
+
     confidence *= d.top1();
-    let procedure = format!(
-        "locate,grid={GRID},pad={PAD:.2},zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},\
-         proposals=edges{MAX_PROPOSALS};{}",
-        d.procedure
-    );
+    let procedure = match strategy {
+        Strategy::Icons => format!("locate,icons=omniparser640,budget={budget};{}", d.procedure),
+        Strategy::Screen => format!(
+            "locate,screen=eng11+edges1-3,budget={budget};{}",
+            d.procedure
+        ),
+        Strategy::Tile => format!(
+            "locate,grid={GRID},pad={PAD:.2},zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},\
+         proposals=edges{budget};{}",
+            d.procedure
+        ),
+    };
     let gate = backend.gate(&procedure);
     let located = Located {
-        point: [(center.x * 1000.0).round(), (center.y * 1000.0).round()],
+        point: click(chosen),
+        no_elements,
+        selected: d.best(),
+        generation_ms,
+        trace: boxes
+            .iter()
+            .zip(sources)
+            .zip(&d.probabilities)
+            .map(|((&b, source), &probability)| {
+                let bbox = to_outer(region, b);
+                ProposalTrace {
+                    source,
+                    bbox,
+                    point: click(bbox),
+                    probability,
+                }
+            })
+            .collect(),
         bbox: thousandths(chosen),
         confidence,
         margin: d.margin(),
@@ -246,6 +347,9 @@ pub fn locate(
 
 /// Element-like boxes of connected edges, relative to `image`, at most [`MAX_PROPOSALS`].
 pub fn edge_proposals(image: &DynamicImage) -> Vec<NormalizedBBox> {
+    edges(image, MAX_PROPOSALS)
+}
+fn edges(image: &DynamicImage, budget: usize) -> Vec<NormalizedBBox> {
     let (w0, h0) = image.dimensions();
     if w0 < 4 || h0 < 4 {
         return Vec::new();
@@ -303,7 +407,7 @@ pub fn edge_proposals(image: &DynamicImage) -> Vec<NormalizedBBox> {
         let db = (b.0.area().max(1e-6) / typical).ln().abs();
         da.total_cmp(&db)
     });
-    out.truncate(MAX_PROPOSALS);
+    out.truncate(budget);
     // Reading order, so that neighbouring codes mark neighbouring boxes.
     out.sort_by(|a, b| {
         let (ca, cb) = (a.0.center(), b.0.center());

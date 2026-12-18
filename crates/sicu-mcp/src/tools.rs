@@ -6,7 +6,7 @@ use crate::driver::{Driver, Element, Observation, SimDriver, SubprocessDriver};
 use crate::experience::Experience;
 use crate::gate::Gate;
 use crate::judge::{self, Judge};
-use crate::locate::{locate, LocateRequest};
+use crate::locate::{locate_with, LocateRequest, Strategy as ProposalStrategy, MAX_PROPOSALS};
 use crate::policy;
 use crate::risk;
 use crate::state::{valid_name, StateDir};
@@ -146,6 +146,8 @@ struct LocateArgs {
     screen: Screen,
     instruction: String,
     #[serde(default)]
+    proposal_strategy: Option<ProposalStrategy>,
+    proposal_budget: Option<usize>,
     verify: Option<Verify>,
 }
 
@@ -911,8 +913,13 @@ impl Tools {
             image: &image,
             verify: a.verify.unwrap_or(Verify::Shortlist),
         };
-        let found = locate(self.backend.as_mut(), &request, cancel)?;
-        let doubt = found.doubt();
+        let strategy = a.proposal_strategy.unwrap_or(ProposalStrategy::Tile);
+        let budget = a.proposal_budget.unwrap_or(MAX_PROPOSALS);
+        let found = locate_with(self.backend.as_mut(), &request, cancel, strategy, budget)?;
+        // The experimental procedures have no safety calibration. Never turn
+        // even a high-confidence diagnostic prediction into permission to act.
+        let diagnostic = strategy != ProposalStrategy::Tile || budget != MAX_PROPOSALS;
+        let doubt = found.doubt().or(diagnostic.then_some("diagnostic_only"));
         let choice = format!("point {:?}", found.point);
         if policy::is_private_text(&a.screen.state) {
             self.session.decisions += 1;
@@ -932,6 +939,10 @@ impl Tools {
         }
         Ok(json!({
             "point": found.point,
+            "diagnostic": diagnostic,
+            "procedure": found.procedure,
+            "gate_reason": found.doubt(),
+            "proposal_source": found.trace[found.selected].source,
             "bbox": found.bbox,
             "act": doubt.is_none(),
             "reason": doubt,
@@ -1539,7 +1550,11 @@ pub fn list() -> Value {
                 &["instruction"],
                 with(
                     screen.clone(),
-                    json!({"instruction": string("What to click"), "verify": verify})
+                    json!({"instruction": string("What to click"), "verify": verify,
+                    "proposal_strategy":{"type":"string","enum":["tile","screen","icons"],
+                        "description":"Default tile. Full-screen OCR + edges (screen) and local OmniParser (icons) are diagnostic only."},
+                    "proposal_budget":{"type":"integer","minimum":2,"maximum":48,
+                        "description":"Default 48. Other budgets are diagnostic only."}})
                 )
             ),
             &read
