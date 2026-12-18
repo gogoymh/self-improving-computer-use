@@ -13,13 +13,12 @@ bin=target/release/examples/blind_locate
 dir="$work/predictions-$split"
 mkdir "$dir"
 for arm in initial tile screen base tuned; do
-  model=artifacts/v1
-  detector=()
+  set -- --inputs "$work/$split-blind.jsonl"
   case $arm in
-    initial) source=bbox; detector=(--detector "$work/initial.safetensors");;
-    tuned) source=bbox; detector=(--detector artifacts/screen-bbox-v1/model.safetensors);;
-    base) source=bbox; model=$base; detector=(--detector artifacts/screen-bbox-v1/model.safetensors);;
-    *) source=$arm;;
+    initial) set -- "$@" --model artifacts/v1 --source bbox --detector "$work/initial.safetensors";;
+    tuned) set -- "$@" --model artifacts/v1 --source bbox --detector artifacts/screen-bbox-v1/model.safetensors;;
+    base) set -- "$@" --model "$base" --source bbox --detector artifacts/screen-bbox-v1/model.safetensors;;
+    *) set -- "$@" --model artifacts/v1 --source "$arm";;
   esac
-  "$bin" --inputs "$work/$split-blind.jsonl" --model "$model" --source "$source" "${detector[@]}" > "$dir/$arm.jsonl"
+  "$bin" "$@" > "$dir/$arm.jsonl"
 done

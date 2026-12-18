@@ -27,7 +27,7 @@
     "reports/wcd87/test.jsonl": "d42e8ac74121bf45f89a6c2b56f7ac5668f6a7ac409b4a07049570d4bdda2921",
     "scripts/check_wcd87.py": "021130e7e87c219196891359b74721efe494786286fadbfe8aca7bf2454bc9df",
     "scripts/prepare_wcd87.py": "8a7d053e62dd28556cbcdde9850ac6f6602159814a8e586fab9e82b9c1d1236a",
-    "scripts/run_wcd87.sh": "b7dd16a587b91e2b8651e1cecc658e8da04034880520e927ced83f903cff5bed"
+    "scripts/run_wcd87.sh": "348c7888bd8068aeb8a217a9e352762facff6468e545cd52c238445438f9cac4"
   },
   "pixels": {
     "00260882280ef798d1fb": "74e91d33873a495b7d3bde7f32cc640872950dfe706eb735f9b791e77100fc01",
