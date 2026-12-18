@@ -171,7 +171,9 @@ def main(work, report):
         splits[split].append(sample)
         directory = work / split
         directory.mkdir(parents=True, exist_ok=True)
-        Image.open(BytesIO(row["image"])).convert("RGB").save(directory / f"{sample['id']}.png")
+        image = Image.open(BytesIO(row["image"])).convert("RGB")
+        image.info.clear()
+        image.save(directory / f"{sample['id']}.png")
     for split, samples in splits.items():
         assert Counter(row["bucket"] for row in samples) == dict.fromkeys(
             BUCKETS, 8 if split == "dev" else 32
