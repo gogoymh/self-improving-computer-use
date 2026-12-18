@@ -1,8 +1,14 @@
 {
   "version": 1,
   "baseline_commit": "5dba011",
-  "training_source": ["docling-project/screenparse", "bc0113f94e262ac39bf881c60547a09b5b4e4462"],
-  "evaluation_source_candidate": ["showlab/ShowUI-web", "bee5990bfb31515ba3492fe74e85569448fea03c"],
+  "training_source": [
+    "docling-project/screenparse",
+    "bc0113f94e262ac39bf881c60547a09b5b4e4462"
+  ],
+  "evaluation_source_candidate": [
+    "showlab/ShowUI-web",
+    "bee5990bfb31515ba3492fe74e85569448fea03c"
+  ],
   "training_conditions": {
     "A": "one fixed uniformly sampled positive per screen, 2000 screens",
     "B": "all confirmed positives, same 2000 screens",
@@ -10,17 +16,69 @@
     "D": "C rules on 10000 screens including the original 2000",
     "E": "dense detector on D screens and annotations"
   },
-  "training_seeds": [17, 42, 87],
+  "training_seeds": [
+    17,
+    42,
+    87
+  ],
   "pilot_screens": 512,
   "exposures_per_run": 10000,
   "validation_interval": 2000,
-  "secondary_budget": {"condition": "E", "seed": 42, "exposures": 20000, "selection_eligible": false},
-  "representative_order": ["median development hit count", "lower p95 latency", "lower seed"],
-  "selection_order": ["highest representative development hit count", "lower p95 latency", "alphabetical condition"],
+  "secondary_budget": {
+    "condition": "E",
+    "seed": 42,
+    "exposures": 20000,
+    "selection_eligible": false
+  },
+  "representative_order": [
+    "median development hit count",
+    "lower p95 latency",
+    "lower seed"
+  ],
+  "selection_order": [
+    "highest representative development hit count",
+    "lower p95 latency",
+    "alphabetical condition"
+  ],
   "selector": "preconquer/computer-use-2b-v1",
   "candidate_limit": 48,
   "shortlist_limit": 8,
-  "primary_comparison": ["selected_detector", "tile"],
-  "bootstrap": {"unit": "site or prefrozen similarity cluster", "weight": "item", "repetitions": 10000, "seed": 87, "quantiles": [0.025, 0.975], "interpolation": "linear"},
-  "adoption": "powered test and paired difference >= 0.05 and lower confidence limit > 0"
+  "primary_comparison": [
+    "selected_detector",
+    "tile"
+  ],
+  "bootstrap": {
+    "unit": "site or prefrozen similarity cluster",
+    "weight": "item",
+    "repetitions": 10000,
+    "seed": 87,
+    "quantiles": [
+      0.025,
+      0.975
+    ],
+    "interpolation": "linear"
+  },
+  "adoption": "powered test and paired difference >= 0.05 and lower confidence limit > 0",
+  "primary_training_settings": {
+    "micro_batch": 1,
+    "accumulation": 1,
+    "schedule_exposures": 10000,
+    "warmup": 200,
+    "learning_rate": 0.0003,
+    "negative_limit_per_anchor_screen": 32,
+    "anchor_initial_checkpoint": "target/wcd87/initial.safetensors",
+    "negative_order": "first eligible in production anchor order",
+    "center_collision": "smallest positive area first, stable label order",
+    "dense_canvas": 192,
+    "device": "cpu",
+    "threads": 4,
+    "memory_mib": 4096
+  },
+  "pilot_scope": "CPU and Metal pilot uses positive-only partial annotations, constant learning rate; excluded from all primary runs.",
+  "classification_rules": {
+    "exclude": "inverted, empty or off-screen positive boxes; duplicate normalized instructions; non-ASCII or no English UI word for evaluation",
+    "coordinate_units": "ScreenParse xywh pixels from upper left; ShowUI normalized xyxy from upper left",
+    "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive."
+  },
+  "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation."
 }
