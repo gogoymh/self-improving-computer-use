@@ -13,6 +13,7 @@ LABELS = {
     "screen": "English Tesseract + edges",
     "selected_detector": "Experimental detector",
 }
+PRD = Path("docs/prd/weight-space-programming-for-computer-use-decision-models.md")
 BEGIN = "<!-- wcd90-results-start -->"
 END = "<!-- wcd90-results-end -->"
 
@@ -60,6 +61,21 @@ def render():
     return "\n".join(rows) + "\n"
 
 
+def prd_result():
+    lock, _, predictions = read_closed(ROOT)
+    truth = indexed(checked_bytes(ROOT / "truth.jsonl", lock["truth_sha256"]))
+    paired = paired_endpoint(ROOT)
+    n = paired["screens"]
+    hits = [score(predictions[arm], truth)["hits"] for arm in ("selected_detector", "tile")]
+    lower, upper = paired["ci95"]
+    decision = "교체 후보로 추천한다." if paired["recommend"] else "교체 판단을 유보한다."
+    return (
+        f"독립 시험 {n:,}장에서 실험 검출기는 {hits[0]:,}건, Tile은 {hits[1]:,}건을 맞혔다. "
+        f"적중률 차이는 {100 * paired['difference']:+.2f}%p였고, 짝지은 95% 신뢰구간은 "
+        f"{100 * lower:+.2f}~{100 * upper:+.2f}%p였다. {decision}\n"
+    )
+
+
 def replace_block(path, block):
     text = path.read_text()
     if BEGIN in text:
@@ -70,6 +86,10 @@ def replace_block(path, block):
             head, tail = text.split("\n", 1)
             prefix = head + "\n\n"
             suffix = "\n" + tail.replace("The independent final comparison is pending. ", "")
+        elif path == PRD:
+            before, after = text.split("## 범위에서 제외할 것", 1)
+            prefix = before.rstrip() + "\n\n"
+            suffix = "\n\n## 범위에서 제외할 것" + after
         else:
             prefix = text.rstrip() + "\n\n"
             suffix = "\n"
@@ -81,3 +101,5 @@ if __name__ == "__main__":
     (ROOT / "card-results.md").write_text(block)
     for path in (ROOT / "README.md", Path("README.md"), Path("artifacts/screen-bbox-v1/README.md")):
         replace_block(path, block)
+
+    replace_block(PRD, prd_result())

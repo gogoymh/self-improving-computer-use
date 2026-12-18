@@ -100,3 +100,30 @@ done
 uv run --no-project --with pyarrow --with pillow python scripts/prepare_bbox_reserve.py "$cache"
 python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
 ```
+
+## Measurement commands
+
+The macOS measurement host uses the public BF16 files under `artifacts/v1`, the committed WCD-87 initialization in the persistent project archive, and the WCD-82 PP-OCRv6 Small detector-only ONNX environment. The CLI trains on CPU and the selector runs on Metal. Use the original pre-inference commits for exact replay. Checkpoint and prediction writers verify existing records on resume.
+
+```sh
+report=reports/wcd90
+uv run --no-project --with pillow python scripts/review_bbox_types.py "$cache"
+python3 scripts/bbox_development.py "$cache" "$report" freeze
+python3 scripts/run_bbox_diagnostics.py "$cache" "$report" /tmp/wcd82/env/bin/python /tmp/wcd82
+python3 scripts/freeze_bbox_data.py "$cache" "$report"
+python3 scripts/train_bbox_conditions.py "$cache" "$report"
+python3 scripts/finish_bbox_comparison.py lock "$cache" "$report"
+python3 scripts/finish_bbox_comparison.py execute "$cache" "$report"
+python3 scripts/render_bbox_cards.py
+python3 scripts/render_bbox_report.py
+SICU_BLESS_CARD=1 cargo test --locked -p sicu-publish --test readme_comparisons
+python3 scripts/render_wcd87.py manifests
+```
+
+Development type labels are reviewed before development inference. Commit the input and development locks before primary training, and the final test lock before executing the five procedures. The following checks read existing measurements. The Hub check only reads remote revisions.
+
+```sh
+for stage in baseline data diagnostics pilot training blind results negative-tests docs hub; do
+  python3 scripts/check_bbox_experiment.py "$stage" || exit 1
+done
+```

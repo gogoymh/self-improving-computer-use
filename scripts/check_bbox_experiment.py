@@ -174,10 +174,12 @@ if __name__ == "__main__":
 
         if (ROOT / "measurement-details.md").read_text() != render_details(ROOT):
             raise ValueError("detailed report differs from measurement logs")
-        from render_bbox_cards import render
+        from render_bbox_cards import PRD, prd_result, render
         from render_wcd87 import verify_docs
 
         verify_docs()
+        if prd_result() not in PRD.read_text():
+            raise ValueError("PRD differs from the sealed result")
         line = render()
         if (ROOT / "card-results.md").read_text() != line:
             raise ValueError("generated result fragment differs from measurements")
