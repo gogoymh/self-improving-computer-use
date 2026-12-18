@@ -2,6 +2,8 @@
 import hashlib
 import json
 import math
+import re
+import struct
 from pathlib import Path
 
 from bbox_frozen import checked_bytes
@@ -56,6 +58,38 @@ def verify_pilot(report):
         cursor, updates, indices = verify_segment(root / segment['path'], segment, config, cursor, updates, 512)
         seen.extend(indices)
     require(cursor == 512 and len(set(seen)) == 512 and updates > 0, 'pilot coverage incomplete')
+    checked_bytes(root/'runs/sicu-pilot', receipt['binary_sha256'])
+    sources = [json.loads(line) for line in checked_bytes(root/'pilot/sources.jsonl', receipt['source_manifest_sha256']).splitlines()]
+    require(len(sources) == len({s['rgb_sha256'] for s in sources}) == 512, 'repeated pilot pixels')
+    for image, source in zip(dataset['images'], sources):
+        checked_bytes(root/'pilot'/image['image'], source['png_sha256'])
+    for key, device in [('continuous','cpu'), ('metal','metal')]:
+        segment = receipt[key]
+        directory = root / segment['path']
+        n, u, indices = verify_segment(directory, segment, dict(config, device=device), 0, 0, 512)
+        require((n,u,indices) == (cursor,updates,seen), 'replay exposure sequence changed')
+        if key == 'continuous':
+            require(read(directory/'state.json') == read(root/receipt['segments'][-1]['path']/'state.json'),
+                    'continuous and resumed CPU training diverged')
+    for run, metrics in receipt['timing'].items():
+        text = checked_bytes(root/'runs'/(run+'.time'), metrics['time_sha256']).decode()
+        require(metrics['wall_seconds'] == float(re.search(r'([\d.]+) real',text)[1]) and
+                metrics['max_rss_bytes'] == int(re.search(r'(\d+)  maximum resident',text)[1]), 'timing mismatch')
+    for name, digest in receipt['prediction_sha256'].items():
+        prediction = json.loads(checked_bytes(root/'runs'/(name+'-prediction.json'), digest))
+        require(prediction['detector_checkpoint'] == read(root/'runs'/name/'state.json')['weights']
+                and prediction['candidates'], 'model reload prediction mismatch')
+    require(receipt['prediction_sha256']['cpu-continuous'] == receipt['prediction_sha256']['pilot-512'],
+            'resumed model predicts differently')
+    layers = {}
+    for name, file in [('before','initial.safetensors'), ('after','pilot-512/model.safetensors')]:
+        raw = (root/'runs'/file).read_bytes()
+        offset = 8 + struct.unpack('<Q',raw[:8])[0]
+        header = json.loads(raw[8:offset])
+        layers[name] = {key:hashlib.sha256(raw[offset+a:offset+b]).hexdigest()
+                        for key, tensor in header.items() for a,b in [tensor['data_offsets']]}
+    require(layers == receipt['layer_hashes'] and all(layers['before'][k] != layers['after'][k]
+            for k in ('dense_v1.stride4','dense_v1.head')), 'required pilot layers did not update')
     return {'screens': cursor, 'updates': updates}
 
 
