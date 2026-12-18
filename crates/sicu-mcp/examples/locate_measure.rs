@@ -7,8 +7,10 @@ use sicu_engine::{with_autorelease_pool, DeviceChoice, EngineOptions, ImageProfi
 use sicu_mcp::backend::{Backend, EngineBackend};
 use sicu_mcp::decide::Verify;
 use sicu_mcp::gate::Book;
-use sicu_mcp::locate::{locate_with, LocateRequest, Strategy};
-use std::{io::BufRead, path::PathBuf, sync::atomic::AtomicBool};
+use sicu_mcp::locate::{
+    locate_with_ocr, recognize, run_image_command, LocateRequest, Strategy, Word,
+};
+use std::{io::BufRead, path::PathBuf, process::Command, sync::atomic::AtomicBool, time::Instant};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +24,16 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let strategy: Strategy = serde_json::from_value(json!(args.next()))?;
     let budget: usize = args.next().unwrap_or_default().parse()?;
+    let ocr = args.next();
+    let name = match ocr.as_deref() {
+        Some("paddle") => "ppocrv6-small-1536",
+        Some("tesseract") | None => "eng11",
+        _ => anyhow::bail!("expected tesseract or paddle"),
+    };
+    ensure!(
+        ocr.is_none() || strategy == Strategy::Screen,
+        "OCR requires screen"
+    );
     let mut backend = EngineBackend::new(
         Some("artifacts/v1".into()),
         EngineOptions {
@@ -50,18 +62,37 @@ fn main() -> Result<()> {
                 state: "",
                 verify: Verify::Shortlist,
             };
-            let found = locate_with(
+            let mut trace = None;
+            let found = locate_with_ocr(
                 &mut backend,
                 &req,
                 &AtomicBool::new(false),
                 strategy,
                 budget,
+                name,
+                |pixels| {
+                    let start = Instant::now();
+                    let words = if ocr.as_deref() == Some("paddle") {
+                        let mut cmd = Command::new(std::env::var("SICU_OCR_PYTHON")?);
+                        cmd.args(["-I", "scripts/locate_paddle.py"])
+                            .arg(std::env::var("SICU_OCR_DIR")?);
+                        serde_json::from_slice::<Vec<Word>>(&run_image_command(&mut cmd, pixels)?)?
+                    } else {
+                        recognize(pixels)?
+                    };
+                    if ocr.is_some() {
+                        trace = Some((start.elapsed().as_secs_f64() * 1000., words.clone()));
+                    }
+                    Ok(words)
+                },
             )?;
-            println!(
-                "{}",
-                json!({"sample_id":input.sample_id,"checkpoint":checkpoint,"strategy":strategy,
-                "budget":budget,"result":found,"hold":found.doubt(),"candidates":found.trace})
-            );
+            let mut row = json!({"sample_id":input.sample_id,"checkpoint":checkpoint,"strategy":strategy,
+                "budget":budget,"result":found,"hold":found.doubt(),"candidates":found.trace});
+            if let Some((ms, labels)) = trace {
+                row["ocr"] = json!({"engine":ocr, "ms":ms, "labels":labels});
+                row["gate"] = json!(found.gate);
+            }
+            println!("{row}");
             Ok(())
         })?;
     }

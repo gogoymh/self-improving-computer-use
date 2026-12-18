@@ -1,0 +1,217 @@
+{
+  "budget": 48,
+  "checkpoint": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+  "inputs_sha256": "264c0b1c271e52451c40258f9ae17ca27df9e0acdd57fd5c0f95d3a951bdc265",
+  "paddle_vs_tesseract": {
+    "covered": {
+      "gains": 2,
+      "losses": 4,
+      "p": 0.6875
+    },
+    "hit": {
+      "gains": 4,
+      "losses": 10,
+      "p": 0.1795654296875
+    }
+  },
+  "results": {
+    "paddle": {
+      "actual_k": 47.45,
+      "covered": 58,
+      "element_covered": 58,
+      "empty_ids": [],
+      "generation_ms": 554.41,
+      "held": 55,
+      "hits": 38,
+      "match_sources": {
+        "edge_1x1_1": 2,
+        "edge_2x2_1": 1,
+        "edge_2x2_2": 7,
+        "edge_2x2_3": 3,
+        "edge_2x2_4": 5,
+        "edge_3x3_1": 3,
+        "edge_3x3_2": 1,
+        "edge_3x3_3": 6,
+        "edge_3x3_4": 2,
+        "edge_3x3_5": 2,
+        "edge_3x3_6": 1,
+        "edge_3x3_7": 4,
+        "edge_3x3_8": 3,
+        "edge_3x3_9": 5,
+        "ocr_neighbor": 35,
+        "ocr_word": 42
+      },
+      "mcp_holds": 64,
+      "mean_ms": 1384.26,
+      "median_ms": 1284.35,
+      "median_ocr_ms": 459.38,
+      "missed_ids": [
+        "ssv2_mobile_185_mobile_414ac",
+        "ssv2_mobile_478_mobile_hydu1",
+        "ssv2_mobile_63_mobile_907cb",
+        "ssv2_mobile_470_mobile_drmph",
+        "ssv2_mobile_120_mobile_a14fb",
+        "ssv2_mobile_380_mobile_f0b71"
+      ],
+      "n": 64,
+      "ocr_ms": 474.53,
+      "permitted_wrong": 5,
+      "point_in_box_pct": 59.38,
+      "prediction_sha256": "e0a294fc3a89bcb936ddd7c304c6982b34d6cd0b897c9188cdc9d34876a6b6d0",
+      "procedure": "locate,screen=ppocrv6-small-1536+edges1-3,budget=48;som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+      "raw_covered": 58,
+      "reasons": {
+        "low_confidence": 55
+      },
+      "recall_pct": 90.62,
+      "selection_errors": [
+        "ssv2_mobile_18_mobile_1c1d5",
+        "ssv2_mobile_499_mobile_zn2mm",
+        "ssv2_mobile_468_mobile_d6m47",
+        "ssv2_mobile_355_mobile_a1c4c",
+        "ssv2_mobile_301_mobile_61267",
+        "ssv2_mobile_446_mobile_c9fe8",
+        "ssv2_mobile_249_mobile_f859f",
+        "ssv2_mobile_361_mobile_791a5",
+        "ssv2_mobile_29_mobile_5313a",
+        "ssv2_mobile_82_mobile_0affa",
+        "ssv2_mobile_202_mobile_04545",
+        "ssv2_mobile_191_mobile_6e08b",
+        "ssv2_mobile_21_mobile_0570b",
+        "ssv2_mobile_385_mobile_1931c",
+        "ssv2_mobile_273_mobile_f4582",
+        "ssv2_mobile_474_mobile_fgypk",
+        "ssv2_mobile_391_mobile_c988d",
+        "ssv2_mobile_228_mobile_63949",
+        "ssv2_mobile_244_mobile_49f35",
+        "ssv2_mobile_218_mobile_df532"
+      ],
+      "selection_pct": 65.52,
+      "worst_wrong": {
+        "choice": {
+          "bbox": {
+            "x1": 0.07037036865949631,
+            "x2": 0.2212962955236435,
+            "y1": 0.6825000047683716,
+            "y2": 0.70333331823349
+          },
+          "point": [
+            146.0,
+            693.0
+          ],
+          "probability": 0.9862397313117981,
+          "source": "ocr_neighbor"
+        },
+        "count": 48,
+        "covered": true,
+        "empty": false,
+        "generation_ms": 449.630042,
+        "hit": false,
+        "hold": null,
+        "latency_ms": 1340.228084,
+        "match_sources": [
+          "edge_3x3_9"
+        ],
+        "raw_covered": true,
+        "sample_id": "ssv2_mobile_191_mobile_6e08b"
+      }
+    },
+    "tesseract": {
+      "actual_k": 47.45,
+      "covered": 60,
+      "element_covered": 60,
+      "empty_ids": [],
+      "generation_ms": 436.93,
+      "held": 52,
+      "hits": 44,
+      "match_sources": {
+        "edge_1x1_1": 4,
+        "edge_2x2_1": 3,
+        "edge_2x2_2": 8,
+        "edge_2x2_3": 3,
+        "edge_2x2_4": 5,
+        "edge_3x3_1": 1,
+        "edge_3x3_2": 2,
+        "edge_3x3_3": 6,
+        "edge_3x3_4": 4,
+        "edge_3x3_5": 2,
+        "edge_3x3_6": 1,
+        "edge_3x3_7": 2,
+        "edge_3x3_8": 1,
+        "edge_3x3_9": 5,
+        "ocr_neighbor": 23,
+        "ocr_word": 38
+      },
+      "mcp_holds": 64,
+      "mean_ms": 1324.07,
+      "median_ms": 1174.53,
+      "median_ocr_ms": 274.39,
+      "missed_ids": [
+        "ssv2_mobile_152_mobile_ef01f",
+        "ssv2_mobile_470_mobile_drmph",
+        "ssv2_mobile_375_mobile_508e7",
+        "ssv2_mobile_120_mobile_a14fb"
+      ],
+      "n": 64,
+      "ocr_ms": 357.35,
+      "permitted_wrong": 4,
+      "point_in_box_pct": 68.75,
+      "prediction_sha256": "67385fa672f65d67a4f605bf937de8888f6eaea3476f241a7c5e7f24197b3fa0",
+      "procedure": "locate,screen=eng11+edges1-3,budget=48;som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+      "raw_covered": 60,
+      "reasons": {
+        "low_confidence": 52
+      },
+      "recall_pct": 93.75,
+      "selection_errors": [
+        "ssv2_mobile_18_mobile_1c1d5",
+        "ssv2_mobile_499_mobile_zn2mm",
+        "ssv2_mobile_355_mobile_a1c4c",
+        "ssv2_mobile_301_mobile_61267",
+        "ssv2_mobile_249_mobile_f859f",
+        "ssv2_mobile_361_mobile_791a5",
+        "ssv2_mobile_202_mobile_04545",
+        "ssv2_mobile_322_mobile_f6431",
+        "ssv2_mobile_191_mobile_6e08b",
+        "ssv2_mobile_385_mobile_1931c",
+        "ssv2_mobile_273_mobile_f4582",
+        "ssv2_mobile_474_mobile_fgypk",
+        "ssv2_mobile_472_mobile_ezvzt",
+        "ssv2_mobile_391_mobile_c988d",
+        "ssv2_mobile_244_mobile_49f35",
+        "ssv2_mobile_218_mobile_df532"
+      ],
+      "selection_pct": 73.33,
+      "worst_wrong": {
+        "choice": {
+          "bbox": {
+            "x1": 0.07314814627170563,
+            "x2": 0.3768518567085266,
+            "y1": 0.6837499737739563,
+            "y2": 0.7024999856948853
+          },
+          "point": [
+            225.0,
+            693.0
+          ],
+          "probability": 0.9955329895019531,
+          "source": "ocr_word"
+        },
+        "count": 48,
+        "covered": true,
+        "empty": false,
+        "generation_ms": 284.296,
+        "hit": false,
+        "hold": null,
+        "latency_ms": 1086.367625,
+        "match_sources": [
+          "edge_3x3_9"
+        ],
+        "raw_covered": true,
+        "sample_id": "ssv2_mobile_191_mobile_6e08b"
+      }
+    }
+  },
+  "split": "mobile",
+  "targets_sha256": "56f56ea47537470d53b869a2f52eb9c342ada256317085d321930c13cbf20d75"
+}
