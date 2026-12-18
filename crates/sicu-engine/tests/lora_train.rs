@@ -6,6 +6,7 @@ use image::{DynamicImage, Rgb, RgbImage};
 use sicu_core::prompt::DecisionQuestion;
 use sicu_engine::{
     AdamWConfig, DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel,
+    Objective,
 };
 
 /// Largest allowed difference of one option probability between the two paths.
@@ -250,4 +251,168 @@ fn lora_training_lowers_the_loss_and_back_layers_train_only_their_adapters() {
         }
         assert!(factors.iter().any(|f| f.u.iter().any(|v| *v != 0.0)));
     }
+}
+
+/// `log` of the probability mass on `labels` from the no-gradient path, in F64.
+fn log_mass(model: &LoraModel<'_>, x: &sicu_engine::TrainInput, labels: &[usize], k: usize) -> f64 {
+    let logits = model.logits(x, k).unwrap();
+    let exp: Vec<f64> = logits.iter().map(|&l| f64::from(l).exp()).collect();
+    (labels.iter().map(|&l| exp[l]).sum::<f64>() / exp.iter().sum::<f64>()).ln()
+}
+
+/// The three losses of a training step: cross-entropy over the options, yes/no on a crop, and the
+/// swapped-instruction penalty. Their weighted sum must have the gradients of that sum.
+#[test]
+fn decision_verify_and_swapped_losses_match_finite_differences() {
+    let dir = tempfile::tempdir().unwrap();
+    sicu_testkit::write_checkpoint(dir.path(), 8).unwrap();
+    let engine = engine(dir.path(), DeviceChoice::Cpu);
+    let img = screen(90);
+    let input = |q: &DecisionQuestion| engine.prepare_train_input(q, Some(&img)).unwrap();
+    let decision = input(&question("Open the network panel.", 5));
+    let verify = input(&question("Is this the network panel?", 2));
+    let swapped = input(&question("Close the window.", 5));
+    let model = lora(
+        &engine,
+        LoraConfig {
+            rank: 2,
+            alpha: 4.0,
+            ..LoraConfig::default()
+        },
+    );
+    model.randomize_b(0.3, 17).unwrap();
+    // Below what the adapted model gives, so the penalty is active.
+    let base = log_mass(&model, &swapped, &[3], 5) as f32 - 0.5;
+    let (w_verify, w_swapped) = (0.7, 2.0);
+    let total = || {
+        -log_mass(&model, &decision, &[3], 5) - w_verify * log_mass(&model, &verify, &[0], 2)
+            + w_swapped * (log_mass(&model, &swapped, &[3], 5) - f64::from(base))
+    };
+    let mut grads = model.new_grads().unwrap();
+    model
+        .accumulate(&decision, &[3], 5, 1.0, &mut grads)
+        .unwrap();
+    model
+        .accumulate(&verify, &[0], 2, w_verify, &mut grads)
+        .unwrap();
+    let objective = Objective::NoRise {
+        labels: &[3],
+        base_log_prob: base,
+    };
+    let out = model
+        .accumulate_objective(&swapped, objective, 5, w_swapped, &mut grads)
+        .unwrap();
+    assert!((out.loss - 0.5).abs() < 1e-3, "{}", out.loss);
+    for adapter in 0..model.adapter_count() {
+        for b in [false, true] {
+            let var = model.param(adapter, b);
+            let g = model.grad(&grads, adapter, b).unwrap();
+            let g = g.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+            let values = var.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+            let idx = values.len() / 2;
+            let set = |delta: f32| {
+                let mut v = values.clone();
+                v[idx] += delta;
+                let t = candle_core::Tensor::from_vec(v, var.shape().clone(), &Device::Cpu);
+                var.set(&t.unwrap()).unwrap();
+                total()
+            };
+            let eps = 5e-4f32;
+            let coarse = (set(eps) - set(-eps)) / (2.0 * f64::from(eps));
+            let fine = (set(eps / 2.0) - set(-eps / 2.0)) / f64::from(eps);
+            set(0.0);
+            let fd = (4.0 * fine - coarse) / 3.0;
+            let a = f64::from(g[idx]);
+            assert!(
+                (a - fd).abs() <= 5e-3 + 2e-2 * fd.abs(),
+                "adapter {adapter} b={b}: analytic {a} vs numeric {fd}"
+            );
+        }
+    }
+}
+
+#[test]
+fn swapped_penalty_is_zero_at_or_below_the_base_probability() {
+    let dir = tempfile::tempdir().unwrap();
+    sicu_testkit::write_checkpoint(dir.path(), 8).unwrap();
+    let engine = engine(dir.path(), DeviceChoice::Cpu);
+    let q = question("Close the window.", 4);
+    let input = engine.prepare_train_input(&q, Some(&screen(5))).unwrap();
+    let model = lora(&engine, LoraConfig::default());
+    // Untrained adapters are the base model, so its own probability is no rise.
+    let labels = [1usize, 2];
+    let base = model.log_prob(&input, &labels, 4).unwrap();
+    assert!((f64::from(base) - log_mass(&model, &input, &labels, 4)).abs() < 1e-5);
+    for base_log_prob in [base, base + 1.0] {
+        let mut grads = model.new_grads().unwrap();
+        let objective = Objective::NoRise {
+            labels: &labels,
+            base_log_prob,
+        };
+        let out = model
+            .accumulate_objective(&input, objective, 4, 1.0, &mut grads)
+            .unwrap();
+        assert_eq!(out.loss, 0.0);
+        assert!(
+            grads.is_empty(),
+            "an inactive penalty must not move a weight"
+        );
+        assert!((out.log_prob(&labels) - base).abs() < 1e-5);
+    }
+}
+
+/// Training on one prompt leaks into the same options under a foreign instruction; the penalty
+/// holds that leak near the base probability while the decision is still learned.
+#[test]
+fn swapped_penalty_stops_the_answer_from_rising_without_its_instruction() {
+    let dir = tempfile::tempdir().unwrap();
+    sicu_testkit::write_checkpoint(dir.path(), 12).unwrap();
+    let engine = engine(dir.path(), DeviceChoice::Cpu);
+    let img = screen(10);
+    let right = engine
+        .prepare_train_input(&question("Open the network panel.", 4), Some(&img))
+        .unwrap();
+    let foreign = engine
+        .prepare_train_input(&question("Close the window.", 4), Some(&img))
+        .unwrap();
+    let opt = AdamWConfig {
+        lr: 1e-2,
+        ..AdamWConfig::default()
+    };
+    let run = |weight: f64| -> (f64, f64, f64) {
+        let mut model = lora(
+            &engine,
+            LoraConfig {
+                rank: 4,
+                alpha: 8.0,
+                ..LoraConfig::default()
+            },
+        );
+        let base = model.log_prob(&foreign, &[2], 4).unwrap();
+        let before = loss_of(&model, &right, 2, 4);
+        for _ in 0..25 {
+            let mut grads = model.new_grads().unwrap();
+            model.accumulate(&right, &[2], 4, 1.0, &mut grads).unwrap();
+            if weight > 0.0 {
+                let objective = Objective::NoRise {
+                    labels: &[2],
+                    base_log_prob: base,
+                };
+                model
+                    .accumulate_objective(&foreign, objective, 4, weight, &mut grads)
+                    .unwrap();
+            }
+            model.step(&mut grads, &opt).unwrap();
+        }
+        let rise = log_mass(&model, &foreign, &[2], 4) - f64::from(base);
+        (before, loss_of(&model, &right, 2, 4), rise)
+    };
+    let (_, _, free_rise) = run(0.0);
+    let (before, after, held_rise) = run(4.0);
+    eprintln!(
+        "rise without penalty {free_rise:.3}, with {held_rise:.3}; loss {before:.3} -> {after:.3}"
+    );
+    assert!(free_rise > 0.2, "the shortcut did not appear: {free_rise}");
+    assert!(held_rise < 0.25 * free_rise, "{held_rise} vs {free_rise}");
+    assert!(after < before, "the decision was not learned");
 }

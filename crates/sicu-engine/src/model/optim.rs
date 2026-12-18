@@ -5,7 +5,7 @@
 
 use super::muon::{self, MuonConfig, MuonParam};
 use super::train::AdamWConfig;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use candle_core::{DType, Tensor, Var};
 use serde::{Deserialize, Serialize};
 
@@ -273,5 +273,66 @@ impl Optimizer {
             crate::with_autorelease_pool(|| muon::step(&matrices, cfg, clip))?;
         }
         Ok(norm as f32)
+    }
+
+    /// Adapters are saved by the caller. This adds the step counter and one state tensor per
+    /// moment: `k.m` and `k.v` for AdamW, `k.mom` for Muon.
+    pub fn write_state(
+        &self,
+        tensors: &mut std::collections::HashMap<String, Tensor>,
+    ) -> Result<()> {
+        tensors.insert(
+            "steps".into(),
+            Tensor::new(&[self.steps as i64], &candle_core::Device::Cpu)?,
+        );
+        for (k, state) in self.states.iter().enumerate() {
+            match state {
+                ParamState::AdamW { m, v } => {
+                    tensors.insert(format!("{k}.m"), m.clone());
+                    tensors.insert(format!("{k}.v"), v.clone());
+                }
+                ParamState::Muon { momentum } => {
+                    tensors.insert(format!("{k}.mom"), momentum.as_tensor().clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Restore [`Self::write_state`] into state that was created for the same optimizer and the
+    /// same parameters.
+    pub fn read_state(
+        &mut self,
+        tensors: &std::collections::HashMap<String, Tensor>,
+    ) -> Result<()> {
+        let get = |name: &str| {
+            tensors
+                .get(name)
+                .with_context(|| format!("optimizer state has no {name}"))
+        };
+        for (k, state) in self.states.iter_mut().enumerate() {
+            match state {
+                ParamState::AdamW { m, v } => {
+                    let (nm, nv) = (get(&format!("{k}.m"))?, get(&format!("{k}.v"))?);
+                    anyhow::ensure!(
+                        nm.shape() == m.shape() && nv.shape() == v.shape(),
+                        "optimizer state {k} has another shape"
+                    );
+                    *m = nm.clone();
+                    *v = nv.clone();
+                }
+                ParamState::Muon { momentum } => {
+                    let saved = get(&format!("{k}.mom"))?;
+                    anyhow::ensure!(
+                        saved.shape() == momentum.shape(),
+                        "optimizer state {k} has another shape"
+                    );
+                    momentum.set(saved)?;
+                }
+            }
+        }
+        let steps = get("steps")?.to_device(&candle_core::Device::Cpu)?;
+        self.steps = steps.to_vec1::<i64>()?.first().copied().unwrap_or(0) as u64;
+        Ok(())
     }
 }

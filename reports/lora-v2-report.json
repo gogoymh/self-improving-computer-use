@@ -1,0 +1,270 @@
+{
+ "schema_version": "sicu-lora-report/2",
+ "generated_at_utc": "2026-12-18T04:22:57Z",
+ "experiment": "lora-v2",
+ "public_name": "computer-use-2b-v1",
+ "note": "v2 is the experiment number only. It is not a model name and not a new repository.",
+ "confirm_split_already_seen_by": "reports/lora-v1-report.json",
+ "data": "fit-role train samples of reports/split-manifest-v2.json; UI-Vision, VenusBench-GD and OmniAct are never trained on",
+ "selection": {
+  "rule": "val only, with the existing holdout gate and the swapped-instruction check; confirm is scored once after a candidate is adopted",
+  "chosen": "e1",
+  "val_gate_adopted": true
+ },
+ "attempts": [
+  {
+   "name": "lora-v1-epoch-1-merge-x0.25",
+   "kind": "merge_scale",
+   "split": "val",
+   "settings": {
+    "source": "lora-v1 epoch 1 adapters",
+    "merge_scale": 0.25,
+    "retrained": false
+   },
+   "shortlist": {
+    "baseline_pct": 87.72,
+    "candidate_pct": 90.62,
+    "holdout_baseline_pct": 85.94,
+    "holdout_candidate_pct": 89.06,
+    "only_baseline_correct": 2,
+    "only_candidate_correct": 15,
+    "p_value": 0.002349853515625,
+    "per_benchmark_pct": {
+     "MultimodalMind2Web": 90.62,
+     "OSWorldG": 90.62,
+     "OmniAct": 95.31,
+     "ScreenSpotPro": 92.19,
+     "ScreenSpotV2": 93.75,
+     "UiVision": 82.81,
+     "VenusBenchGd": 89.06
+    },
+    "score_gate_adopted": true
+   },
+   "single": {
+    "baseline_pct": 56.03,
+    "candidate_pct": 66.29,
+    "holdout_candidate_pct": 57.81
+   },
+   "swapped": {
+    "baseline_pct": 23.21,
+    "candidate_pct": 29.69,
+    "only_baseline_correct": 7,
+    "only_candidate_correct": 36,
+    "pairs": 448,
+    "p_value": 8.963039363152348e-06,
+    "projected_p_value": 2.6059358186561008e-12,
+    "projected_pairs": 1050,
+    "shortcut_detected": true
+   },
+   "val_gate_adopted": false,
+   "rejected_because": [
+    "swapped 23.21% -> 29.69% (p = 8.96e-06, projected p = 2.61e-12)"
+   ]
+  },
+  {
+   "name": "lora-v1-epoch-1-merge-x0.5",
+   "kind": "merge_scale",
+   "split": "val",
+   "settings": {
+    "source": "lora-v1 epoch 1 adapters",
+    "merge_scale": 0.5,
+    "retrained": false
+   },
+   "shortlist": {
+    "baseline_pct": 87.72,
+    "candidate_pct": 92.41,
+    "holdout_baseline_pct": 85.94,
+    "holdout_candidate_pct": 90.62,
+    "only_baseline_correct": 8,
+    "only_candidate_correct": 29,
+    "p_value": 0.0007528970600105822,
+    "per_benchmark_pct": {
+     "MultimodalMind2Web": 93.75,
+     "OSWorldG": 92.19,
+     "OmniAct": 95.31,
+     "ScreenSpotPro": 93.75,
+     "ScreenSpotV2": 95.31,
+     "UiVision": 84.38,
+     "VenusBenchGd": 92.19
+    },
+    "score_gate_adopted": true
+   },
+   "single": {
+    "baseline_pct": 56.03,
+    "candidate_pct": 70.09,
+    "holdout_candidate_pct": 60.42
+   },
+   "swapped": {
+    "baseline_pct": 23.21,
+    "candidate_pct": 35.71,
+    "only_baseline_correct": 7,
+    "only_candidate_correct": 63,
+    "pairs": 448,
+    "p_value": 2.2750760151658833e-12,
+    "projected_p_value": 5.883217541821914e-28,
+    "projected_pairs": 1050,
+    "shortcut_detected": true
+   },
+   "val_gate_adopted": false,
+   "rejected_because": [
+    "swapped 23.21% -> 35.71% (p = 2.28e-12, projected p = 5.88e-28)"
+   ]
+  },
+  {
+   "name": "lora-v1-epoch-1-merge-x0.75",
+   "kind": "merge_scale",
+   "split": "val",
+   "settings": {
+    "source": "lora-v1 epoch 1 adapters",
+    "merge_scale": 0.75,
+    "retrained": false
+   },
+   "shortlist": {
+    "baseline_pct": 87.72,
+    "candidate_pct": 90.18,
+    "holdout_baseline_pct": 85.94,
+    "holdout_candidate_pct": 87.5,
+    "only_baseline_correct": 23,
+    "only_candidate_correct": 34,
+    "p_value": 0.18485048241641847,
+    "per_benchmark_pct": {
+     "MultimodalMind2Web": 93.75,
+     "OSWorldG": 89.06,
+     "OmniAct": 85.94,
+     "ScreenSpotPro": 90.62,
+     "ScreenSpotV2": 95.31,
+     "UiVision": 82.81,
+     "VenusBenchGd": 93.75
+    },
+    "score_gate_adopted": true
+   },
+   "single": {
+    "baseline_pct": 56.03,
+    "candidate_pct": 71.65,
+    "holdout_candidate_pct": 59.9
+   },
+   "swapped": {
+    "baseline_pct": 23.21,
+    "candidate_pct": 42.19,
+    "only_baseline_correct": 12,
+    "only_candidate_correct": 97,
+    "pairs": 448,
+    "p_value": 1.0984371144539349e-17,
+    "projected_p_value": 6.6939215641755655e-40,
+    "projected_pairs": 1050,
+    "shortcut_detected": true
+   },
+   "val_gate_adopted": false,
+   "rejected_because": [
+    "swapped 23.21% -> 42.19% (p = 1.1e-17, projected p = 6.69e-40)"
+   ]
+  },
+  {
+   "name": "t1-sw4-lr1e4",
+   "kind": "layer_lora",
+   "split": "val",
+   "report": "data/cache/lora-v2/runs/t1-sw4-lr1e4/report.json",
+   "settings": {
+    "layers": [
+     0,
+     24
+    ],
+    "rank": 16,
+    "alpha": 16.0,
+    "learning_rate": 0.0001,
+    "swapped_weight": 4.0,
+    "batch_size": 16,
+    "epochs_configured": null,
+    "max_steps": 90,
+    "checkpoints_per_epoch": 1,
+    "steps_completed": 90,
+    "epoch_records": [
+     {
+      "epoch": 1,
+      "steps": 90,
+      "epoch_end": true,
+      "mean_loss": 0.5725893449374578,
+      "decision_accuracy_pct": 55.98377281947262,
+      "verify_accuracy_pct": 89.44033790918691,
+      "swapped_mean_penalty": 0.01958566323615784,
+      "swapped_active": 168,
+      "swapped_examples": 946,
+      "seconds": 6356.206056416
+     }
+    ],
+    "train_samples": 1942,
+    "examples_per_epoch": 5826,
+    "seconds": 6356.206056416,
+    "device": "metal",
+    "merge_scales": [
+     1.0
+    ]
+   },
+   "candidate": "e1",
+   "adopted_epoch": 1,
+   "val_gate_adopted": true,
+   "iterations": [
+    {
+     "recipe_id": "lora-v2-t1-sw4-lr1e4-ft-lora-e1",
+     "decision": "adopted",
+     "reason": "Val Overall 87.72% -> 88.84%, Val Holdout Some(85.9375) -> Some(85.9375) (adopted on val; vs baseline: +14 / -9 pairs, no statistically significant difference, McNemar p=0.4049)",
+     "exploration_before_pct": 87.72321428571429,
+     "exploration_after_pct": 88.83928571428571,
+     "holdout_before_pct": 85.9375,
+     "holdout_after_pct": 85.9375,
+     "shortcut_detected": false,
+     "shortcut": {
+      "baseline_pct": 23.214285714285715,
+      "candidate_pct": 23.883928571428573,
+      "only_baseline_correct": 12,
+      "only_candidate_correct": 15,
+      "p_value": 0.7011080384254444,
+      "passed": true,
+      "projected_p_value": 0.4499625362902196,
+      "projected_pairs": 1050
+     },
+     "val_accuracy_pct": [
+      [
+       "ScreenSpotV2",
+       93.75
+      ],
+      [
+       "ScreenSpotPro",
+       90.625
+      ],
+      [
+       "OSWorldG",
+       87.5
+      ],
+      [
+       "MultimodalMind2Web",
+       92.1875
+      ],
+      [
+       "UiVision",
+       81.25
+      ],
+      [
+       "VenusBenchGd",
+       84.375
+      ],
+      [
+       "OmniAct",
+       92.1875
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "publish": {
+  "rule": "publish only if the val gate adopted the checkpoint, swapped-instruction accuracy is not significantly above the base, confirm Shortlist is significantly better than the current v1 (p < 0.05), and neither other procedure is significantly worse",
+  "val_gate_adopted": true,
+  "shortcut_detected": false,
+  "confirm_comparison_met": false,
+  "published": false,
+  "reasons": [
+   "confirm was not run"
+  ]
+ }
+}
