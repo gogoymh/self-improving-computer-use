@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zlib
 
+from bbox_isolation import isolated_command, stage_image
 from bbox_frozen import ARMS, blind_input, checked_bytes, indexed
 
 
@@ -74,11 +75,13 @@ def run(root, pixels, arm):
             raise ValueError('selector or preprocessing changed')
     spec=lock['arms'][arm]
     command=[str(binary),'--model',str(model),'--source',spec['source']]
+    detector=None
     if spec['source']=='bbox':
         path=Path(spec['checkpoint']).expanduser().resolve()
         if sha(path)!=spec['sha256']:
             raise ValueError('detector checkpoint changed')
         command+=['--detector',str(path)]
+        detector=path
     work=root/'closed-rows'/sha(lock_path)/arm
     work.mkdir(parents=True,exist_ok=True)
     missing=[]
@@ -94,9 +97,17 @@ def run(root, pixels, arm):
             missing.append(dict(id=key,image=str(image.resolve()),instruction=row['instruction']))
     if missing:
         with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/'batch.jsonl'
+            directory=Path(d)
+            for row in missing:
+                image=directory/(row['id']+'.png')
+                stage_image(Path(row['image']),image)
+                row['image']=str(image)
+            path=directory/'batch.jsonl'
             path.write_text(''.join(json.dumps(r)+'\n' for r in missing))
-            with subprocess.Popen([*command,'--inputs',str(path)],cwd=d,stdout=subprocess.PIPE,text=True) as proc:
+            isolated=isolated_command([*command,'--inputs',str(path)],directory,pixels.parent,model,
+                                      lock['selector_files'],detector,[root])
+            env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','TMPDIR','LANG','LC_ALL','TESSDATA_PREFIX')}
+            with subprocess.Popen(isolated,cwd=d,env=env,stdout=subprocess.PIPE,text=True) as proc:
                 try:
                     for item in missing:
                         row=json.loads(proc.stdout.readline())

@@ -17,7 +17,10 @@ def fetch(cache,workers):
     prefix=cache/'showui-images.tar.gz.part'
     final=cache/'showui-images.tar.gz'
     if final.exists():
-        raise ValueError('archive already exists')
+        from fetch_bbox_shards import digest
+        if final.stat().st_size!=SIZE or digest(final)!=SHA:
+            raise ValueError('cached archive differs from pinned upstream')
+        return
     parts=cache/'showui-ranges'
     parts.mkdir(exist_ok=True)
     prefix.touch(exist_ok=True)
@@ -46,17 +49,20 @@ def fetch(cache,workers):
         chunks=list(pool.map(one,range(first,SIZE,32*1024*1024)))
     if prefix.stat().st_size!=first:
         raise ValueError('concurrent prefix writer')
-    with prefix.open('ab') as out:
-        for p in chunks:
-            with p.open('rb') as inp:
-                shutil.copyfileobj(inp,out,1024*1024)
+    assembled=cache/'showui-images.assembling'
     h=hashlib.sha256()
-    with prefix.open('rb') as inp:
-        for block in iter(lambda:inp.read(8*1024*1024),b''):
-            h.update(block)
+    with assembled.open('wb') as out:
+        for p in [prefix,*chunks]:
+            with p.open('rb') as inp:
+                for block in iter(lambda:inp.read(8*1024*1024),b''):
+                    h.update(block)
+                    out.write(block)
+        out.flush()
+        os.fsync(out.fileno())
     if h.hexdigest()!=SHA:
         raise ValueError('assembled archive does not match upstream')
-    prefix.replace(final)
+    assembled.replace(final)
+    prefix.unlink()
     for p in chunks:
         p.unlink()
 

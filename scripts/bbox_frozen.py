@@ -43,6 +43,13 @@ def blind_input(row):
 
 def read_closed(root):
     lock = json.loads((root / 'test-lock.json').read_bytes())
+    from run_bbox_blind import sha
+    for path,expected in [(Path(lock['binary']),lock['binary_sha256']),
+                          *((Path(lock['selector_dir'])/n,v) for n,v in lock['selector_files'].items()),
+                          *((Path(arm['checkpoint']),arm['sha256']) for arm in lock['arms'].values()
+                            if arm['source']=='bbox')]:
+        if sha(path)!=expected:
+            raise ValueError('frozen inference executable or model changed')
     sealed = json.loads((root / 'prediction-hashes.json').read_bytes())
     inputs = indexed(checked_bytes(root / 'inputs.jsonl', lock['inputs_sha256']))
     for row in inputs.values():
