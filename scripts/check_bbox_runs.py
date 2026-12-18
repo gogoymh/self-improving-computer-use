@@ -1,0 +1,112 @@
+"""Reconcile exposure logs and serialized training state before reporting results."""
+import hashlib
+import json
+import math
+from pathlib import Path
+
+from bbox_frozen import checked_bytes
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def verify_segment(directory, receipt, config, cursor, updates, screen_count):
+    state = json.loads(checked_bytes(directory / 'state.json', receipt['state_sha256']))
+    require(state['config'] == config, 'training configuration changed')
+    for key, filename in [('weights', 'model.safetensors'), ('optimizer', 'optimizer.safetensors')]:
+        checked_bytes(directory / filename, state[key])
+    data = checked_bytes(directory / 'training.jsonl', receipt['log_sha256'])
+    order = []
+    indices = []
+    for line in data.splitlines():
+        row = json.loads(line)
+        pos = cursor % screen_count
+        if not order or pos == 0:
+            epoch = cursor // screen_count
+            order = sorted(range(screen_count), key=lambda i: hashlib.sha256(
+                f'{config["seed"]}/{epoch}/{i}'.encode('ascii')).digest())
+        cursor += 1
+        require(row['exposure'] == cursor and row['index'] == order[pos], 'wrong exposure or sample')
+        require(math.isfinite(row['elapsed_ms']) and row['elapsed_ms'] > 0, 'invalid duration')
+        measurement = row['loss_gradient_norm']
+        if measurement is not None:
+            require(len(measurement) == 2 and all(math.isfinite(v) and v >= 0 for v in measurement),
+                    'nonfinite loss or gradient')
+            updates += 1
+        indices.append(row['index'])
+    require(cursor == state['exposures'] and updates == state['updates'], 'incorrect update or exposure count')
+    return cursor, updates, indices
+
+
+def verify_pilot(report):
+    receipt = read(report / 'pilot.json')
+    root = Path(receipt['archive']).expanduser()
+    config = receipt['config']
+    dataset = json.loads(checked_bytes(root / 'pilot/dataset.json', config['dataset']))
+    require(len(dataset['images']) == 512, 'pilot must contain 512 screens')
+    seen = []
+    cursor = updates = 0
+    for segment in receipt['segments']:
+        cursor, updates, indices = verify_segment(root / segment['path'], segment, config, cursor, updates, 512)
+        seen.extend(indices)
+    require(cursor == 512 and len(set(seen)) == 512 and updates > 0, 'pilot coverage incomplete')
+    return {'screens': cursor, 'updates': updates}
+
+
+def choose_representatives(runs):
+    expected = {(arm, seed) for arm in 'ABCDE' for seed in (17, 42, 87)}
+    keyed = {(r['condition'], r['seed']): r for r in runs}
+    require(len(runs) == 15 and keyed.keys() == expected, 'expected all 15 distinct condition/seed pairs')
+    representatives = []
+    for arm in 'ABCDE':
+        group = [keyed[arm, seed] for seed in (17, 42, 87)]
+        median_hits = sorted(r['hits'] for r in group)[1]
+        middle = min((r for r in group if r['hits'] == median_hits), key=lambda r: (r['p95_ms'], r['seed']))
+        representatives.append(middle)
+    winner = min(representatives, key=lambda r: (-r['hits'], r['p95_ms'], r['condition']))
+    return [r['seed'] for r in representatives], [winner['condition'], winner['seed']]
+
+
+def verify_training(report):
+    receipt = read(report / 'training.json')
+    root = Path(receipt['archive']).expanduser()
+    runs = []
+    total = 0
+    for run in receipt['runs']:
+        condition = run['condition']
+        count = 2000 if condition in ('A', 'B', 'C') else 10000
+        dataset = json.loads(checked_bytes(root / run['dataset_path'], run['config']['dataset']))
+        require(len(dataset['images']) == count, 'incorrect screen budget')
+        cursor = updates = 0
+        for segment in run['segments']:
+            cursor, updates, _ = verify_segment(root / segment['path'], segment, run['config'], cursor, updates, count)
+            require(cursor == 2000 * (run['segments'].index(segment) + 1), 'missing validation boundary')
+        require(cursor == 10000 and updates > 0, 'incomplete training')
+        require(run['seed'] == run['config']['seed'], 'seed mismatch')
+        total += cursor
+        frozen = read(report / 'data-lock.json')
+        truth = [json.loads(line) for line in checked_bytes(report / 'dev-truth.jsonl', frozen['dev_truth_sha256']).splitlines()]
+        rows = [json.loads(line) for line in checked_bytes(report / run['development_path'], run['development_sha256']).splitlines()]
+        require(len(rows) == len(truth) == 300, 'incomplete development measurements')
+        hits, times = 0, []
+        for row, item in zip(rows, truth):
+            require(row['id'] == item['id'], 'development ID mismatch')
+            require(row['model_sha256'] == read(root / run['segments'][-1]['path'] / 'state.json')['weights'],
+                    'development model mismatch')
+            x1, y1, x2, y2 = item['bbox_px']
+            point = row['click_px']
+            hits += bool(row['candidates'] and not row['error'] and point is not None
+                         and x1 <= point[0] <= x2 and y1 <= point[1] <= y2)
+            times.append(row['elapsed_ms'])
+        require(all(math.isfinite(v) and v >= 0 for v in times), 'invalid development timing')
+        runs.append(dict(condition=condition, seed=run['seed'], hits=hits, p95_ms=sorted(times)[284]))
+    representatives, winner = choose_representatives(runs)
+    require(total == 150000 and representatives == receipt['representatives'] and winner == receipt['winner'],
+            'reported selection differs from observed development outcomes')
+    return dict(exposures=total, representatives=representatives, winner=winner)

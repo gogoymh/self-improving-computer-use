@@ -53,7 +53,18 @@ def negative_tests():
         pass
     else:
         raise ValueError('missing prediction was accepted')
+    from check_bbox_runs import choose_representatives
+    from check_bbox_splits import audit
+    first = dict(id='a', source_sha256='a' * 64, rgb_sha256='b' * 64, site='a', template=None,
+                 dhash='0000000000000000', aspect=1., split='train')
+    other = dict(first, id='b', source_sha256='c'*64, rgb_sha256='d'*64, site='b',
+                 dhash='000000000000003f', split='test')
+    runs = [dict(condition=a, seed=s, hits=11, p95_ms=1) for a in 'ABCDE' for s in (17, 42, 87)]
+    if choose_representatives(runs) != ([17]*5, ['A', 17]):
+        raise ValueError('incorrect seed or condition tie break')
     invalid = [
+        (choose_representatives, (runs[:-1],)),
+        (audit, ([first, other],)),
         (indexed, (b'{"id":"00000000000000000000"}\n' * 2,)),
         (blind_input, (dict(id='0' * 20, png_sha256='a' * 64, instruction='Click', bbox=[0, 1, 2, 3]),)),
         (checked_bytes, (ROOT / 'plan.json', '0' * 64)),
@@ -69,7 +80,7 @@ def negative_tests():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['baseline', 'negative-tests', 'blind', 'results'])
+    parser.add_argument('command', choices=['baseline', 'negative-tests', 'blind', 'results', 'pilot', 'docs', 'hub', 'data', 'training'])
     args = parser.parse_args()
     if args.command == 'baseline':
         historical_baseline()
@@ -77,6 +88,38 @@ if __name__ == '__main__':
         negative_tests()
     elif args.command == 'blind':
         read_closed(ROOT)
+    elif args.command == 'training':
+        from check_bbox_runs import verify_training
+        print(json.dumps(verify_training(ROOT)))
+    elif args.command == 'data':
+        from check_bbox_splits import verify_data
+        print(json.dumps(verify_data(ROOT)))
+    elif args.command == 'pilot':
+        from check_bbox_runs import verify_pilot
+        print(json.dumps(verify_pilot(ROOT)))
+    elif args.command == 'hub':
+        from publish_wcd87 import PACKAGES, verify_receipt
+        receipts = json.loads((ROOT / 'hub.json').read_bytes())
+        historical = json.loads((HISTORICAL / 'hub.json').read_bytes())
+        if set(receipts) != set(PACKAGES):
+            raise ValueError('missing publication receipts')
+        for repo, receipt in receipts.items():
+            if receipt['parent'] != historical[repo]['revision'] or receipt['parent'] == receipt['revision']:
+                raise ValueError('unexpected publication parent or unchanged revision')
+            verify_receipt(repo, receipt)
+    elif args.command == 'docs':
+        import subprocess
+        import sys
+        subprocess.run([sys.executable, str(ROOT.parents[1] / 'scripts/check_readme_comparisons.py')], check=True)
+        actual = paired_endpoint(ROOT)
+        fragment = json.loads((ROOT / 'primary-result.json').read_bytes())
+        if actual != fragment:
+            raise ValueError('documentation inputs differ from paired endpoint')
+        from publish_wcd87 import PACKAGES
+        line = f"{actual['screens']} screens, {actual['gained']} gained, {actual['lost']} lost"
+        for directory in [ROOT.parents[1], *PACKAGES.values()]:
+            if line not in (directory / 'README.md').read_text():
+                raise ValueError(f'missing measured result in {directory}')
     else:
         actual = paired_endpoint(ROOT)
         if actual != json.loads((ROOT / 'primary-result.json').read_bytes()):
