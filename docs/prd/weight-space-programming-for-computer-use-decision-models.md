@@ -128,7 +128,11 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
   - `cu_decide`, `cu_record_trace`, `bench_eval`, `tune_plan`, `tune_run`, `tune_status`, `tune_apply`, `tune_rollback`, `wsp_inspect`, `model_publish` (이전 이름 `wsp_status`, `wsp_apply`, `wsp_rollback`도 호출은 받는다)
 - 실화면에서 `cu_run_task`, `cu_choose_action`, `cu_decide`, `cu_decide_batch`가 대상을 고를 때는 현재 화면 이미지, 지시, 순서가 있는 후보 목록을 함께 넣는다. 요소 이름을 후보 설명에 포함하고, 확대 검증에는 같은 이미지에서 잘라낸 후보 영역을 넣는다. 이미지가 없으면 `image_unavailable`로 조작을 보류한다. 낮은 점수나 증거 부족에도 조작을 보류한다. 오프라인 측정은 `diagnostic: true`로 기존 판단 경로를 호출할 수 있다. `cu_rank`, `cu_verify`, 벤치마크 명령, 명시적 시뮬레이션은 기존 입력을 받는다.
 - 드라이버는 `{"op":"observe","image":true}` 한 응답에 이미지와 후보를 묶는다. 실행 직전에 다시 관찰해 화면 식별자, 후보나 픽셀이 달라졌으면 `screen_changed`를 반환한다.
-- 공개 체크포인트의 후보 선택 헤드는 후보별 점수를 낸다. 서버는 점수와 선택된 후보의 0부터 시작하는 인덱스를 반환한다. 후보 박스는 캡처 왼쪽 위를 원점으로 한 0~1000 범위의 `[x1,y1,x2,y2]`다. 좌표를 반환하는 선택 경로의 클릭점은 박스 중심이다. `cu_locate`는 확대 영역에서 선택한 박스와 중심을 원본 이미지 좌표로 환산해 정수로 반올림한다. `cu_run_task`는 드라이버의 요소 핸들로 조작한다.
+- 공개 체크포인트의 후보 선택 헤드는 후보별 점수를 낸다. 서버는 점수와 선택된 후보의 0부터 시작하는 인덱스를 반환한다. 후보 박스는 캡처 왼쪽 위를 원점으로 한 0~1000 범위의 `[x1,y1,x2,y2]`다. 좌표를 반환하는 선택 경로의 클릭점은 박스 중심이다. `cu_locate`는 확대 영역에서 선택한 박스와 중심을 원본 이미지 좌표로 환산해 정수로 반올림한다. `cu_run_task`는 요소 핸들과 현재 캡처에 묶인 좌표로 조작한다.
+- `cu_capture {}`가 현재 드라이버 이미지와 30초 동안 유효한 `capture_id`를 반환한다. `cu_locate`와 `cu_choose_action`은 판단 결과만 반환한다. 각 좌표 단계는 실행 전에 화면을 다시 읽어 캡처의 창, 범위, 이미지 및 관찰이 바뀌었는지 확인한다. 검출 결과의 `act=false`, 낮은 신뢰도, 위험하거나 민감한 대상, 권한 부족은 각 사유와 함께 반환한다.
+- 예시로 `cu_run_task {"goal":"결과 탐색","steps":[{"instruction":"결과 패널","capture_id":"CAPTURE_ID","target":{"point":[710,600]},"action":{"type":"scroll","direction":"down","amount":0.5},"expect":"다음 결과"}]}`를 호출한다. `target.bbox`만 주면 중앙을 사용한다. `drag`는 `action.to`에 도착 대상의 `instruction`과 `target`을 받는다. `type`은 `text`를, `press_key`는 `key`를 받는다.
+- 좌표 조작의 실행과 화면 검증 결과를 단계별로 반환한다. 입력란 포커스를 확인한 뒤 타이핑한다. 취소된 요청에서 시작한 동작은 눌린 버튼과 키를 해제하고 다음 입력을 중단한다. 실행 여부가 불분명하면 자동 재실행하지 않는다. 좌표 작업의 입력 문자열, 스크린샷과 판단 내용은 로그와 학습 기록에 저장하지 않는다.
+- 공통 드라이버 계약은 `observe_coordinates`와 `act_at`이다. macOS는 명시적으로 허용한 전경 창에서 단일 클릭, 더블클릭, 우클릭, 포커스를 확인한 타이핑과 편집 키 조합, 패널 스크롤, 같은 창 안의 드래그를 지원한다. Windows와 Linux 내장 드라이버는 좌표 요청에 `unsupported`를 반환한다. 공개 MCP 검증에는 모의 캡처와 드라이버를 썼고, macOS 입력은 격리된 AppKit 창에서 확인했다. Windows와 Linux는 교차 컴파일을 확인했다.
 - 화면 드라이버는 `sicu-desktop`이다. macOS는 손쉬운 사용으로 누르고, 앱이 앞으로 오면 이전 앱으로 포커스를 돌려준다. Windows UI Automation과 Linux AT-SPI는 트리를 읽고 진단을 반환하며, 포커스를 가져갈 수 있는 동작은 러너에서 확인되기 전에는 이유와 함께 거절한다. 권한이 없으면 `cu_status`가 켤 설정을 말한다.
 
 #### 6. 로컬 우선 라우팅, 상용 Fallback, 주기적 하이브리드 자가개선 루프

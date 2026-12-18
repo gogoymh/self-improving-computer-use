@@ -6,6 +6,7 @@
 //! undone; everything else goes back to the caller with a machine-readable reason.
 
 pub mod backend;
+mod coordinate;
 pub mod decide;
 pub mod driver;
 pub mod experience;

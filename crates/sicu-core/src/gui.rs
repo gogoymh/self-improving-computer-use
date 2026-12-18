@@ -5,6 +5,7 @@
 //! * `{"op":"observe"}` gives `{"ok":true,"observation":{...}}`
 //! * `{"op":"observe","image":true}` asks for a paired image in the same response and frame.
 //! * `{"op":"act","action":{"type":"click","target":"id"}}` gives `{"ok":true}`
+//! * `{"op":"act_at","action":{...}}` operates on the most recent paired capture
 //! * `{"op":"target","app":"TextEdit"}` chooses the app that the next observations show
 //! * `{"op":"describe","action":{...}}` gives `{"ok":true,"label":"Move to Trash"}`, what an action
 //!   without a target element would press
@@ -120,6 +121,9 @@ pub struct Observation {
     /// Stable identity of the captured window or surface, when the driver has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface_id: Option<String>,
+    /// Bounds of the captured view in the driver's desktop input units (x, y, width, height).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_bounds: Option<[f64; 4]>,
     /// In-memory PNG from this exact observation, on the same frame as the boxes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_base64: Option<String>,
@@ -215,6 +219,75 @@ pub enum Action {
     Back,
 }
 
+/// Pointer and keyboard input tied to a paired visual observation.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoordinateAction {
+    pub surface_id: String,
+    pub bounds: [f64; 4],
+    pub point: [f32; 2],
+    pub input: CoordinateInput,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoordinateInput {
+    Click,
+    DoubleClick,
+    RightClick,
+    Type { text: String },
+    PressKey { key: String },
+    Scroll { direction: Direction, amount: f32 },
+    Drag { destination: [f32; 2] },
+}
+
+impl CoordinateInput {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Click => "click",
+            Self::DoubleClick => "double_click",
+            Self::RightClick => "right_click",
+            Self::Type { .. } => "type",
+            Self::PressKey { .. } => "press_key",
+            Self::Scroll { .. } => "scroll",
+            Self::Drag { .. } => "drag",
+        }
+    }
+}
+
+/// A driver must never map a point outside the paired capture. The final pixel is inside
+/// the right/bottom edge. Bounds are in input units, so Retina/DPI scaling is applied once.
+pub fn desktop_point(bounds: [f64; 4], point: [f32; 2]) -> Option<[f64; 2]> {
+    let [x, y, width, height] = bounds;
+    if !bounds.iter().all(|v| v.is_finite())
+        || width < 1.0
+        || height < 1.0
+        || !point.iter().all(|v| (0.0..=1000.0).contains(v))
+    {
+        return None;
+    }
+    let [u, v] = point.map(|v| f64::from(v) / 1000.0);
+    let mapped = [
+        x + (u * width).min(width - 1.0),
+        y + (v * height).min(height - 1.0),
+    ];
+    mapped.iter().all(|v| v.is_finite()).then_some(mapped)
+}
+
+/// A response may report a completed focus click even when keyboard input was withheld.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoordinateResult {
+    Executed,
+    FocusFailed,
+    PartialFocusFailed,
+    ScreenChanged,
+    PermissionDenied,
+    SensitiveTarget,
+    Unsupported,
+    InvalidInput,
+}
+
 fn one_page() -> f32 {
     1.0
 }
@@ -279,6 +352,19 @@ pub trait Driver {
     fn observe(&mut self, timeout: Duration) -> Result<Observation>;
     fn act(&mut self, action: &Action, timeout: Duration) -> Result<()>;
 
+    /// Paired capture suitable for coordinate input.
+    fn observe_coordinates(&mut self, _timeout: Duration) -> Result<Observation> {
+        refuse("unsupported")
+    }
+
+    fn act_at(
+        &mut self,
+        _action: &CoordinateAction,
+        _timeout: Duration,
+    ) -> Result<CoordinateResult> {
+        Ok(CoordinateResult::Unsupported)
+    }
+
     /// One observation paired with its image when capture is supported.
     fn observe_visual(&mut self, timeout: Duration) -> Result<Observation> {
         self.observe(timeout)
@@ -312,7 +398,7 @@ pub trait Driver {
 pub fn answer(driver: &mut dyn Driver, line: &str) -> Value {
     let forever = Duration::MAX;
     let run = |driver: &mut dyn Driver| -> Result<Value> {
-        let request: Value = serde_json::from_str(line)?;
+        let mut request: Value = serde_json::from_str(line)?;
         match request["op"].as_str() {
             Some("observe") => {
                 let observation = if request["image"] == true {
@@ -325,6 +411,17 @@ pub fn answer(driver: &mut dyn Driver, line: &str) -> Value {
             Some("act") => {
                 driver.act(&serde_json::from_value(request["action"].clone())?, forever)?;
                 Ok(json!({"ok": true}))
+            }
+            Some("observe_coordinates") => {
+                Ok(json!({"ok": true, "observation": driver.observe_coordinates(forever)?}))
+            }
+            Some("act_at") => {
+                let action = serde_json::from_value(request["action"].take())
+                    .map_err(|_| anyhow::anyhow!("invalid coordinate action"))?;
+                let timeout = Duration::from_millis(
+                    request["timeout_ms"].as_u64().unwrap_or(15_000).min(15_000),
+                );
+                Ok(json!({"ok": true, "result": driver.act_at(&action, timeout)?}))
             }
             Some("target") => {
                 let app = request["app"].as_str().unwrap_or_default();
@@ -436,6 +533,16 @@ mod tests {
             label: label.into(),
             ..Element::default()
         }
+    }
+
+    #[test]
+    fn coordinate_mapping_uses_capture_origin_and_input_units() {
+        let crop = [-1024.0, 160.0, 400.0, 200.0];
+        assert_eq!(desktop_point(crop, [250.0, 750.0]), Some([-924.0, 310.0]));
+        assert_eq!(desktop_point(crop, [1000.0, 1000.0]), Some([-625.0, 359.0]));
+        assert_eq!(desktop_point(crop, [1001.0, 20.0]), None);
+        assert_eq!(desktop_point(crop, [f32::NAN, 20.0]), None);
+        assert_eq!(desktop_point([0.0; 4], [0.0; 2]), None);
     }
 
     #[test]

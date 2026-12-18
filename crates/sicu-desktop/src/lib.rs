@@ -1,8 +1,6 @@
-//! Operate real desktop apps through the accessibility tree, without taking the user's focus,
-//! pointer or clipboard.
-//!
-//! macOS uses the Accessibility API, Windows UI Automation, Linux AT-SPI. What cannot be done that
-//! way is refused with a reason instead of being done with synthetic mouse and keyboard events.
+//! Desktop observations and actions for macOS Accessibility, Windows UI Automation and Linux
+//! AT-SPI. Element actions preserve the user's focus and pointer. Opt-in foreground coordinate
+//! input uses a paired macOS capture and Core Graphics events.
 //! Logs are English, go to stderr and never contain screen text or typed text.
 
 pub mod shared;
