@@ -126,6 +126,31 @@ pub struct PredictionRecord {
     pub correct: bool,
     pub forward_passes: usize,
     pub latency_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub localization: Option<CandidateLocalization>,
+}
+
+/// Coordinates derived from the selected candidate, in normalized screen space.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CandidateLocalization {
+    pub bbox: sicu_core::NormalizedBBox,
+    pub center: sicu_core::Point2D,
+    /// Absent for samples without a source target box.
+    pub center_in_target: Option<bool>,
+}
+
+impl CandidateLocalization {
+    pub fn from_prediction(sample: &EvalSample, best_index: usize) -> Option<Self> {
+        let bbox = sample.candidates.get(best_index)?.bbox;
+        let center = bbox.center();
+        Some(Self {
+            bbox,
+            center,
+            center_in_target: sample
+                .target_bbox
+                .map(|target| bbox.area() > 0.0 && target.contains_point(center)),
+        })
+    }
 }
 
 /// Per-sample evaluation result returned by `evaluate_single_sample`.

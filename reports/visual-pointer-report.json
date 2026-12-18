@@ -1,0 +1,1822 @@
+{
+  "schema_version": "sicu-visual-pointer-report/1",
+  "provenance": {
+    "public_hub_revision_before": "e3579e723bf812f8b3d1643590f04f127e97b830",
+    "public_model_sha256": "e992248e559f069ea77bd6da43c6ba45db78570f52835bf388e3c740f9498e77",
+    "public_checkpoint_fingerprint": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+    "public_manifest_sha256": "4fc232252e306509738acbca2aca798861df1016309a6ec348014ec8240c30ab",
+    "public_hub_sync_before": {
+      "files_verified": 28,
+      "card_bytes": 6820
+    },
+    "base_revision": "2235850e24a41221d669e87578e87f845dd3388b",
+    "vlx_reference_revision": "722d3d681936bdd8c662fde74d673a9407034d73",
+    "integration_base": "859585c",
+    "hardware": "Apple M5 Max (Metal BF16, Neural Accelerator)",
+    "seed": 42,
+    "image_profile": "fast-cpu",
+    "shortlist": {
+      "zoom_weight": 0.7,
+      "k": 8,
+      "early_exit": 1.01,
+      "verify_cap": 0.75
+    },
+    "full": {
+      "zoom_weight": 0.75,
+      "early_exit": 1.01
+    },
+    "coordinate_metric": "Predicted candidate bounding-box center in source target bounding box (no coordinate regression head).",
+    "dataset_files_sha256": {
+      "data/benchmarks_v2/multimodal-mind2web/samples.jsonl": "2a3f59b925127cd4734bce4e24773c356f46e56d9fcd260f4cced3648708a8e2",
+      "data/benchmarks_v2/omniact/samples.jsonl": "a88d049851b1476ad7b07136add399706a491c82ce48ef1b890740d2f78a4a33",
+      "data/benchmarks_v2/osworld-g/samples.jsonl": "40fcb1a57e244aa06add11f49ca9e93eea70918c68cd095b97e645da007af845",
+      "data/benchmarks_v2/screenspot-pro/samples.jsonl": "c69422d7d772eba4371c09e8c531655300c51decb588d96573afbc2ce2ae1ee5",
+      "data/benchmarks_v2/screenspot-v2/samples.jsonl": "d2c6ea9b84281a5c1673ae0a029d6be37dee876f653f2add1b7b7100cbadd46e",
+      "data/benchmarks_v2/ui-vision/samples.jsonl": "f820580e9008e9847e6a832fa6d71fb989f946d235b8f7114f81ca054761ae36",
+      "data/benchmarks_v2/venusbench-gd/samples.jsonl": "6ffc76d1b8273aae201b6f034912d4194601d47f93952484254e8bbbda602bac"
+    },
+    "architecture": "Rust Qwen3.5 vision encoder (frozen), decoder LoRA, additive PointerReadout",
+    "lora_configuration": {
+      "layers": "18..24",
+      "rank": 16,
+      "alpha": 16,
+      "optimizer": "AdamW",
+      "steps": 32,
+      "batch_size": 8,
+      "initial_lr": 0.0001,
+      "swapped_weight": 4
+    },
+    "pointer_configuration": {
+      "fit_samples_per_benchmark": 64,
+      "basis_rank": 32,
+      "steps": 250,
+      "learning_rate": 0.01,
+      "l2": 0.3,
+      "swapped_weight": 4,
+      "scale_gate": 8
+    },
+    "dataset_audit": {
+      "samples_by_split": {
+        "confirm": 1050,
+        "val": 448,
+        "train": 1942
+      },
+      "image_paths_verified": 3089
+    },
+    "checkpoints": {
+      "base": {
+        "fingerprint": "61eefd011793633ad0431f6dfbd48cac893e7b85cc03c7f487c7b3928628f254",
+        "files_sha256": {
+          "config.json": "fc28f2b3e4d92e6712d85c88ac1162c7809b9c22ce0ca0bb140f8dc81c897cbc",
+          "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95",
+          "model.safetensors": "93d72e7e2862a488b4950ecc668782cd2da48b196ee514ae1aa3c173fee2e4ef",
+          "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+          "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      },
+      "public": {
+        "fingerprint": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+        "files_sha256": {
+          "config.json": "fc28f2b3e4d92e6712d85c88ac1162c7809b9c22ce0ca0bb140f8dc81c897cbc",
+          "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95",
+          "model.safetensors": "e992248e559f069ea77bd6da43c6ba45db78570f52835bf388e3c740f9498e77",
+          "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+          "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      },
+      "vlx": {
+        "fingerprint": "76559d3bea1bad372513f8e0381ec801373aca58abc2fc6ce71c67dd03e507b9",
+        "files_sha256": {
+          "config.json": "020953e4be586ab6c49eed6f4c1d4edd3105678a3d8f376a516d74c29b650ddb",
+          "decision_config.json": "11cd155e1259f65237ea93fbf200bdc9e3a1d69a0e34ddce8ebe95a8e4cbcabb",
+          "model.safetensors": "f82f523212104a75b9a71d771154c4e4490a66d3e347e5a6bf2d2a23bf58e5ec",
+          "pointer.safetensors": "6f16fdb6a71fafbac0eb86fef37113044f51c50700acba02e5ea2a94126e0545",
+          "readout.safetensors": "2b3d354d1cc791feef3531b0e583bd14c644e8ba75d88b94012532e71ebfa8e6",
+          "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      },
+      "lora": {
+        "fingerprint": "8d7ccc838810651931ba0214d1e54d39a5f081f1c1d6e6a0c37ad834f6357834",
+        "files_sha256": {
+          "config.json": "fc28f2b3e4d92e6712d85c88ac1162c7809b9c22ce0ca0bb140f8dc81c897cbc",
+          "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95",
+          "model.safetensors": "a2f59d675a681b27b3c54e9b38f712bbc384dce8efb9709cd3e3f02cadbdcaa8",
+          "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+          "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      },
+      "candidate": {
+        "fingerprint": "67f9fab43c655b9d324f347765058f47ae804b4ccfdeecc72484edc0abdc2dd9",
+        "files_sha256": {
+          "config.json": "fc28f2b3e4d92e6712d85c88ac1162c7809b9c22ce0ca0bb140f8dc81c897cbc",
+          "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95",
+          "model.safetensors": "a2f59d675a681b27b3c54e9b38f712bbc384dce8efb9709cd3e3f02cadbdcaa8",
+          "pointer.safetensors": "562a5c001aa6b7635c254804e0a8d6e7b651bc4724095cef9c968b4add3ffdae",
+          "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+          "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      }
+    },
+    "lora_adapter_recipe_sha256": "33a8ad9ac9e568dbb9c577c5ea622d0a23ac28b10e6ae2ea2d0961288a95ad34",
+    "pointer_recipe_sha256": "3e079ed7f81a5b77cc0430e279184954c52baf386211627aa6dc3c96b1c92005",
+    "lora_training": {
+      "epoch": 1,
+      "mean_loss": 0.5606778176079388,
+      "decision_examples": 86,
+      "decision_accuracy_pct": 59.30232558139535,
+      "verify_examples": 170,
+      "verify_accuracy_pct": 90.0,
+      "swapped_examples": 166,
+      "swapped_active": 36,
+      "swapped_mean_penalty": 0.006176994148507176,
+      "steps": 32,
+      "epoch_end": true,
+      "seconds": 272.841584666
+    },
+    "integration_verified_revision": "8a87ac5",
+    "evaluation_binary_sha256": "12448bfef36314297f70b33278f2ef527b5428681793bb5d54d18cc4ea10e0b2",
+    "lora_training_val": [
+      {
+        "decision": "rolled_back",
+        "exploration_after_pct": 87.05357142857143,
+        "exploration_before_pct": 87.72321428571429,
+        "holdout_after_pct": 84.89583333333333,
+        "holdout_before_pct": 85.9375,
+        "hypothesis": "lora_back on layers 18..24 (rank 16, 3899392 params), epoch 1 step 32: train loss 0.5607, decision 59.30%, verify 90.00%, swapped +0.0062, merge scale 1",
+        "iteration": 1,
+        "mcnemar_p_value": 0.25000000000000006,
+        "mean_gt_prob_after": 0.5514740509554811,
+        "mean_gt_prob_before": 0.5377937388506585,
+        "method": "finetune:lora_back",
+        "nan_inf_free": true,
+        "only_baseline_correct": 3,
+        "only_candidate_correct": 0,
+        "reason": "Val Overall did not improve (87.05% vs 87.72%; vs baseline: +0 / -3 pairs, no statistically significant difference, McNemar p=0.2500)",
+        "recipe_id": "wcd78-visual-ft-lora_back-e1",
+        "schema_integrity_passed": true,
+        "shortcut": {
+          "baseline_pct": 23.214285714285715,
+          "candidate_pct": 23.214285714285715,
+          "only_baseline_correct": 4,
+          "only_candidate_correct": 4,
+          "p_value": 1.0,
+          "passed": true,
+          "projected_p_value": 1.0,
+          "projected_pairs": 1050
+        },
+        "timestamp_utc": "2026-12-18T11:35:26.106623+00:00",
+        "val_accuracy_pct": [
+          [
+            "ScreenSpotV2",
+            92.1875
+          ],
+          [
+            "ScreenSpotPro",
+            87.5
+          ],
+          [
+            "OSWorldG",
+            87.5
+          ],
+          [
+            "MultimodalMind2Web",
+            87.5
+          ],
+          [
+            "UiVision",
+            76.5625
+          ],
+          [
+            "VenusBenchGd",
+            82.8125
+          ],
+          [
+            "OmniAct",
+            95.3125
+          ]
+        ],
+        "val_wilson_high_pct": 89.84998516848087,
+        "val_wilson_low_pct": 83.62711471219846
+      }
+    ],
+    "pointer_training": [
+      "Fitting on 256 samples, 1536 visual prompts",
+      "Train losses at step 1: single=1.085369, swapped=0.000000, global=1.064237, zoom=0.241674",
+      "Train losses at step 250: single=0.581756, swapped=0.013363, global=0.538845, zoom=0.133600"
+    ],
+    "writer_schema": {
+      "lora-schema.json": {
+        "passed": true,
+        "total_tensors": 618,
+        "mismatched_keys": [],
+        "nan_inf_tensors": []
+      },
+      "pointer-schema.json": {
+        "passed": true,
+        "total_tensors": 621,
+        "mismatched_keys": [],
+        "nan_inf_tensors": []
+      }
+    },
+    "public_hub_revision_after": "e3579e723bf812f8b3d1643590f04f127e97b830",
+    "public_hub_sync_after": {
+      "files_verified": 28,
+      "card_bytes": 6820,
+      "local_manifest_files_verified": 26
+    },
+    "integration_test_command": "cargo test --workspace --features metal",
+    "integration_tests_passed": true,
+    "validation_rows": 8064
+  },
+  "split_manifest_sha256": "927f118b0259832a6eab6ea743f11daf7f9803ff5d496abb4b322a8791300bad",
+  "val_predictions_sha256": "9d9cc28d46450a9e1517d0287b3297f07c4a0694488eae206785fc6fee228cc4",
+  "source_box_benchmarks": [
+    "MultimodalMind2Web",
+    "OSWorldG",
+    "ScreenSpotPro",
+    "ScreenSpotV2",
+    "UiVision",
+    "VenusBenchGd"
+  ],
+  "val": {
+    "base_full": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 1151.545116546875,
+          "median_latency_ms": 1139.9265635,
+          "mean_forward_passes": 9
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1015.8552174062501,
+          "median_latency_ms": 1006.7855215000001,
+          "mean_forward_passes": 8
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1076.2005136875,
+          "median_latency_ms": 1073.1778749999999,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1186.05874925,
+          "median_latency_ms": 1172.6177289999998,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1154.2720580625,
+          "median_latency_ms": 1154.494041,
+          "mean_forward_passes": 9
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 50,
+          "accuracy_pct": 78.125,
+          "center_hits": 50,
+          "center_in_target_pct": 78.125,
+          "mean_latency_ms": 1055.5694733125,
+          "median_latency_ms": 1053.1895224999998,
+          "mean_forward_passes": 9
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1086.79911990625,
+          "median_latency_ms": 1082.1396049999998,
+          "mean_forward_passes": 9
+        }
+      },
+      "macro_accuracy_pct": 88.16964285714286,
+      "macro_center_in_target_pct": 86.97916666666667,
+      "holdout_accuracy_pct": 86.97916666666667,
+      "selection_accuracy_pct": 89.0625,
+      "mean_latency_ms": 1103.7571783102678,
+      "median_latency_ms": 1088.728125,
+      "mean_forward_passes": 8.857142857142858
+    },
+    "base_short": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 568.771142640625,
+          "median_latency_ms": 413.59670900000003,
+          "mean_forward_passes": 3.65625
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 523.097958359375,
+          "median_latency_ms": 464.2824795,
+          "mean_forward_passes": 3.359375
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 579.876251375,
+          "median_latency_ms": 466.23643749999997,
+          "mean_forward_passes": 4.125
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 804.991908390625,
+          "median_latency_ms": 763.789667,
+          "mean_forward_passes": 5.609375
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 431.638114078125,
+          "median_latency_ms": 395.288667,
+          "mean_forward_passes": 2.375
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 49,
+          "accuracy_pct": 76.5625,
+          "center_hits": 49,
+          "center_in_target_pct": 76.5625,
+          "mean_latency_ms": 708.482295609375,
+          "median_latency_ms": 732.962,
+          "mean_forward_passes": 5.5625
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 552.23905075,
+          "median_latency_ms": 452.128542,
+          "mean_forward_passes": 3.78125
+        }
+      },
+      "macro_accuracy_pct": 87.72321428571429,
+      "macro_center_in_target_pct": 86.45833333333333,
+      "holdout_accuracy_pct": 85.9375,
+      "selection_accuracy_pct": 89.0625,
+      "mean_latency_ms": 595.5852458861607,
+      "median_latency_ms": 467.60937550000006,
+      "mean_forward_passes": 4.066964285714286
+    },
+    "base_single": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 42,
+          "accuracy_pct": 65.625,
+          "center_hits": 42,
+          "center_in_target_pct": 65.625,
+          "mean_latency_ms": 271.61308846875,
+          "median_latency_ms": 262.930562,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 46,
+          "accuracy_pct": 71.875,
+          "center_hits": 46,
+          "center_in_target_pct": 71.875,
+          "mean_latency_ms": 262.60044534375,
+          "median_latency_ms": 257.03510400000005,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 32,
+          "accuracy_pct": 50.0,
+          "center_hits": 32,
+          "center_in_target_pct": 50.0,
+          "mean_latency_ms": 255.65291475,
+          "median_latency_ms": 255.7075835,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 21,
+          "accuracy_pct": 32.8125,
+          "center_hits": 21,
+          "center_in_target_pct": 32.8125,
+          "mean_latency_ms": 301.21682290625,
+          "median_latency_ms": 290.3208955,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 53,
+          "accuracy_pct": 82.8125,
+          "center_hits": 53,
+          "center_in_target_pct": 82.8125,
+          "mean_latency_ms": 308.748712265625,
+          "median_latency_ms": 270.291604,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 21,
+          "accuracy_pct": 32.8125,
+          "center_hits": 21,
+          "center_in_target_pct": 32.8125,
+          "mean_latency_ms": 241.7323444375,
+          "median_latency_ms": 242.732896,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 36,
+          "accuracy_pct": 56.25,
+          "center_hits": 36,
+          "center_in_target_pct": 56.25,
+          "mean_latency_ms": 266.00337625,
+          "median_latency_ms": 262.35158349999995,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 56.026785714285715,
+      "macro_center_in_target_pct": 57.03125,
+      "holdout_accuracy_pct": 46.354166666666664,
+      "selection_accuracy_pct": 63.28125,
+      "mean_latency_ms": 272.50967206026786,
+      "median_latency_ms": 259.99441650000006,
+      "mean_forward_passes": 1
+    },
+    "base_swapped": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 28,
+          "accuracy_pct": 43.75,
+          "center_hits": 28,
+          "center_in_target_pct": 43.75,
+          "mean_latency_ms": 271.651505890625,
+          "median_latency_ms": 263.9132295,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 14,
+          "accuracy_pct": 21.875,
+          "center_hits": 14,
+          "center_in_target_pct": 21.875,
+          "mean_latency_ms": 259.810802703125,
+          "median_latency_ms": 256.3971875,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 15,
+          "accuracy_pct": 23.4375,
+          "center_hits": 15,
+          "center_in_target_pct": 23.4375,
+          "mean_latency_ms": 255.918157515625,
+          "median_latency_ms": 255.972708,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 14,
+          "accuracy_pct": 21.875,
+          "center_hits": 14,
+          "center_in_target_pct": 21.875,
+          "mean_latency_ms": 306.30307815625,
+          "median_latency_ms": 296.027396,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 17,
+          "accuracy_pct": 26.5625,
+          "center_hits": 17,
+          "center_in_target_pct": 26.5625,
+          "mean_latency_ms": 266.54506121875,
+          "median_latency_ms": 265.82668750000005,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 9,
+          "accuracy_pct": 14.0625,
+          "center_hits": 9,
+          "center_in_target_pct": 14.0625,
+          "mean_latency_ms": 243.090180265625,
+          "median_latency_ms": 244.0559375,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 7,
+          "accuracy_pct": 10.9375,
+          "center_hits": 7,
+          "center_in_target_pct": 10.9375,
+          "mean_latency_ms": 267.3048789375,
+          "median_latency_ms": 263.14354149999997,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 23.214285714285715,
+      "macro_center_in_target_pct": 23.177083333333332,
+      "holdout_accuracy_pct": 16.145833333333332,
+      "selection_accuracy_pct": 28.515625,
+      "mean_latency_ms": 267.23195209821426,
+      "median_latency_ms": 259.352542,
+      "mean_forward_passes": 1
+    },
+    "lora_full": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1157.190552828125,
+          "median_latency_ms": 1144.4996465,
+          "mean_forward_passes": 9
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 970.09802103125,
+          "median_latency_ms": 968.6773975000001,
+          "mean_forward_passes": 8
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1078.64875571875,
+          "median_latency_ms": 1076.1007905000001,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1137.10580209375,
+          "median_latency_ms": 1130.6903125,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1094.50715196875,
+          "median_latency_ms": 1091.458521,
+          "mean_forward_passes": 9
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 51,
+          "accuracy_pct": 79.6875,
+          "center_hits": 51,
+          "center_in_target_pct": 79.6875,
+          "mean_latency_ms": 1072.340243484375,
+          "median_latency_ms": 1064.6261449999997,
+          "mean_forward_passes": 9
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 1075.23727396875,
+          "median_latency_ms": 1072.3964369999999,
+          "mean_forward_passes": 9
+        }
+      },
+      "macro_accuracy_pct": 88.39285714285714,
+      "macro_center_in_target_pct": 87.23958333333333,
+      "holdout_accuracy_pct": 86.97916666666667,
+      "selection_accuracy_pct": 89.453125,
+      "mean_latency_ms": 1083.5896858705357,
+      "median_latency_ms": 1076.9881245000001,
+      "mean_forward_passes": 8.857142857142858
+    },
+    "lora_short": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 566.510292953125,
+          "median_latency_ms": 402.4917085,
+          "mean_forward_passes": 3.609375
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 487.93565228125,
+          "median_latency_ms": 403.96541649999995,
+          "mean_forward_passes": 3.3125
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 577.7206060625,
+          "median_latency_ms": 466.64225,
+          "mean_forward_passes": 4.09375
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 771.784811796875,
+          "median_latency_ms": 745.2165415,
+          "mean_forward_passes": 5.5625
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 404.188108109375,
+          "median_latency_ms": 368.7796045,
+          "mean_forward_passes": 2.359375
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 49,
+          "accuracy_pct": 76.5625,
+          "center_hits": 49,
+          "center_in_target_pct": 76.5625,
+          "mean_latency_ms": 702.64180990625,
+          "median_latency_ms": 653.767146,
+          "mean_forward_passes": 5.375
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 53,
+          "accuracy_pct": 82.8125,
+          "center_hits": 53,
+          "center_in_target_pct": 82.8125,
+          "mean_latency_ms": 545.779336625,
+          "median_latency_ms": 444.838083,
+          "mean_forward_passes": 3.765625
+        }
+      },
+      "macro_accuracy_pct": 87.05357142857143,
+      "macro_center_in_target_pct": 85.67708333333333,
+      "holdout_accuracy_pct": 84.89583333333333,
+      "selection_accuracy_pct": 88.671875,
+      "mean_latency_ms": 579.5086596763393,
+      "median_latency_ms": 458.02360450000003,
+      "mean_forward_passes": 4.011160714285714
+    },
+    "lora_single": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 42,
+          "accuracy_pct": 65.625,
+          "center_hits": 42,
+          "center_in_target_pct": 65.625,
+          "mean_latency_ms": 272.00508140625,
+          "median_latency_ms": 265.3613545,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 46,
+          "accuracy_pct": 71.875,
+          "center_hits": 46,
+          "center_in_target_pct": 71.875,
+          "mean_latency_ms": 244.515282640625,
+          "median_latency_ms": 244.73706299999998,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 32,
+          "accuracy_pct": 50.0,
+          "center_hits": 32,
+          "center_in_target_pct": 50.0,
+          "mean_latency_ms": 256.12830925,
+          "median_latency_ms": 255.793354,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 21,
+          "accuracy_pct": 32.8125,
+          "center_hits": 21,
+          "center_in_target_pct": 32.8125,
+          "mean_latency_ms": 283.165829421875,
+          "median_latency_ms": 276.0608125,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 53,
+          "accuracy_pct": 82.8125,
+          "center_hits": 53,
+          "center_in_target_pct": 82.8125,
+          "mean_latency_ms": 252.498059265625,
+          "median_latency_ms": 251.542375,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 23,
+          "accuracy_pct": 35.9375,
+          "center_hits": 23,
+          "center_in_target_pct": 35.9375,
+          "mean_latency_ms": 246.94270378125,
+          "median_latency_ms": 246.9044375,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 35,
+          "accuracy_pct": 54.6875,
+          "center_hits": 35,
+          "center_in_target_pct": 54.6875,
+          "mean_latency_ms": 263.1661796875,
+          "median_latency_ms": 261.53618750000004,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 56.25,
+      "macro_center_in_target_pct": 57.291666666666664,
+      "holdout_accuracy_pct": 46.875,
+      "selection_accuracy_pct": 63.28125,
+      "mean_latency_ms": 259.7744922075893,
+      "median_latency_ms": 255.1974165,
+      "mean_forward_passes": 1
+    },
+    "lora_swapped": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 27,
+          "accuracy_pct": 42.1875,
+          "center_hits": 27,
+          "center_in_target_pct": 42.1875,
+          "mean_latency_ms": 274.306179671875,
+          "median_latency_ms": 266.7533125,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 13,
+          "accuracy_pct": 20.3125,
+          "center_hits": 13,
+          "center_in_target_pct": 20.3125,
+          "mean_latency_ms": 246.002895171875,
+          "median_latency_ms": 246.6724585,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 15,
+          "accuracy_pct": 23.4375,
+          "center_hits": 15,
+          "center_in_target_pct": 23.4375,
+          "mean_latency_ms": 256.408035875,
+          "median_latency_ms": 256.5103125,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 13,
+          "accuracy_pct": 20.3125,
+          "center_hits": 13,
+          "center_in_target_pct": 20.3125,
+          "mean_latency_ms": 287.118732421875,
+          "median_latency_ms": 279.403042,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 18,
+          "accuracy_pct": 28.125,
+          "center_hits": 18,
+          "center_in_target_pct": 28.125,
+          "mean_latency_ms": 251.449444640625,
+          "median_latency_ms": 250.688125,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 10,
+          "accuracy_pct": 15.625,
+          "center_hits": 10,
+          "center_in_target_pct": 15.625,
+          "mean_latency_ms": 247.21280007812499,
+          "median_latency_ms": 247.57860399999998,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 8,
+          "accuracy_pct": 12.5,
+          "center_hits": 8,
+          "center_in_target_pct": 12.5,
+          "mean_latency_ms": 263.169546265625,
+          "median_latency_ms": 261.58702100000005,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 23.214285714285715,
+      "macro_center_in_target_pct": 23.177083333333332,
+      "holdout_accuracy_pct": 17.1875,
+      "selection_accuracy_pct": 27.734375,
+      "mean_latency_ms": 260.80966201785714,
+      "median_latency_ms": 255.00145799999999,
+      "mean_forward_passes": 1
+    },
+    "public_full": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 1149.095311125,
+          "median_latency_ms": 1134.537584,
+          "mean_forward_passes": 9
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 967.51188478125,
+          "median_latency_ms": 965.2788555,
+          "mean_forward_passes": 8
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 1076.11149815625,
+          "median_latency_ms": 1073.23975,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 63,
+          "accuracy_pct": 98.4375,
+          "center_hits": 63,
+          "center_in_target_pct": 98.4375,
+          "mean_latency_ms": 1121.866386203125,
+          "median_latency_ms": 1104.8511665,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1173.4112005625,
+          "median_latency_ms": 1180.0564375,
+          "mean_forward_passes": 9
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1051.25444325,
+          "median_latency_ms": 1051.2028755,
+          "mean_forward_passes": 9
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 60,
+          "accuracy_pct": 93.75,
+          "center_hits": 60,
+          "center_in_target_pct": 93.75,
+          "mean_latency_ms": 1075.32067765625,
+          "median_latency_ms": 1072.2609585,
+          "mean_forward_passes": 9
+        }
+      },
+      "macro_accuracy_pct": 93.75,
+      "macro_center_in_target_pct": 95.05208333333333,
+      "holdout_accuracy_pct": 91.66666666666667,
+      "selection_accuracy_pct": 95.3125,
+      "mean_latency_ms": 1087.7959145334821,
+      "median_latency_ms": 1081.8871669999999,
+      "mean_forward_passes": 8.857142857142858
+    },
+    "public_short": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 416.067815828125,
+          "median_latency_ms": 380.06797900000004,
+          "mean_forward_passes": 2.28125
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 400.261882140625,
+          "median_latency_ms": 353.399083,
+          "mean_forward_passes": 2.453125
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 52,
+          "accuracy_pct": 81.25,
+          "center_hits": 52,
+          "center_in_target_pct": 81.25,
+          "mean_latency_ms": 490.502578265625,
+          "median_latency_ms": 368.823438,
+          "mean_forward_passes": 3.25
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 482.544369953125,
+          "median_latency_ms": 399.364937,
+          "mean_forward_passes": 2.890625
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 403.5230761875,
+          "median_latency_ms": 394.590917,
+          "mean_forward_passes": 2.109375
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 54,
+          "accuracy_pct": 84.375,
+          "center_hits": 54,
+          "center_in_target_pct": 84.375,
+          "mean_latency_ms": 454.54822710937503,
+          "median_latency_ms": 354.4741035,
+          "mean_forward_passes": 3.078125
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 445.777755828125,
+          "median_latency_ms": 371.663333,
+          "mean_forward_passes": 2.765625
+        }
+      },
+      "macro_accuracy_pct": 89.50892857142857,
+      "macro_center_in_target_pct": 90.88541666666667,
+      "holdout_accuracy_pct": 84.89583333333333,
+      "selection_accuracy_pct": 92.96875,
+      "mean_latency_ms": 441.8893864732143,
+      "median_latency_ms": 380.0197505,
+      "mean_forward_passes": 2.689732142857143
+    },
+    "public_single": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 54,
+          "accuracy_pct": 84.375,
+          "center_hits": 54,
+          "center_in_target_pct": 84.375,
+          "mean_latency_ms": 271.675847109375,
+          "median_latency_ms": 264.702583,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 51,
+          "accuracy_pct": 79.6875,
+          "center_hits": 51,
+          "center_in_target_pct": 79.6875,
+          "mean_latency_ms": 246.468604171875,
+          "median_latency_ms": 246.49989599999998,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 37,
+          "accuracy_pct": 57.8125,
+          "center_hits": 37,
+          "center_in_target_pct": 57.8125,
+          "mean_latency_ms": 256.2710794375,
+          "median_latency_ms": 255.8406875,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 41,
+          "accuracy_pct": 64.0625,
+          "center_hits": 41,
+          "center_in_target_pct": 64.0625,
+          "mean_latency_ms": 282.9908275,
+          "median_latency_ms": 278.349792,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 270.933227234375,
+          "median_latency_ms": 268.38733349999995,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 33,
+          "accuracy_pct": 51.5625,
+          "center_hits": 33,
+          "center_in_target_pct": 51.5625,
+          "mean_latency_ms": 242.5214043125,
+          "median_latency_ms": 243.94902100000002,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 52,
+          "accuracy_pct": 81.25,
+          "center_hits": 52,
+          "center_in_target_pct": 81.25,
+          "mean_latency_ms": 263.4996099375,
+          "median_latency_ms": 261.54556249999996,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 72.99107142857143,
+      "macro_center_in_target_pct": 75.52083333333333,
+      "holdout_accuracy_pct": 63.541666666666664,
+      "selection_accuracy_pct": 80.078125,
+      "mean_latency_ms": 262.0515142433036,
+      "median_latency_ms": 257.0380415,
+      "mean_forward_passes": 1
+    },
+    "vlx_full": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 1061.32297446875,
+          "median_latency_ms": 1050.727687,
+          "mean_forward_passes": 9
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 62,
+          "accuracy_pct": 96.875,
+          "center_hits": 62,
+          "center_in_target_pct": 96.875,
+          "mean_latency_ms": 891.95295209375,
+          "median_latency_ms": 892.897917,
+          "mean_forward_passes": 8
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 982.539962140625,
+          "median_latency_ms": 980.8958745,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 60,
+          "accuracy_pct": 93.75,
+          "center_hits": 60,
+          "center_in_target_pct": 93.75,
+          "mean_latency_ms": 1004.783078265625,
+          "median_latency_ms": 991.9348745,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 62,
+          "accuracy_pct": 96.875,
+          "center_hits": 62,
+          "center_in_target_pct": 96.875,
+          "mean_latency_ms": 989.23748365625,
+          "median_latency_ms": 980.7073950000001,
+          "mean_forward_passes": 9
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 53,
+          "accuracy_pct": 82.8125,
+          "center_hits": 53,
+          "center_in_target_pct": 82.8125,
+          "mean_latency_ms": 916.832141453125,
+          "median_latency_ms": 909.904708,
+          "mean_forward_passes": 9
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 980.776102140625,
+          "median_latency_ms": 979.6973330000001,
+          "mean_forward_passes": 9
+        }
+      },
+      "macro_accuracy_pct": 91.07142857142857,
+      "macro_center_in_target_pct": 91.40625,
+      "holdout_accuracy_pct": 88.02083333333333,
+      "selection_accuracy_pct": 93.359375,
+      "mean_latency_ms": 975.34924203125,
+      "median_latency_ms": 976.7039995,
+      "mean_forward_passes": 8.857142857142858
+    },
+    "vlx_short": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 54,
+          "accuracy_pct": 84.375,
+          "center_hits": 54,
+          "center_in_target_pct": 84.375,
+          "mean_latency_ms": 407.328899125,
+          "median_latency_ms": 376.929959,
+          "mean_forward_passes": 2.28125
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 378.769028640625,
+          "median_latency_ms": 347.28816600000005,
+          "mean_forward_passes": 2.375
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 416.9205814375,
+          "median_latency_ms": 355.41548,
+          "mean_forward_passes": 2.71875
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 58,
+          "accuracy_pct": 90.625,
+          "center_hits": 58,
+          "center_in_target_pct": 90.625,
+          "mean_latency_ms": 474.587518234375,
+          "median_latency_ms": 411.58716649999997,
+          "mean_forward_passes": 3.109375
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 360.25490753125,
+          "median_latency_ms": 356.8511675,
+          "mean_forward_passes": 2.03125
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 46,
+          "accuracy_pct": 71.875,
+          "center_hits": 46,
+          "center_in_target_pct": 71.875,
+          "mean_latency_ms": 444.3236445625,
+          "median_latency_ms": 399.5155,
+          "mean_forward_passes": 3.359375
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 398.59567115625,
+          "median_latency_ms": 356.0866245,
+          "mean_forward_passes": 2.484375
+        }
+      },
+      "macro_accuracy_pct": 87.5,
+      "macro_center_in_target_pct": 87.23958333333333,
+      "holdout_accuracy_pct": 83.33333333333333,
+      "selection_accuracy_pct": 90.625,
+      "mean_latency_ms": 411.5400358125,
+      "median_latency_ms": 365.02079200000003,
+      "mean_forward_passes": 2.622767857142857
+    },
+    "vlx_single": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 49,
+          "accuracy_pct": 76.5625,
+          "center_hits": 49,
+          "center_in_target_pct": 76.5625,
+          "mean_latency_ms": 275.37453259375,
+          "median_latency_ms": 266.114896,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 52,
+          "accuracy_pct": 81.25,
+          "center_hits": 52,
+          "center_in_target_pct": 81.25,
+          "mean_latency_ms": 242.7828913125,
+          "median_latency_ms": 242.7317085,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 46,
+          "accuracy_pct": 71.875,
+          "center_hits": 46,
+          "center_in_target_pct": 71.875,
+          "mean_latency_ms": 252.355035828125,
+          "median_latency_ms": 252.7223955,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 39,
+          "accuracy_pct": 60.9375,
+          "center_hits": 39,
+          "center_in_target_pct": 60.9375,
+          "mean_latency_ms": 278.299445328125,
+          "median_latency_ms": 273.016375,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 59,
+          "accuracy_pct": 92.1875,
+          "center_hits": 59,
+          "center_in_target_pct": 92.1875,
+          "mean_latency_ms": 256.0240136875,
+          "median_latency_ms": 253.635687,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 34,
+          "accuracy_pct": 53.125,
+          "center_hits": 34,
+          "center_in_target_pct": 53.125,
+          "mean_latency_ms": 237.683559921875,
+          "median_latency_ms": 239.30491700000002,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 258.72859440625,
+          "median_latency_ms": 257.1054375,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 75.0,
+      "macro_center_in_target_pct": 75.52083333333333,
+      "holdout_accuracy_pct": 71.35416666666667,
+      "selection_accuracy_pct": 77.734375,
+      "mean_latency_ms": 257.321153296875,
+      "median_latency_ms": 252.8350835,
+      "mean_forward_passes": 1
+    },
+    "wsp_full": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 1148.480014890625,
+          "median_latency_ms": 1135.3443539999998,
+          "mean_forward_passes": 9
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 968.9063805,
+          "median_latency_ms": 968.1317495000001,
+          "mean_forward_passes": 8
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1076.857293015625,
+          "median_latency_ms": 1073.634375,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 60,
+          "accuracy_pct": 93.75,
+          "center_hits": 60,
+          "center_in_target_pct": 93.75,
+          "mean_latency_ms": 1160.541594265625,
+          "median_latency_ms": 1149.1704565,
+          "mean_forward_passes": 9
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 61,
+          "accuracy_pct": 95.3125,
+          "center_hits": 61,
+          "center_in_target_pct": 95.3125,
+          "mean_latency_ms": 1158.014243625,
+          "median_latency_ms": 1169.1447935,
+          "mean_forward_passes": 9
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1060.158279859375,
+          "median_latency_ms": 1058.6055430000001,
+          "mean_forward_passes": 9
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 1076.87842515625,
+          "median_latency_ms": 1074.944208,
+          "mean_forward_passes": 9
+        }
+      },
+      "macro_accuracy_pct": 90.625,
+      "macro_center_in_target_pct": 89.84375,
+      "holdout_accuracy_pct": 90.10416666666667,
+      "selection_accuracy_pct": 91.015625,
+      "mean_latency_ms": 1092.8337473303573,
+      "median_latency_ms": 1079.845001,
+      "mean_forward_passes": 8.857142857142858
+    },
+    "wsp_short": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 56,
+          "accuracy_pct": 87.5,
+          "center_hits": 56,
+          "center_in_target_pct": 87.5,
+          "mean_latency_ms": 486.65820575,
+          "median_latency_ms": 395.2303545,
+          "mean_forward_passes": 2.921875
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 462.08333329687497,
+          "median_latency_ms": 355.254645,
+          "mean_forward_passes": 3.0625
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 58,
+          "accuracy_pct": 90.625,
+          "center_hits": 58,
+          "center_in_target_pct": 90.625,
+          "mean_latency_ms": 599.946178546875,
+          "median_latency_ms": 468.0999385,
+          "mean_forward_passes": 4.3125
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 57,
+          "accuracy_pct": 89.0625,
+          "center_hits": 57,
+          "center_in_target_pct": 89.0625,
+          "mean_latency_ms": 631.85758334375,
+          "median_latency_ms": 520.8252494999999,
+          "mean_forward_passes": 4.109375
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 55,
+          "accuracy_pct": 85.9375,
+          "center_hits": 55,
+          "center_in_target_pct": 85.9375,
+          "mean_latency_ms": 429.053637265625,
+          "median_latency_ms": 401.78749999999997,
+          "mean_forward_passes": 2.359375
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 44,
+          "accuracy_pct": 68.75,
+          "center_hits": 44,
+          "center_in_target_pct": 68.75,
+          "mean_latency_ms": 495.258073609375,
+          "median_latency_ms": 357.532292,
+          "mean_forward_passes": 3.4375
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 46,
+          "accuracy_pct": 71.875,
+          "center_hits": 46,
+          "center_in_target_pct": 71.875,
+          "mean_latency_ms": 516.014566453125,
+          "median_latency_ms": 455.984313,
+          "mean_forward_passes": 3.46875
+        }
+      },
+      "macro_accuracy_pct": 82.8125,
+      "macro_center_in_target_pct": 81.51041666666667,
+      "holdout_accuracy_pct": 77.08333333333333,
+      "selection_accuracy_pct": 87.109375,
+      "mean_latency_ms": 517.2673683236607,
+      "median_latency_ms": 408.4905415,
+      "mean_forward_passes": 3.3816964285714284
+    },
+    "wsp_single": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 39,
+          "accuracy_pct": 60.9375,
+          "center_hits": 39,
+          "center_in_target_pct": 60.9375,
+          "mean_latency_ms": 271.2132109375,
+          "median_latency_ms": 263.0162295,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 36,
+          "accuracy_pct": 56.25,
+          "center_hits": 36,
+          "center_in_target_pct": 56.25,
+          "mean_latency_ms": 245.06294928124998,
+          "median_latency_ms": 244.9708335,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 28,
+          "accuracy_pct": 43.75,
+          "center_hits": 28,
+          "center_in_target_pct": 43.75,
+          "mean_latency_ms": 255.807053984375,
+          "median_latency_ms": 255.533062,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 28,
+          "accuracy_pct": 43.75,
+          "center_hits": 28,
+          "center_in_target_pct": 43.75,
+          "mean_latency_ms": 286.606926390625,
+          "median_latency_ms": 286.7252915,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 52,
+          "accuracy_pct": 81.25,
+          "center_hits": 52,
+          "center_in_target_pct": 81.25,
+          "mean_latency_ms": 268.949005234375,
+          "median_latency_ms": 270.775979,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 19,
+          "accuracy_pct": 29.6875,
+          "center_hits": 19,
+          "center_in_target_pct": 29.6875,
+          "mean_latency_ms": 243.13595312500001,
+          "median_latency_ms": 243.735229,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 34,
+          "accuracy_pct": 53.125,
+          "center_hits": 34,
+          "center_in_target_pct": 53.125,
+          "mean_latency_ms": 262.56581246875,
+          "median_latency_ms": 261.57943750000004,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 52.67857142857143,
+      "macro_center_in_target_pct": 54.166666666666664,
+      "holdout_accuracy_pct": 42.1875,
+      "selection_accuracy_pct": 60.546875,
+      "mean_latency_ms": 261.9058444888393,
+      "median_latency_ms": 255.9378125,
+      "mean_forward_passes": 1
+    },
+    "wsp_swapped": {
+      "benchmarks": {
+        "MultimodalMind2Web": {
+          "n": 64,
+          "correct": 24,
+          "accuracy_pct": 37.5,
+          "center_hits": 24,
+          "center_in_target_pct": 37.5,
+          "mean_latency_ms": 271.679254609375,
+          "median_latency_ms": 264.081396,
+          "mean_forward_passes": 1
+        },
+        "OSWorldG": {
+          "n": 64,
+          "correct": 10,
+          "accuracy_pct": 15.625,
+          "center_hits": 10,
+          "center_in_target_pct": 15.625,
+          "mean_latency_ms": 245.55645571875,
+          "median_latency_ms": 246.1005625,
+          "mean_forward_passes": 1
+        },
+        "OmniAct": {
+          "n": 64,
+          "correct": 16,
+          "accuracy_pct": 25.0,
+          "center_hits": 16,
+          "center_in_target_pct": 25.0,
+          "mean_latency_ms": 256.140393234375,
+          "median_latency_ms": 255.913417,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotPro": {
+          "n": 64,
+          "correct": 13,
+          "accuracy_pct": 20.3125,
+          "center_hits": 13,
+          "center_in_target_pct": 20.3125,
+          "mean_latency_ms": 286.261217453125,
+          "median_latency_ms": 283.52725050000004,
+          "mean_forward_passes": 1
+        },
+        "ScreenSpotV2": {
+          "n": 64,
+          "correct": 16,
+          "accuracy_pct": 25.0,
+          "center_hits": 16,
+          "center_in_target_pct": 25.0,
+          "mean_latency_ms": 267.101313109375,
+          "median_latency_ms": 267.87806249999994,
+          "mean_forward_passes": 1
+        },
+        "UiVision": {
+          "n": 64,
+          "correct": 9,
+          "accuracy_pct": 14.0625,
+          "center_hits": 9,
+          "center_in_target_pct": 14.0625,
+          "mean_latency_ms": 244.555360015625,
+          "median_latency_ms": 245.234146,
+          "mean_forward_passes": 1
+        },
+        "VenusBenchGd": {
+          "n": 64,
+          "correct": 8,
+          "accuracy_pct": 12.5,
+          "center_hits": 8,
+          "center_in_target_pct": 12.5,
+          "mean_latency_ms": 262.896442703125,
+          "median_latency_ms": 261.412479,
+          "mean_forward_passes": 1
+        }
+      },
+      "macro_accuracy_pct": 21.428571428571427,
+      "macro_center_in_target_pct": 20.833333333333332,
+      "holdout_accuracy_pct": 17.1875,
+      "selection_accuracy_pct": 24.609375,
+      "mean_latency_ms": 262.02720526339283,
+      "median_latency_ms": 255.702792,
+      "mean_forward_passes": 1
+    }
+  },
+  "val_ablation": {
+    "lora_vs_nano": {
+      "single": {
+        "pairs": 448,
+        "gains": 2,
+        "losses": 1,
+        "delta_pp": 0.22321428571428573,
+        "p_value": 1.0
+      },
+      "short": {
+        "pairs": 448,
+        "gains": 0,
+        "losses": 3,
+        "delta_pp": -0.6696428571428571,
+        "p_value": 0.25
+      },
+      "full": {
+        "pairs": 448,
+        "gains": 3,
+        "losses": 2,
+        "delta_pp": 0.22321428571428573,
+        "p_value": 1.0
+      }
+    },
+    "pointer_vs_lora": {
+      "single": {
+        "pairs": 448,
+        "gains": 30,
+        "losses": 46,
+        "delta_pp": -3.5714285714285716,
+        "p_value": 0.08464609267083592
+      },
+      "short": {
+        "pairs": 448,
+        "gains": 15,
+        "losses": 34,
+        "delta_pp": -4.241071428571429,
+        "p_value": 0.009399241523873059
+      },
+      "full": {
+        "pairs": 448,
+        "gains": 14,
+        "losses": 4,
+        "delta_pp": 2.232142857142857,
+        "p_value": 0.0308837890625
+      }
+    }
+  },
+  "val_decision": {
+    "checks": {
+      "val_shortlist_gain": false,
+      "val_holdout_preserved": false,
+      "swapped_shortcut_check": true,
+      "val_center_metric": false
+    },
+    "adopted": false,
+    "shortlist_vs_base": {
+      "pairs": 448,
+      "gains": 14,
+      "losses": 36,
+      "delta_pp": -4.910714285714286,
+      "p_value": 0.0026021714567221466
+    },
+    "accuracy_vs_public_v1": {
+      "single": {
+        "pairs": 448,
+        "gains": 23,
+        "losses": 114,
+        "delta_pp": -20.3125,
+        "p_value": 1.090507026135235e-15
+      },
+      "short": {
+        "pairs": 448,
+        "gains": 23,
+        "losses": 53,
+        "delta_pp": -6.696428571428571,
+        "p_value": 0.0007645817391550472
+      },
+      "full": {
+        "pairs": 448,
+        "gains": 15,
+        "losses": 29,
+        "delta_pp": -3.125,
+        "p_value": 0.048766765904474596
+      }
+    },
+    "swapped_vs_base": {
+      "pairs": 448,
+      "gains": 34,
+      "losses": 42,
+      "delta_pp": -1.7857142857142858,
+      "p_value": 0.4221911049923154,
+      "projected_pairs": 1050,
+      "projected_p_value": 0.20246043236353428
+    },
+    "center_in_target_vs_public_v1": {
+      "single": {
+        "pairs": 384,
+        "gains": 15,
+        "losses": 97,
+        "delta_pp": -21.354166666666668,
+        "p_value": 7.121860330286235e-16
+      },
+      "short": {
+        "pairs": 384,
+        "gains": 16,
+        "losses": 52,
+        "delta_pp": -9.375,
+        "p_value": 1.4074155775977473e-05
+      },
+      "full": {
+        "pairs": 384,
+        "gains": 9,
+        "losses": 29,
+        "delta_pp": -5.208333333333333,
+        "p_value": 0.0016580525261815637
+      }
+    }
+  },
+  "confirm": null,
+  "decision": "retain_public_v1"
+}

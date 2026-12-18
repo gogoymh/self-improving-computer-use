@@ -1,4 +1,4 @@
-"""Write the `add_pointer` Weight-Edit IR recipe from pointer.npz (query/key [64, 2048], BF16-exact).
+"""Write the `add_pointer` Weight-Edit IR recipe from BF16-exact query/key matrices.
 
 Usage: make_recipe.py POINTER.npz TEMPLATE_RECIPE.json OUT_RECIPE.json
 The template supplies recipe_id, base_model and description; only the op payload is replaced.
