@@ -127,6 +127,9 @@ if __name__ == "__main__":
     elif args.command == "negative-tests":
         negative_tests()
     elif args.command == "blind":
+        from bbox_frozen import verify_inference_inputs
+
+        verify_inference_inputs(ROOT)
         read_closed(ROOT)
     elif args.command == "diagnostics":
         from check_bbox_diagnostics import verify_diagnostics

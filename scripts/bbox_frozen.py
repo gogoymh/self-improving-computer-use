@@ -42,6 +42,56 @@ def blind_input(row):
         raise ValueError("invalid PNG digest")
 
 
+def verify_inference_inputs(root):
+    from freeze_bbox_data import power_for
+    from run_bbox_blind import png_size, sha
+
+    lock = json.loads((root / "test-lock.json").read_bytes())
+    data = json.loads((root / "data-lock.json").read_bytes())
+    cache = Path(data["archive"]).expanduser()
+    checked_bytes(root / "plan.json", lock["plan_sha256"])
+    training = json.loads(checked_bytes(root / "training.json", lock["training_sha256"]))
+    if training["winner"] != lock["winner"]:
+        raise ValueError("test model differs from development selection")
+    run = next(r for r in training["runs"] if [r["condition"], r["seed"]] == training["winner"])
+    state = run["segments"][-1]
+    checkpoint = json.loads(checked_bytes(cache / state["path"] / "state.json", state["state_sha256"]))
+    if checkpoint["weights"] != lock["arms"]["selected_detector"]["sha256"]:
+        raise ValueError("test did not use the selected final checkpoint")
+    for name, digest in {**lock["scorer_hashes"], **lock["extraction_sha256"]}.items():
+        checked_bytes(root.parents[1] / "scripts" / name, digest)
+    reserve = indexed(checked_bytes(cache / "test-pool-private.jsonl", data["reserve_sha256"]))
+    power = power_for(cache, root, root / run["development_path"])
+    if lock["power"] != power or lock["powered"] != power["powered"]:
+        raise ValueError("test size or power differs from development disagreements")
+    private = indexed(checked_bytes(cache / "test-inputs.jsonl", lock["private_inputs_sha256"]))
+    public = indexed(checked_bytes(root / "inputs.jsonl", lock["inputs_sha256"]))
+    truth = indexed(checked_bytes(root / "truth.jsonl", lock["truth_sha256"]))
+    if list(private) != list(reserve)[:power["frozen_screens"]] or not private.keys() == public.keys() == truth.keys():
+        raise ValueError("test ID set differs from the fixed reserve prefix")
+    for key, row in private.items():
+        blind_input(row)
+        source = reserve[key]
+        instruction = hashlib.sha256(row["instruction"].encode()).hexdigest()
+        if row["instruction"] != source["instruction"] or row["png_sha256"] != source["png_sha256"]:
+            raise ValueError("private inference input differs from frozen source")
+        if public[key] != dict(id=key, png_sha256=row["png_sha256"], instruction_sha256=instruction):
+            raise ValueError("public inference identity differs from the private input")
+        width, height = png_size(checked_bytes(cache / "evaluation-pool" / (key + ".png"), row["png_sha256"]))
+        target = dict(id=key, width=width, height=height, cluster=source["cluster"], role=source["role"],
+                      bbox_px=[v * n for v, n in zip(source["bbox"], (width, height, width, height))])
+        if truth[key] != target or (source["width"], source["height"]) != (width, height):
+            raise ValueError("scoring target differs from the frozen source or image")
+    seal = json.loads((root / "prediction-hashes.json").read_bytes())
+    closure = cache / "runs" / "closed-rows" / sha(root / "test-lock.json")
+    for arm in ARMS:
+        h = hashlib.sha256()
+        for key in public:
+            h.update((closure / arm / (key + ".json")).read_bytes())
+        if h.hexdigest() != seal[arm]:
+            raise ValueError("sealed arm differs from individually closed inference rows")
+
+
 def read_closed(root):
     lock = json.loads((root / "test-lock.json").read_bytes())
     from run_bbox_blind import sha
