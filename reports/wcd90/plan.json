@@ -78,7 +78,8 @@
   "classification_rules": {
     "exclude": "inverted, empty or off-screen positive boxes; duplicate normalized instructions; non-ASCII or no English UI word for evaluation",
     "coordinate_units": "ScreenParse xywh pixels from upper left; ShowUI normalized xyxy from upper left",
-    "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive."
+    "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive.",
+    "transparency": "Exclude PNGs whose alpha channel changes visible color; re-encode opaque RGB pixels as lossless PNG without metadata."
   },
   "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation.",
   "dense_supervision": {
@@ -90,5 +91,39 @@
     "small_targets": "skip target when no positive four-distance encoding exists at assigned stride-4 center",
     "padding": "exclude cell centers outside resized content"
   },
-  "interval_metric": "At exposures 2000, 4000, 6000 and 8000, reload each detector and count development screens with a top-48 proposal center in the target. At 10000 run the full fixed 2B selector on all 300 screens for model selection."
+  "interval_metric": "At exposures 2000, 4000, 6000 and 8000, reload each detector and count development screens with a top-48 proposal center in the target. At 10000 run the full fixed 2B selector on all 300 screens for model selection.",
+  "power_design": {
+    "initial_discordance": 0.35,
+    "two_sided_alpha": 0.05,
+    "power": 0.8,
+    "absolute_difference": 0.05,
+    "minimum_test_screens": 1200,
+    "reestimate": "Estimate disagreement and nonnegative cluster ICC from tuned versus Tile on development. Use observed unequal cluster sizes; withhold adoption if the final reserve falls short."
+  },
+  "timing": {
+    "device": "Apple Metal public BF16 selector; CPU proposal detectors; four Rust threads",
+    "warmup": "one explicit unscored pilot image per inference process",
+    "order": [
+      "initial",
+      "tile",
+      "screen",
+      "tuned",
+      "selected_detector"
+    ],
+    "start": "before PNG decode",
+    "end": "after locate returns gate and point",
+    "screen_ocr": "English Tesseract only for screen strategy; record actual OCR and decision calls for every row"
+  },
+  "sources_checked_before_prediction": {
+    "historical_websites": 63,
+    "original_evaluation_sites": 22,
+    "websites_shared_with_previous_experiments": [
+      "airbnb.com",
+      "apple.com",
+      "booking.com",
+      "espn.com",
+      "store.steampowered.com"
+    ],
+    "reserve_assessment": "Assess GUIAct web-single as an additional supply of sourced English single-click questions if the eligible ShowUI site or screen count is insufficient. Do not infer on reserve data before source, cohort and power locks."
+  }
 }
