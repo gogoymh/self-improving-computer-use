@@ -219,6 +219,38 @@ def verify_data(report):
     admitted = json.loads(
         checked_bytes(archive / "evaluation-pool/admission.json", lock["admission_sha256"])
     )
+    extra = json.loads(checked_bytes(report / "power-supply-audit.json", lock["supply_audit_sha256"]))
+    supplement = json.loads(
+        checked_bytes(report / "power-supplement.json", lock["supply_protocol_sha256"])
+    )
+    supply = archive / "visualwebbench"
+    if sha(supply / "original-reserve.jsonl") != supplement["original_reserve_sha256"]:
+        raise ValueError("original reserve differs from pre-expansion cohort")
+    for name, expected_hash in extra["files"].items():
+        if sha(supply / (name + ".parquet")) != expected_hash:
+            raise ValueError("independent-site supply source changed")
+    checked_bytes(supply / "reviewed-page-language.json", extra["visual_review_sha256"])
+    accepted = checked_bytes(supply / "qualified.jsonl", extra["accepted_sha256"]).splitlines()
+    if len(accepted) != extra["accepted"] or lock["counts"]["test"] != extra["new_reserve"]:
+        raise ValueError("supplemental power counts differ from admitted rows")
+    originals = list(map(json.loads, (supply / "original-reserve.jsonl").read_bytes().splitlines()))
+    additions = list(map(json.loads, accepted))
+    original_groups = {r["cluster"] for r in originals}
+    original_sites = {r["site"] for r in originals}
+    if any(r["site"] in original_sites or r["cluster"] in original_groups for r in additions):
+        raise ValueError("extra supply reuses an original reserve group")
+    from partition_bbox_screens import balanced
+
+    source_groups = defaultdict(list)
+    for item in originals + additions:
+        source_groups[item["cluster"]].append(item)
+    canonical = balanced(
+        [source_groups[k] for k in sorted(source_groups)], len(originals) + len(additions)
+    )
+    recorded = list(map(json.loads, (archive / "test-pool-private.jsonl").read_bytes().splitlines()))
+    if recorded != canonical:
+        raise ValueError("supplemental cohort changed the original reserve or its balanced order")
+    admitted.update(json.loads(checked_bytes(supply / "admission.json", extra["admission_sha256"])))
     if any(admitted.get(row["id"]) != "visible" for row in rows if row["split"] != "train"):
         raise ValueError("excluded language or illegible target entered evaluation")
     checked_bytes(archive / "partition-audit.json", lock["partition_sha256"])

@@ -81,6 +81,8 @@ def main(cache, report):
         private_dev_sha256=sha(cache / "dev-private.jsonl"),
         archive=str(cache),
         training_inputs={a: sha(cache / "training" / (a + ".json")) for a in "ABCD"},
+        supply_audit_sha256=sha(report / "power-supply-audit.json"),
+        supply_protocol_sha256=sha(report / "power-supplement.json"),
         admission_sha256=sha(cache / "evaluation-pool/admission.json"),
         site_review_sha256=sha(report / "supplemental-headers.json"),
         review_sha256=sha(report / "background-decisions.json"),

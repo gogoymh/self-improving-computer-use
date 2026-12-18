@@ -104,7 +104,19 @@ python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
 
 Across both evaluation sources, the initial pool contained 8,365 images. A Dutch product page and a Chinese search page both had English source labels. The pre-inference language and visibility audit therefore used source-page text as well as the target crop. It rejected 118 pages identified as other languages, 18 predominantly non-Latin pages, 267 pages with too little source text, 121 low-contrast crops and 10 thin or clipped crops. The overlap graph includes rejected images so they can still connect groups.
 
-The frozen development cohort contains 300 screens across six website groups. Of the visually reviewed targets, 245 have text, 46 combine text and imagery, four are icons and five are unclear. Text-heavy development sampling and the small icon denominator limit interpretation of the OCR comparison. The reserve contains 1,580 screens in 24 other website groups. Four come from ShowUI and 1,576 from GUIAct. Some source labels refer to partially occluded or clipped controls even after the visibility check. Crops and raw instructions remain in the private archive.
+The frozen development cohort contains 300 screens across six website groups. Of the visually reviewed targets, 245 have text, 46 combine text and imagery, four are icons and five are unclear. Text-heavy development sampling and the small icon denominator limit interpretation of the OCR comparison. The initial reserve contained 1,580 screens in 24 other website groups. Four came from ShowUI and 1,576 from GUIAct. Some source labels refer to partially occluded or clipped controls even after the visibility check. Crops and raw instructions remain in the private archive.
+
+## Additional independent sites
+
+The preliminary tuned-versus-Tile development outcomes disagreed on 37% of screens. Estimated within-site correlation was 0.0848. At the initial reserve's cluster sizes the required sample was 14,977. Before primary training, [power-supplement.json](power-supplement.json) fixed a separate screen supply from the [VisualWebBench action-grounding task](https://huggingface.co/datasets/visualwebbench/VisualWebBench/tree/9dace8acebf210929bd47256d7ded44439377946). Its card declares Apache 2.0. Each source row provides an unmarked original raster, an instruction, and one private target index into the normalized answer boxes. The procedure exports only the original raster and instruction to inference.
+
+Of 103 source rows, 90 met the instruction and coordinate rules. Labels available from matching native OCR annotations did not provide enough text for the page-language check. A visual review of the 90 original page images supplied transcribed on-screen words in the private archive. The same language and crop thresholds admitted 86. Two overlapped earlier websites. The remaining 84 screens added 84 independent website groups, bringing the reserve to 1,664 screens in 108 groups. [power-supply-audit.json](power-supply-audit.json) pins the files and review hashes. The frozen development inputs retain their previous digest.
+
+To repeat the power-supply audit, place the four pinned Parquet payloads (`action_ground` as `action.parquet`, the three other configurations by name) and the original reviewed page-language transcript under `$cache/visualwebbench`. The process checks all four upstream hashes before measuring eligibility. A fresh replay uses the original reserve produced by the partition command.
+
+```sh
+OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 uv run --no-project --with langid==1.1.6 --with pillow --with pyarrow python scripts/extend_bbox_power_reserve.py "$cache" reports/wcd90
+```
 
 ## Measurement commands
 

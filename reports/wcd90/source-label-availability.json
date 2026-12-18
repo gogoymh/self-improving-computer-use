@@ -1,0 +1,31 @@
+{
+  "accepted": 0,
+  "accepted_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "admission_sha256": "352326efb09b2cf215a82112a036e3140715b3bda6cc55734c23a8a004f96559",
+  "blocked_groups": 2,
+  "candidate_rows": 103,
+  "development": 0,
+  "direct_overlaps": 2,
+  "eligible_groups": 0,
+  "excluded_reasons": {
+    "historical_website": 1,
+    "training_site": 1
+  },
+  "files": {
+    "action": "da7ca77c39d54ac85064493f9a1549cb7a20c5a935b8c1cc3b1d3040702d127e",
+    "element_ground": "0b7de1676ddab78e61c09ce75b41e8dd189ae4aa0e81aff1675af0220a2c4605",
+    "element_ocr": "d57d0e2484add92bbfb1a9f56427b70c056986d9e33032c4156220eef76feeb4",
+    "heading_ocr": "556189159c578370ee002a033940ce83747c9f0c834c04a5917c1619c21b2d6c"
+  },
+  "instruction_exclusions": {
+    "invalid_instruction_or_coordinates": 13
+  },
+  "new_reserve": 1580,
+  "original_reserve_sha256": "e4323377bee19607140e38b590ffdd6729093a1ecd1df82bb6821ced1bb5152d",
+  "page_review": {
+    "insufficient_page_text": 90
+  },
+  "pool": 90,
+  "reserve_clusters": 24,
+  "test_pool": 0
+}

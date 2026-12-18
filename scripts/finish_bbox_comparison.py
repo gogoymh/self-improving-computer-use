@@ -70,6 +70,9 @@ def lock_test(cache, report):
         "extraction_sha256",
     )
     spec = {k: spec[k] for k in keys}
+    spec["extraction_sha256"]["extend_bbox_power_reserve.py"] = sha(
+        Path("scripts/extend_bbox_power_reserve.py")
+    )
     spec.update(
         arms=arms,
         winner=selected,

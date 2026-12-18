@@ -1,6 +1,7 @@
 """Match each evaluation instruction and target to aligned native source annotations."""
 
 import argparse
+import hashlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -61,6 +62,33 @@ def verify_guiact(cache, records):
     return len(records)
 
 
+def verify_extra(cache, records):
+    # Only the unmarked raw_image byte identity is eligible, never the multiple-choice image.
+    selected = {r["source_id"]: r for r in records}
+    if len(selected) != len(records):
+        raise ValueError("duplicate VisualWebBench native ID")
+    parquet = pq.ParquetFile(cache / "visualwebbench/action.parquet")
+    for batch in parquet.iter_batches(
+        batch_size=1,
+        columns=["id", "instruction", "options", "answer", "website", "image_size", "raw_image"],
+    ):
+        native = batch.to_pylist()[0]
+        row = selected.pop(native["id"], None)
+        if row is None:
+            continue
+        if (
+            native["instruction"] != row["instruction"]
+            or native["website"].lower().removeprefix("www.") != row["site"]
+            or native["image_size"] != [row["width"], row["height"]]
+            or native["options"][native["answer"]] != row["bbox"]
+            or hashlib.sha256(native["raw_image"]["bytes"]).hexdigest() != row["source_sha256"]
+        ):
+            raise ValueError("wrong independent-site question, answer or raster")
+    if selected:
+        raise ValueError("missing upstream VisualWebBench action")
+    return len(records)
+
+
 def verify(cache):
     by_source = defaultdict(list)
     for split in ("dev-private", "test-pool-private"):
@@ -68,7 +96,7 @@ def verify(cache):
             for line in source:
                 row = json.loads(line)
                 by_source[row.get("dataset", "showui")].append(row)
-    if not by_source or by_source.keys() - {"showui", "guiact"}:
+    if not by_source or by_source.keys() - {"showui", "guiact", "visualwebbench"}:
         raise ValueError("unsupported evaluation source in frozen data")
     selected = {row["source_id"]: row for row in by_source["showui"]}
     if len(selected) != len(by_source["showui"]):
@@ -95,6 +123,8 @@ def verify(cache):
     result = {"showui_verified": count}
     if by_source["guiact"]:
         result["guiact_verified"] = verify_guiact(cache, by_source["guiact"])
+    if by_source["visualwebbench"]:
+        result["visualwebbench_verified"] = verify_extra(cache, by_source["visualwebbench"])
     return result
 
 
