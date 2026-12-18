@@ -275,6 +275,11 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             if let Some(path) = &anchor_checkpoint {
                 config["initial_anchor_sha256"] = sha256_file(path)?.into();
             }
+            let model_kind = if anchor_checkpoint.is_some() {
+                "screen-bbox-v1"
+            } else {
+                "dense-bbox-v1"
+            };
             if preview {
                 println!(
                     "{}",
@@ -313,6 +318,18 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         && optimizer.steps() == updates as u64,
                     "invalid checkpoint cursor or optimizer steps"
                 );
+                if state.get("next_sample").is_some() {
+                    let epoch = start / data.len();
+                    let position = start % data.len();
+                    let order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
+                    ensure!(
+                        state["model_kind"] == model_kind
+                            && state["epoch"] == epoch
+                            && state["position"] == position
+                            && state["next_sample"] == order[position],
+                        "checkpoint order cursor is inconsistent"
+                    );
+                }
                 (model, optimizer, start, updates)
             } else {
                 let model = DetectorTrainer::initialize(
@@ -403,7 +420,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             model.save(&weights)?;
             DetectorTrainer::load(&weights, &selected.device, anchor_checkpoint.is_some())?;
             model.save_optimizer(&optimizer, &moments)?;
+            model.load_optimizer(&moments)?;
+            let epoch = cursor / data.len();
+            let position = cursor % data.len();
+            let next_order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
             let state = json!({"config":config,"exposures":cursor,"updates":updates,
+                "model_kind":model_kind,"epoch":epoch,"position":position,"next_sample":next_order[position],
                 "weights":sha256_file(&weights)?,"optimizer":sha256_file(&moments)?});
             std::fs::write(
                 stage.path().join("state.json"),

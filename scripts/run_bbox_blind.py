@@ -98,17 +98,24 @@ def run(root, pixels, arm):
     if missing:
         with tempfile.TemporaryDirectory() as d:
             directory=Path(d)
-            for row in missing:
+            warmup=dict(lock['warmup'])
+            checked_bytes(Path(warmup['image']),lock['warmup_sha256'])
+            if warmup['id'] in private:
+                raise ValueError('warm-up overlaps a test ID')
+            for row in [warmup,*missing]:
                 image=directory/(row['id']+'.png')
                 stage_image(Path(row['image']),image)
                 row['image']=str(image)
             path=directory/'batch.jsonl'
-            path.write_text(''.join(json.dumps(r)+'\n' for r in missing))
+            path.write_text(''.join(json.dumps(r)+'\n' for r in [warmup,*missing]))
             isolated=isolated_command([*command,'--inputs',str(path)],directory,pixels.parent,model,
                                       lock['selector_files'],detector,[root])
             env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','TMPDIR','LANG','LC_ALL','TESSDATA_PREFIX')}
             with subprocess.Popen(isolated,cwd=d,env=env,stdout=subprocess.PIPE,text=True) as proc:
                 try:
+                    warm=json.loads(proc.stdout.readline())
+                    if warm['id']!=warmup['id'] or warm.get('error') or warm['checkpoint']!=lock['selector_fingerprint']:
+                        raise ValueError('invalid test warm-up')
                     for item in missing:
                         row=json.loads(proc.stdout.readline())
                         key=item['id']

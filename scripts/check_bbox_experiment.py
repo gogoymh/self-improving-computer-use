@@ -75,6 +75,8 @@ def negative_tests():
         except ValueError:
             continue
         raise ValueError(f'{check.__name__} accepted invalid evidence')
+    from bbox_rejection_fixtures import exercise
+    exercise()
     print('Paired endpoint, duplicate ID, leaked input and digest checks passed')
 
 

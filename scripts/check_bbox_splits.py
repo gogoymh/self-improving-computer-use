@@ -78,6 +78,31 @@ def verify_data(report):
         if row['id'] in ids or row['source_sha256'] in raw or row['rgb_sha256'] in history['pixels'] or index.matches(row['aspect'],int(row['dhash'],16)):
             raise ValueError('historical overlap')
     archive=Path(lock['archive']).expanduser()
+    from run_bbox_blind import sha
+    source=json.loads((report/'training-source.json').read_bytes())
+    if sha(archive/'training/identities.jsonl')!=source['identity_sha256']:
+        raise ValueError('training identity inventory changed')
+    for shard,expected in source['source_shards'].items():
+        if sha(archive/('screenparse-'+Path(shard).name))!=expected:
+            raise ValueError('pinned training shard changed')
+    for row in rows:
+        if row['split']=='train' and sha(archive/'training'/(row['rgb_sha256']+'.image'))!=row['source_sha256']:
+            raise ValueError('training pixels do not match the pinned source')
+    if sha(archive/'showui.parquet')!='f1fb300ef9a46a10f4adf7d160b014bfb90c9544d888b24ef0d16513aede13b0':
+        raise ValueError('evaluation annotation archive changed')
+    from fetch_bbox_evaluation import SHA
+    if sha(archive/'showui-images.tar.gz')!=SHA:
+        raise ValueError('evaluation image archive changed')
+    for split,file in [('dev','dev-private.jsonl'),('test','test-pool-private.jsonl')]:
+        expected={r['id'] for r in rows if r['split']==split}
+        for line in (archive/file).read_bytes().splitlines():
+            r=json.loads(line)
+            if r['id'] in expected:
+                if sha(archive/'evaluation-pool'/(r['id']+'.png'))!=r['png_sha256']:
+                    raise ValueError('evaluation pixels changed')
+                expected.remove(r['id'])
+        if expected:
+            raise ValueError('evaluation images missing')
     datasets={a:json.loads(checked_bytes(archive/'training'/(a+'.json'),lock['training_inputs'][a]))['images'] for a in 'ABCD'}
     if [len(datasets[a]) for a in 'ABCD']!=[2000,2000,2000,10000] or datasets['C']!=datasets['D'][:2000]:
         raise ValueError('training cohorts are not nested')

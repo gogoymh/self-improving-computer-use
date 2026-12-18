@@ -23,10 +23,10 @@ def lock_test(cache,report):
     ]:
         arms[arm]=dict(source='bbox',checkpoint=str(path.resolve()),sha256=sha(path))
     arms.update(tile=dict(source='tile'),screen=dict(source='screen'))
-    keys=('binary','binary_sha256','selector_dir','selector_files','selector_fingerprint')
+    keys=('binary','binary_sha256','selector_dir','selector_files','selector_fingerprint','warmup','warmup_sha256')
     spec={k:spec[k] for k in keys}
     spec.update(arms=arms,winner=selected,inputs_sha256=data['inputs_sha256'],truth_sha256=data['truth_sha256'],
-        private_inputs_sha256=data['private_inputs_sha256'],powered=data['power']['powered'],candidate_limit=48,shortlist_limit=8,bootstrap_seed=87,
+        private_inputs_sha256=data['private_inputs_sha256'],powered=data['power']['powered'],measurement_order=['initial','tile','screen','tuned','selected_detector'],threads=4,candidate_limit=48,shortlist_limit=8,bootstrap_seed=87,
         repetitions=10000,plan_sha256=sha(report/'plan.json'),training_sha256=sha(report/'training.json'),
         scorer_hashes={p:sha(Path('scripts')/p) for p in ['bbox_metrics.py','bbox_paired.py','bbox_frozen.py','run_bbox_blind.py','bbox_isolation.py']},
         git_head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
@@ -44,7 +44,7 @@ def execute(cache,report):
         checked_bytes(Path('scripts')/name,digest)
     checked_bytes(report/'plan.json',spec['plan_sha256'])
     checked_bytes(report/'training.json',spec['training_sha256'])
-    for arm in ('initial','tile','screen','tuned','selected_detector'):
+    for arm in spec['measurement_order']:
         run(report,cache/'evaluation-pool',arm)
     seal={arm:sha(report/(arm+'.jsonl')) for arm in ARMS}
     sealed=report/'prediction-hashes.json'

@@ -48,7 +48,11 @@ def freeze(cache, report):
     model_files=dict(baseline['v1']['files'])
     for name in ('preprocessor_config.json','tokenizer_config.json'):
         model_files[name]=sha(selector/name)
-    lock=dict(binary=str(binary),binary_sha256=sha(binary),selector_dir=str(selector),
+    pilot=rows(cache/'pilot/sources.jsonl')[0]
+    warmup=dict(id='0'*24,image=str((cache/'pilot'/(pilot['rgb_sha256']+'.png')).resolve()),
+                instruction='Select the first link')
+    checked_bytes(Path(warmup['image']),pilot['png_sha256'])
+    lock=dict(warmup=warmup,warmup_sha256=pilot['png_sha256'],binary=str(binary),binary_sha256=sha(binary),selector_dir=str(selector),
               selector_files=model_files,selector_fingerprint=baseline['v1']['fingerprint'],
               inputs_sha256=sha(cache/'development-inputs.jsonl'),truth_sha256=sha(report/'dev-truth.jsonl'),
               pixels={r['id']:r['png_sha256'] for r in dataset})
@@ -84,9 +88,14 @@ def predict(cache,report,source,detector,dest):
     missing=[r for key,r in inputs.items() if not (closed/(key+'.json')).exists()]
     if missing:
         path=dest/'remaining.jsonl'
-        path.write_bytes(lines(missing))
+        warmup=lock['warmup']
+        checked_bytes(Path(warmup['image']),lock['warmup_sha256'])
+        path.write_bytes(lines([warmup,*missing]))
         with subprocess.Popen([*command,'--inputs',str(path)],stdout=subprocess.PIPE,text=True) as proc:
             try:
+                warm=json.loads(proc.stdout.readline())
+                if warm['id']!=warmup['id'] or warm.get('error') or warm['checkpoint']!=lock['selector_fingerprint']:
+                    raise ValueError('invalid development warm-up')
                 for expected in missing:
                     row=json.loads(proc.stdout.readline())
                     if row['id']!=expected['id'] or row['checkpoint']!=lock['selector_fingerprint'] or row['detector']!=fingerprint:
