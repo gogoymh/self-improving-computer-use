@@ -35,10 +35,10 @@
     "state_sha256": "96d4bba6a244d91c7c307e55b6912219b1fbd57ce8c4fb6969caf7c20cdbace9"
   },
   "platforms": {
-    "linux_cpu": "not measured",
+    "linux_cpu": "cargo check --locked --target x86_64-unknown-linux-gnu; cross-target type check on macOS",
     "macos_cpu": "native",
     "macos_metal": "native",
-    "windows_cpu": "not measured"
+    "windows_cpu": "cargo check --locked --target x86_64-pc-windows-gnu; cross-target type check on macOS"
   },
   "prediction_sha256": {
     "cpu-continuous": "f18e9a2e3d3f61065c646760dd4d091c3d4cc3191c595397fe448a155a9b6794",

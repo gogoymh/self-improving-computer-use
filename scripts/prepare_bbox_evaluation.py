@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from prepare_wcd87 import signature
+from audit_bbox_sources import digest
 
 
 def rank(value):
@@ -53,6 +54,10 @@ def prompts(cache):
 
 
 def extract(cache):
+    if digest(cache/'showui-images.tar.gz')!='c1b311385982b038bc08fa9fa81f75df38487388f10671b3134a691a6b7360d9':
+        raise ValueError('ShowUI archive differs from pinned LFS payload')
+    if digest(cache/'showui.parquet')!='f1fb300ef9a46a10f4adf7d160b014bfb90c9544d888b24ef0d16513aede13b0':
+        raise ValueError('ShowUI metadata changed')
     selected,excluded=prompts(cache)
     dest=cache/'evaluation-pool'
     dest.mkdir(exist_ok=True)

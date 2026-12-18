@@ -124,6 +124,12 @@ if __name__ == '__main__':
             if line not in (directory / 'README.md').read_text():
                 raise ValueError(f'missing measured result in {directory}')
     else:
+        from bbox_metrics import score
+        lock, _, records = read_closed(ROOT)
+        truth = indexed(checked_bytes(ROOT/'truth.jsonl', lock['truth_sha256']))
+        metrics = {arm:score(rows,truth) for arm,rows in records.items()}
+        if metrics != json.loads((ROOT/'arm-results.json').read_bytes()):
+            raise ValueError('reported method results differ from frozen rows')
         actual = paired_endpoint(ROOT)
         if actual != json.loads((ROOT / 'primary-result.json').read_bytes()):
             raise ValueError('reported primary comparison differs from sealed predictions')

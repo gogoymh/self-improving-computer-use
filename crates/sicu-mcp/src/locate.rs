@@ -244,6 +244,27 @@ pub fn locate_with_detector(
     locate_with_provider(backend, req, cancel, budget, Provider::Bbox(detector))
 }
 
+/// Reuse the selector with frozen, pixel-derived candidates for controlled offline comparisons.
+pub fn locate_fixed(
+    backend: &mut dyn Backend,
+    request: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    name: &str,
+    candidates: Vec<Detection>,
+) -> Result<Located> {
+    anyhow::ensure!(
+        candidates.len() <= MAX_PROPOSALS,
+        "too many diagnostic candidates"
+    );
+    locate_with_provider(
+        backend,
+        request,
+        cancel,
+        MAX_PROPOSALS,
+        Provider::Fixed(name, candidates),
+    )
+}
+
 type OcrProvider<'a> = Box<dyn FnOnce(&DynamicImage) -> Result<Vec<Word>> + 'a>;
 
 enum Provider<'a> {
@@ -254,6 +275,7 @@ enum Provider<'a> {
         recognize: OcrProvider<'a>,
     },
     Bbox(&'a BboxDetector),
+    Fixed(&'a str, Vec<Detection>),
 }
 
 fn locate_with_provider(
@@ -346,6 +368,7 @@ fn locate_with_provider(
     // 2. Proposals inside the region.
     let tile = matches!(&provider, Provider::Tile);
     let generator = match &provider {
+        Provider::Fixed(name, _) => format!("locate,fixed={name},budget={budget}"),
         Provider::Icons => format!("locate,icons=omniparser640,budget={budget}"),
         Provider::Screen { name, .. } => format!("locate,screen={name}+edges1-3,budget={budget}"),
         Provider::Tile => format!(
@@ -378,6 +401,18 @@ fn locate_with_provider(
                 .map(|p| (p.bbox, p.source))
                 .unzip()
         }
+        Provider::Fixed(name, candidates) => candidates
+            .into_iter()
+            .map(|candidate| {
+                scores.push(candidate.confidence);
+                Ok((
+                    bbox_from_1000(candidate.bbox).map_err(anyhow::Error::msg)?,
+                    name.to_string(),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .unzip(),
         Provider::Bbox(detector) => detector
             .detect(&crop, budget)?
             .into_iter()
