@@ -119,6 +119,24 @@ def verify_data(report):
     source = json.loads((report / "training-source.json").read_bytes())
     if sha(archive / "training/identities.jsonl") != source["identity_sha256"]:
         raise ValueError("training identity inventory changed")
+    import subprocess
+
+    label_audit = json.loads(
+        subprocess.check_output(
+            [
+                "uv",
+                "run",
+                "--no-project",
+                "--with",
+                "pyarrow==26.0.1",
+                "python",
+                str(Path(__file__).with_name("verify_bbox_annotations.py")),
+                str(archive),
+            ]
+        )
+    )
+    if label_audit != json.loads((report / "native-label-audit.json").read_bytes()):
+        raise ValueError("upstream label audit differs from the recorded counts")
     for shard, expected in source["source_shards"].items():
         if sha(archive / ("screenparse-" + Path(shard).name)) != expected:
             raise ValueError("pinned training shard changed")

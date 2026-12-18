@@ -37,14 +37,21 @@ def isolated_command(command, temporary, archive, selector, selector_files, dete
     profile = temporary / "inference.sb"
     rules = ["(version 1)", "(allow default)", "(deny network*)"]
     rules += ["(deny file-read* " + " ".join(f"(subpath {quote(p)})" for p in sorted(forbidden)) + ")"]
+    rules.append(
+        "(deny file-write* "
+        + " ".join(f"(subpath {quote(p)})" for p in [temporary, *sorted(forbidden)])
+        + ")"
+    )
     profile.write_text("\n".join(rules) + "\n")
     prefix = [sandbox, "-f", str(profile)]
     probe = archive / "test-pool-private.jsonl"
     if not probe.is_file():
         raise ValueError("missing answer-isolation sentinel")
-    test = subprocess.run(
-        [*prefix, "/bin/cat", str(probe)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-    )
-    if test.returncode == 0 or b"permitted" not in test.stderr:
-        raise ValueError("inference process can read answers or isolation probe failed")
+    probes = [probe, *(p / "truth.jsonl" for p in protected if (p / "truth.jsonl").is_file())]
+    for probe in probes:
+        test = subprocess.run(
+            [*prefix, "/bin/cat", str(probe)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        )
+        if test.returncode == 0 or b"permitted" not in test.stderr:
+            raise ValueError("inference process can read answers or isolation probe failed")
     return [*prefix, *command]
