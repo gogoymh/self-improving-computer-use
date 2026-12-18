@@ -44,6 +44,10 @@ jobs:
         run: cargo test --release -p sicu-tune --test layer_lora
       - name: Planner and OOM ladder
         run: cargo test --release -p sicu-tune --lib planner
+      - name: Muon optimizer
+        run: cargo test --release -p sicu-engine --test muon
+      - name: Muon layer LoRA
+        run: cargo test --release -p sicu-tune --test muon_lora
       # Decision server, benchmarks and the desktop driver. Training tests above stay as they are.
       - name: Core, benchmarks, MCP and desktop driver
         run: cargo test --release -p sicu-core -p sicu-bench -p sicu-mcp -p sicu-desktop

@@ -397,6 +397,20 @@ fn every_other_tool_works_on_a_real_checkpoint() {
         json!(["tail_lora", "head"]),
         "{plan}"
     );
+    // The optimizer of layer LoRA: muon keeps less state, anything else is refused.
+    let lora_peak = |plan: &Value| {
+        let modes = plan["plan"]["estimates"].as_array().unwrap();
+        let lora = modes.iter().find(|e| e["mode"] == "lora").unwrap();
+        lora["peak_bytes"].as_u64().unwrap()
+    };
+    let peaks: Vec<u64> = ["adamw", "muon"]
+        .map(|o| lora_peak(&c.call("tune_plan", json!({"memory_budget_gb": 8, "optimizer": o}))))
+        .to_vec();
+    assert!(peaks[1] < peaks[0], "{peaks:?}");
+    assert!(c
+        .try_call("tune_plan", json!({"optimizer": "sgd"}))
+        .is_err());
+    assert!(c.try_call("tune_run", json!({"optimizer": "sgd"})).is_err());
     assert!(c.try_call("tune_plan", json!({"mode": "full"})).is_err());
     let plan = c.call("tune_plan", json!({"memory_budget_gb": 0.001}));
     assert_eq!(plan["chosen"], "wsp", "{plan}");

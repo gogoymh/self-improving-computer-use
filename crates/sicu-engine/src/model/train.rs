@@ -13,6 +13,7 @@
 //! pass recomputes one layer, backpropagates through it and moves on. Layers below the first adapter
 //! are never recomputed.
 
+use super::optim::{Optimizer, OptimizerConfig, OptimizerKind};
 use super::{FullAttention, GatedDeltaNet, LayerAttn, Qwen35DecisionModel};
 use crate::accel::{self, Linear, Op};
 use crate::config::AttentionMode;
@@ -136,11 +137,45 @@ impl LoraGrads {
     }
 }
 
+/// What one example asks of the model. `labels` are the options that count as correct.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Objective<'a> {
+    /// Cross-entropy: `-log p(labels)`.
+    CrossEntropy { labels: &'a [usize] },
+    /// Penalty of a prompt whose instruction belongs to another sample: the right answer of the
+    /// original instruction may not become more likely than the base model makes it,
+    /// `max(0, log p(labels) - base_log_prob)`. Nothing is asked below the base probability.
+    NoRise {
+        labels: &'a [usize],
+        base_log_prob: f32,
+    },
+}
+
+impl<'a> Objective<'a> {
+    fn labels(&self) -> &'a [usize] {
+        match self {
+            Self::CrossEntropy { labels } | Self::NoRise { labels, .. } => labels,
+        }
+    }
+}
+
 /// Loss of one example.
 #[derive(Debug, Clone)]
 pub struct LossOutput {
     pub loss: f32,
     pub probabilities: Vec<f32>,
+}
+
+impl LossOutput {
+    /// `log` of the probability mass on `labels`.
+    pub fn log_prob(&self, labels: &[usize]) -> f32 {
+        log_mass(&self.probabilities, labels)
+    }
+}
+
+fn log_mass(probabilities: &[f32], labels: &[usize]) -> f32 {
+    let mass: f32 = labels.iter().filter_map(|&l| probabilities.get(l)).sum();
+    mass.max(f32::MIN_POSITIVE).ln()
 }
 
 /// Deterministic uniform values in `[-scale, scale]` (xorshift).
@@ -156,12 +191,6 @@ impl Rng {
         self.0 ^= self.0 << 17;
         ((self.0 >> 40) as f32 / (1u64 << 23) as f32 - 1.0) * scale
     }
-}
-
-/// AdamW state of one parameter.
-struct Moments {
-    m: Tensor,
-    v: Tensor,
 }
 
 /// Optimizer settings.
@@ -200,8 +229,12 @@ pub struct LoraModel<'m> {
     by_layer: Vec<HashMap<&'static str, usize>>,
     /// Per Gated DeltaNet layer: convolution taps `[kernel, qkv]`, `A_log` and `dt_bias`.
     gdn_consts: Vec<Option<(Tensor, Tensor, Tensor)>>,
-    moments: Vec<Moments>,
-    steps: u64,
+    optimizer: Optimizer,
+}
+
+/// Every trained matrix, `A` and `B` per adapter: the order of [`LoraGrads`].
+fn factors_of(adapters: &[Adapter]) -> Vec<&Var> {
+    adapters.iter().flat_map(|a| [&a.a, &a.b]).collect()
 }
 
 fn module_weights(attn: &LayerAttn) -> Vec<(&'static str, &'static str, &Linear)> {
@@ -285,16 +318,7 @@ impl<'m> LoraModel<'m> {
             !adapters.is_empty(),
             "no projection matches the LoRA modules"
         );
-        let moments = adapters
-            .iter()
-            .flat_map(|ad| [&ad.a, &ad.b])
-            .map(|v| {
-                Ok(Moments {
-                    m: v.as_tensor().zeros_like()?,
-                    v: v.as_tensor().zeros_like()?,
-                })
-            })
-            .collect::<Result<_>>()?;
+        let optimizer = Optimizer::new(OptimizerKind::default(), &factors_of(&adapters))?;
         tracing::info!(
             "lora: {} adapters on layers {first}..{end}, rank {}, alpha {}, {} trainable params, \
              checkpointing {}",
@@ -315,8 +339,7 @@ impl<'m> LoraModel<'m> {
             adapters,
             by_layer,
             gdn_consts,
-            moments,
-            steps: 0,
+            optimizer,
         })
     }
 
@@ -511,12 +534,24 @@ impl<'m> LoraModel<'m> {
     pub fn logits(&self, input: &TrainInput, options: usize) -> Result<Vec<f32>> {
         let (mut h, cos, sin, mask) = self.inputs(input)?;
         for l in 0..self.model.layers.len() {
-            h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            h = forward_only(|| self.layer(l, &h, &cos, &sin, mask.as_ref()))?.detach();
+            self.release()?;
         }
         Ok(self
             .head(&h, options)?
             .to_device(&Device::Cpu)?
             .to_vec1::<f32>()?)
+    }
+
+    /// `log` of the probability mass the current adapters put on `labels`. Before the first step
+    /// this is the base model's value, what [`Objective::NoRise`] compares against.
+    pub fn log_prob(&self, input: &TrainInput, labels: &[usize], options: usize) -> Result<f32> {
+        let logits = self.logits(input, options)?;
+        let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let exp: Vec<f32> = logits.iter().map(|l| (l - max).exp()).collect();
+        let sum: f32 = exp.iter().sum();
+        let probabilities: Vec<f32> = exp.iter().map(|e| e / sum).collect();
+        Ok(log_mass(&probabilities, labels))
     }
 
     /// Cross-entropy of the right answer among `options` (`-log` of the probability mass on
@@ -530,6 +565,26 @@ impl<'m> LoraModel<'m> {
         weight: f64,
         grads: &mut LoraGrads,
     ) -> Result<LossOutput> {
+        self.accumulate_objective(
+            input,
+            Objective::CrossEntropy { labels },
+            options,
+            weight,
+            grads,
+        )
+    }
+
+    /// The loss of `objective` on one prompt, with its gradients added to `grads` after
+    /// multiplying by `weight`. A penalty that is not active costs a forward pass only.
+    pub fn accumulate_objective(
+        &self,
+        input: &TrainInput,
+        objective: Objective<'_>,
+        options: usize,
+        weight: f64,
+        grads: &mut LoraGrads,
+    ) -> Result<LossOutput> {
+        let labels = objective.labels();
         anyhow::ensure!(
             !labels.is_empty()
                 && labels.iter().all(|&l| l < options)
@@ -550,7 +605,8 @@ impl<'m> LoraModel<'m> {
             for l in first..n_layers {
                 y = self.layer(l, &y, &cos, &sin, mask.as_ref())?;
             }
-            let (loss, out) = self.loss(&y, labels, options)?;
+            let (loss, out) = self.loss(&y, objective, options)?;
+            let Some(loss) = loss else { return Ok(out) };
             let store = (loss * weight)?.backward()?;
             self.collect(&store, first..n_layers, grads)?;
             return Ok(out);
@@ -563,7 +619,8 @@ impl<'m> LoraModel<'m> {
             self.release()?;
         }
         let top = Var::from_tensor(&h)?;
-        let (loss, out) = self.loss(top.as_tensor(), labels, options)?;
+        let (loss, out) = self.loss(top.as_tensor(), objective, options)?;
+        let Some(loss) = loss else { return Ok(out) };
         let store = (loss * weight)?.backward()?;
         let mut grad = store
             .get(top.as_tensor())
@@ -591,29 +648,44 @@ impl<'m> LoraModel<'m> {
         Ok(out)
     }
 
+    /// The loss to backpropagate (`None` when its gradient is zero) and its value.
     fn loss(
         &self,
         hidden: &Tensor,
-        labels: &[usize],
+        objective: Objective<'_>,
         options: usize,
-    ) -> Result<(Tensor, LossOutput)> {
+    ) -> Result<(Option<Tensor>, LossOutput)> {
+        let labels = objective.labels();
         let logits = self.head(hidden, options)?;
         let log_probs = candle_nn::ops::log_softmax(&logits, D::Minus1)?;
-        let loss = if let [label] = labels {
-            log_probs.narrow(0, *label, 1)?.neg()?.sum_all()?
+        let log_mass = if let [label] = labels {
+            log_probs.narrow(0, *label, 1)?.sum_all()?
         } else {
             let idx = Tensor::from_iter(labels.iter().map(|&l| l as u32), logits.device())?;
             let picked = log_probs.index_select(&idx, 0)?;
             let max = picked.max_keepdim(0)?.detach();
-            let lse = (picked.broadcast_sub(&max)?.exp()?.sum_keepdim(0)?.log()? + &max)?;
-            lse.neg()?.sum_all()?
+            (picked.broadcast_sub(&max)?.exp()?.sum_keepdim(0)?.log()? + &max)?.sum_all()?
         };
         let probabilities = log_probs
             .detach()
             .exp()?
             .to_device(&Device::Cpu)?
             .to_vec1::<f32>()?;
-        let value = loss.to_scalar::<f32>()?;
+        let loss = match objective {
+            Objective::CrossEntropy { .. } => Some(log_mass.neg()?),
+            Objective::NoRise { base_log_prob, .. } => {
+                let value = log_mass.to_scalar::<f32>()?;
+                // NaN stays active, so a diverged pass is reported instead of skipped.
+                let inactive = value <= base_log_prob;
+                (!inactive)
+                    .then(|| log_mass - f64::from(base_log_prob))
+                    .transpose()?
+            }
+        };
+        let value = match &loss {
+            Some(l) => l.to_scalar::<f32>()?,
+            None => 0.0,
+        };
         Ok((
             loss,
             LossOutput {
@@ -650,41 +722,32 @@ impl<'m> LoraModel<'m> {
         Ok(())
     }
 
+    /// Train with `kind` from here on, with a fresh state (AdamW unless this is called).
+    pub fn set_optimizer(&mut self, kind: OptimizerKind) -> Result<()> {
+        self.release()?;
+        self.optimizer = Optimizer::new(kind, &factors_of(&self.adapters))?;
+        Ok(())
+    }
+
+    /// Bytes the optimizer keeps between steps.
+    pub fn optimizer_state_bytes(&self) -> usize {
+        self.optimizer.state_bytes()
+    }
+
     /// One AdamW step with the accumulated gradients, which are cleared. Returns the gradient norm
     /// before clipping.
     pub fn step(&mut self, grads: &mut LoraGrads, opt: &AdamWConfig) -> Result<f32> {
-        let mut sq = 0f64;
-        for k in 0..grads.sums.len() {
-            if let Some(g) = grads.get(k) {
-                sq += f64::from(g.sqr()?.sum_all()?.to_scalar::<f32>()?);
-            }
-        }
-        let norm = sq.sqrt();
-        anyhow::ensure!(norm.is_finite(), "gradient norm is {norm}");
-        let clip = if opt.max_grad_norm > 0.0 && norm > opt.max_grad_norm {
-            opt.max_grad_norm / norm
-        } else {
-            1.0
-        };
-        self.steps += 1;
-        let t = self.steps as i32;
-        let (bc1, bc2) = (1.0 - opt.beta1.powi(t), 1.0 - opt.beta2.powi(t));
-        let vars: Vec<&Var> = self.adapters.iter().flat_map(|a| [&a.a, &a.b]).collect();
-        for (k, (var, mom)) in vars.into_iter().zip(&mut self.moments).enumerate() {
-            let Some(g) = grads.get(k) else { continue };
-            // The sums are variables; detached so the moments do not record the update graph.
-            let g = (g.detach() * clip)?;
-            mom.m = ((&mom.m * opt.beta1)? + (&g * (1.0 - opt.beta1))?)?;
-            mom.v = ((&mom.v * opt.beta2)? + (g.sqr()? * (1.0 - opt.beta2))?)?;
-            let update = ((&mom.m / bc1)? / ((&mom.v / bc2)?.sqrt()? + opt.eps)?)?;
-            let mut next = var.as_tensor().clone();
-            if opt.weight_decay > 0.0 {
-                next = (&next * (1.0 - opt.lr * opt.weight_decay))?;
-            }
-            var.set(&(next - (update * opt.lr)?)?)?;
-        }
+        self.step_with(grads, &OptimizerConfig::AdamW(*opt))
+    }
+
+    /// [`Self::step`] with the optimizer chosen by [`Self::set_optimizer`].
+    pub fn step_with(&mut self, grads: &mut LoraGrads, opt: &OptimizerConfig) -> Result<f32> {
+        let sums: Vec<Option<&Tensor>> = (0..grads.sums.len()).map(|k| grads.get(k)).collect();
+        let norm = self
+            .optimizer
+            .step(&factors_of(&self.adapters), &sums, opt)?;
         grads.touched.fill(false);
-        Ok(norm as f32)
+        Ok(norm)
     }
 
     /// The trained updates, `B` and `A^T` per adapted tensor, for merging into the weights.
@@ -735,6 +798,35 @@ impl<'m> LoraModel<'m> {
                 var.set(&t.to_dtype(DType::F32)?)?;
             }
         }
+        Ok(())
+    }
+
+    /// Save the adapters and the optimizer state, to continue training in another process.
+    pub fn save_state(&self, path: &std::path::Path) -> Result<()> {
+        let mut tensors = HashMap::new();
+        for (i, ad) in self.adapters.iter().enumerate() {
+            tensors.insert(format!("{i}.a"), ad.a.as_tensor().clone());
+            tensors.insert(format!("{i}.b"), ad.b.as_tensor().clone());
+        }
+        self.optimizer.write_state(&mut tensors)?;
+        candle_core::safetensors::save(&tensors, path)?;
+        Ok(())
+    }
+
+    /// Continue from [`Self::save_state`] of the same configuration.
+    pub fn load_state(&mut self, path: &std::path::Path) -> Result<()> {
+        self.release()?;
+        let tensors = candle_core::safetensors::load(path, &self.model.device)?;
+        let get = |name: String| {
+            tensors
+                .get(&name)
+                .with_context(|| format!("{} has no {name}", path.display()))
+        };
+        for (i, ad) in self.adapters.iter().enumerate() {
+            ad.a.set(get(format!("{i}.a"))?)?;
+            ad.b.set(get(format!("{i}.b"))?)?;
+        }
+        self.optimizer.read_state(&tensors)?;
         Ok(())
     }
 

@@ -20,8 +20,11 @@ pub use cache::CacheStats;
 pub use config::{AttentionMode, DecisionConfig, ModelConfig, TextConfig, VisionConfig};
 pub use fingerprint::{checkpoint_fingerprint, sha256_file};
 pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
+pub use model::muon::MuonConfig;
+pub use model::optim::{Optimizer, OptimizerConfig, OptimizerKind};
 pub use model::train::{
-    AdamWConfig, LoraConfig, LoraFactor, LoraGrads, LoraModel, LossOutput, TrainInput, LORA_MODULES,
+    AdamWConfig, LoraConfig, LoraFactor, LoraGrads, LoraModel, LossOutput, Objective, TrainInput,
+    LORA_MODULES,
 };
 pub use model::Layer23Probe;
 pub use runtime::{

@@ -18,7 +18,7 @@ pub use finetune::{
     default_learning_rate, finetune_tail, replica_logits, FinetuneConfig, FinetuneOutput, TailSpec,
     TrainExample,
 };
-pub use gate::{holdout_gate, GateScores, GateVerdict};
+pub use gate::{holdout_gate, shortcut_check, GateScores, GateVerdict, ShortcutCheck};
 pub use inspect::{inspect_safetensors, TensorStats};
 pub use ir::{TargetFile, WeightEditOp, WeightEditRecipe};
 pub use planner::{

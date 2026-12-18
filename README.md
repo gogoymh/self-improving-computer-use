@@ -87,11 +87,13 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 | `tail_lora` | Adapters on the last layer's MLP | 0.43 M |
 | `head` | Code readout | 0.52 M |
 
+Layer LoRA trains with AdamW. `--optimizer muon` on `sicu tune`, and the `optimizer` field of MCP `tune_plan` and `tune_run`, selects Muon for the adapter matrices (momentum 0.95, Nesterov, five Newton-Schulz steps, decoupled weight decay). A parameter that is not a matrix still uses AdamW. Muon keeps one momentum buffer per parameter, so the planner's estimate is one `F32` value per trained parameter below AdamW. A comparison of the two optimizers on a real model has not been measured.
+
 ### Multi-layer LoRA, end to end in Rust
 
 - **One forward for training and inference.** The training path runs the inference model's own weights with differentiable norms, softmax and attention, and matches its option probabilities within `1e-3` (measured: `1.2e-7` on CPU, `0` on Metal). Inference code and speed are unchanged.
 - **Gated DeltaNet backward, written from scratch.** The chunked linear-attention scan is a `candle` custom op with forward and backward on CPU (`rayon`), Metal, and CUDA. It keeps one state per 64-token chunk and recomputes inside the chunk; finite-difference tests cover the scan inputs, `conv1d`, gate, beta, `A_log`, and `dt_bias` on CPU and Metal.
-- **Fits on a laptop.** Base weights stay `BF16` and frozen (vision tower included); adapters and AdamW state are `F32`. Layers are checkpointed, so only one layer's graph is alive, and frozen projections pass gradients to their inputs without building weight-sized gradients.
+- **Fits on a laptop.** Base weights stay `BF16` and frozen (vision tower included); adapters and optimizer state are `F32` (two AdamW moments, or one Muon momentum). Layers are checkpointed, so only one layer's graph is alive, and frozen projections pass gradients to their inputs without building weight-sized gradients.
 - **Train data only.** Training reads the `fit` rows of [`reports/split-manifest-v2.json`](reports/split-manifest-v2.json) (1,942 samples of ScreenSpot-v2, ScreenSpot-Pro, OSWorld-G, Multimodal-Mind2Web) and refuses anything else; UI-Vision, VenusBench-GD and OmniAct are never trained on. Two losses: cross-entropy over the options of the decision prompt, and yes/no cross-entropy on the zoom-verify prompt for one correct and one wrong candidate crop.
 - **Plain checkpoints.** Every epoch is merged into ordinary `BF16` `model.safetensors` by the copy-on-write writer, checked for `NaN`/`Inf`, and judged on `val`. The Rust and the Python runtime both load the result ([`scripts/check_python_lora_parity.py`](scripts/check_python_lora_parity.py)).
 
@@ -102,7 +104,7 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 
 On an Apple M5 Max (36 GB, 17.2 GB free at the time) the planner chose `lora` for `d3.1-nano` on Metal with an estimated peak of 9.31 GiB for a 1,536-token prompt and a 4K screenshot. With `--memory-budget-gb 9.2` it takes `lora_back` (8.87 GiB), with `8` the tail (3.74 GiB), and with `3.5` nothing fits and it falls back to WSP. `--strategy finetune` or `--strategy wsp` forces one path; `--plan-seq-len` and `--plan-max-image-pixels` plan for a known prompt length and screenshot size.
 
-The layer-LoRA estimate adds up the weights, the adapters with their gradients and AdamW state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
+The layer-LoRA estimate adds up the weights, the adapters with their gradients and optimizer state, the checkpointed layer inputs, one layer's graph, the scan's chunk states, runtime overhead, and the largest screenshot's decode on the CPU. On a GPU the per-pass parts are scaled by candle's buffer pool (power-of-two sizes held until the layer's sync, measured at 2.1x). Peak measured as the process footprint (Metal buffers included) on the M5 Max:
 
 | Run | Device | Longest prompt | Largest screenshot | Estimated | Measured | Error |
 |---|---|---:|---:|---:|---:|---:|
@@ -131,7 +133,13 @@ Against the published v1 the adapters add +13.33 pp in one pass, +4.57 pp with S
 - **The `val` gate rejected them.** `val` macro rose from 87.95% to 88.84%, but the holdout benchmarks fell from 85.94% to 83.85% (OmniAct 95.31% → 78.12%). Publishing anyway would let the confirm split overrule `val`.
 - **Part of the gain ignores the instruction.** Given another item's instruction (one pass), the adapters still pick the right box 37.52% of the time, against 21.43% for the base and 21.14% for v1 (+16.09 pp over the base, p ≈ 3e-24), on every benchmark. On the holdout benchmarks Shortlist is 81.11% against the base's 81.33%.
 
-The checkpoint is a plain `BF16` merge that both runtimes load (Python and Rust agree within `6.4e-5`). A next run needs a loss that forbids gains on swapped instructions, as the WSP pointer has, and must pass the `val` gate before confirm decides publication.
+The checkpoint is a plain `BF16` merge that both runtimes load (Python and Rust agree within `6.4e-5`).
+
+Merging that same epoch at a lower scale does not remove the shortcut. On `val` (448 items) Shortlist moves from 87.72% to 90.62% at scale 0.25, 92.41% at 0.5 and 90.18% at 0.75, and the holdout moves from 85.94% to 89.06%, 90.62% and 87.50%. Swapped-instruction accuracy moves from 23.21% to 29.69%, 35.71% and 42.19% (exact McNemar p = 9.0e-6, 2.3e-12 and 1.1e-17). Each scale fails the shortcut check. None is published, and confirm was not run on those merges. Per-sample outcomes are in [`reports/lora-v2-predictions.jsonl`](reports/lora-v2-predictions.jsonl); the decision is in [`reports/lora-v2-report.json`](reports/lora-v2-report.json).
+
+A 90-step run of the swapped-instruction penalty (weight 4, learning rate 1e-4, merge scale 1) was judged on that same `val` split. Shortlist moved from 87.72% to 88.84% and the holdout stayed at 85.94%, so the `val` gate adopted it. Against the base the Shortlist difference is 14 wins and 9 losses (exact McNemar p = 0.405). Swapped-instruction accuracy moved from 23.21% to 23.88% (p = 0.701), so the shortcut check passed. Confirm was not run, and this checkpoint is not published.
+
+The training loss can now penalize a swapped instruction when the original answer becomes more likely than it was under the base model. A checkpoint from that loss is published only when the `val` gate adopts it, the shortcut check passes, and confirm Shortlist is higher than the published v1 at p < 0.05 with neither other procedure significantly worse.
 
 ### What the weight edit adds
 
@@ -277,7 +285,7 @@ cargo test --workspace
 | Linux x86_64 | CI (`ubuntu-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
 | Windows x86_64 | CI (`windows-latest`) | – | Code and tests written; **not compiled or run** (no NVIDIA toolchain here) |
 
-CI runs the CPU training tests on every push: device fallback, Gated DeltaNet backward, training-path parity and LoRA gradients, LoRA train/merge/gate on tiny `sicu-testkit` checkpoints, and the planner's step-down ladder. `--device auto` picks CUDA, then Metal (`BF16`, or `F32` on Apple GPUs without `BF16`), then CPU, and logs why.
+CI runs the CPU training tests on every push: device fallback, Gated DeltaNet backward, training-path parity and LoRA gradients, LoRA train/merge/gate on tiny `sicu-testkit` checkpoints, the planner's step-down ladder, Muon updates, and a Muon layer-LoRA run on a tiny checkpoint. `--device auto` picks CUDA, then Metal (`BF16`, or `F32` on Apple GPUs without `BF16`), then CPU, and logs why.
 
 ### 2. Run `bench_eval`, `tune`, and `model_publish`
 
@@ -428,7 +436,7 @@ The accelerator path turns itself on when the GPU is in family Apple10, supports
 | Decision on a new screen, shortlist verification | 1,060 ms | 690 ms | **1.54x** |
 | Peak memory, train step | 5,823 MB | 6,091 MB | +5% |
 
-Each kind of product takes the faster side, from the same report (`matmul.per_op_table`, set in `prefers_accel`): text projections (2.29x), full attention (1.46x) and vision projections (2.06x) run on the accelerators; the F32 products (LoRA 0.88x, the Gated DeltaNet chunk products 0.84x, the LoRA merge 0.76x) are not faster there and stay on the existing path. Training also switches the Gated DeltaNet scan to a chunked matrix form whose backward pass is faster; forward-only passes keep the sequential kernel, which is faster there.
+Each kind of product takes the faster side, from the same report (`matmul.per_op_table`, set in `prefers_accel`): text projections (2.29x), full attention (1.46x) and vision projections (2.06x) run on the accelerators; the F32 products (LoRA 0.88x, the Gated DeltaNet chunk products 0.84x, the LoRA merge 0.76x) are not faster there and stay on the existing path. Muon's batched 16×16 products were slower there too in one short run (0.036 ms on the accelerators, 0.024 ms on the standard path) and stay off them. Training also switches the Gated DeltaNet scan to a chunked matrix form whose backward pass is faster; forward-only passes keep the sequential kernel, which is faster there.
 
 ```bash
 ./target/release/sicu neural_accel_bench --model-dir /path/to/d3.1-nano   # writes reports/m5-neural-accel-bench.json
@@ -438,7 +446,7 @@ Each kind of product takes the faster side, from the same report (`matmul.per_op
 
 ## Limits
 
-- **The one real multi-layer LoRA run is not published.** Its epoch failed the `val` holdout check and raised accuracy on swapped instructions by 16 pp (see [Benchmark Results](#multi-layer-lora-measured-not-published)). It ran one epoch at one learning rate; no wider search was done.
+- **The multi-layer LoRA checkpoints measured so far are not published.** The full epoch failed the `val` holdout check and raised swapped-instruction accuracy by 16 pp. Merge scales 0.25, 0.5 and 0.75 of that epoch keep the holdout and still raise swapped-instruction accuracy (see [Benchmark Results](#multi-layer-lora-measured-not-published)). A 90-step run with the swapped-instruction penalty (weight 4, learning rate 1e-4) passed the `val` gate and the shortcut check. Confirm was not run, so nothing from these runs is published.
 - **The vision encoder is never trained.** Layer LoRA adapts the 24 text layers; the tail modes train the last layer's MLP, the final norm and the readout.
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
 - **BF16 decisions differ slightly between paths.** The accelerator and candle sum in different orders, so on d3.1-nano option probabilities differed by up to 0.016 in one pass and 0.34 with shortlist verification, where the two paths can verify different candidates. Both paths picked the same option in all 16 benchmark decisions of each kind. The standard path is itself 0.002 to 0.03 from an F32 reference in one pass. Tests require the same choice and no loss of accuracy against F32, not identical numbers.
@@ -497,7 +505,8 @@ python3 scripts/build_desktop_v1_report.py
 
 ## Roadmap (Phase 2)
 
-- **Instruction-faithful LoRA**: a swapped-instruction hinge in the loss and holdout-aware epoch selection, so the gains measured above pass the `val` gate and the shortcut check before they replace v1.
+- **Windows and Linux live windows**: the drivers compile and answer `diagnose`. A live window is not pressed until that path is confirmed on a runner.
+- **Instruction-faithful LoRA**: the swapped-instruction penalty is in the trainer. A checkpoint replaces v1 only after the `val` gate, the shortcut check, and a confirm gain on Shortlist.
 - **Continuous local self-improvement**: `tune_run` still does not train on `cu_record_trace`. A schedule that does is later work.
 
 ---

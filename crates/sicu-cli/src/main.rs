@@ -15,7 +15,10 @@ use sicu_core::prompt::DecisionQuestion;
 use sicu_core::types::{
     AccuracyGateSummary, BenchmarkId, DatasetSplit, TuneReport, TUNE_REPORT_SCHEMA,
 };
-use sicu_engine::{DecisionEngine, DeviceChoice, EngineOptions, ImageProfile};
+use sicu_engine::{
+    DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, MuonConfig, OptimizerConfig,
+    OptimizerKind,
+};
 use sicu_publish::{publish_checkpoint, PublishOptions};
 use sicu_tune::{
     apply_recipe_cow, inspect_safetensors, plan_for, AgentBackend, FinetuneConfig, Strategy,
@@ -193,6 +196,56 @@ enum Commands {
         /// Layer LoRA: also write every epoch's adapters to DIR/epoch-N.json (a `tune_apply` recipe)
         #[arg(long)]
         lora_save_epochs: Option<PathBuf>,
+        /// Layer LoRA: weight of the penalty when the right answer gets more likely than in the
+        /// base model under another sample's instruction (0 turns it off)
+        #[arg(long, default_value_t = 0.0)]
+        swapped_weight: f32,
+        /// Layer LoRA: keep the base model's probabilities on the swapped prompts in this file
+        #[arg(long)]
+        swapped_cache: Option<PathBuf>,
+        /// Layer LoRA: checkpoints per epoch, evenly spaced, each judged on val
+        #[arg(long, default_value_t = 1)]
+        checkpoints_per_epoch: usize,
+        /// Layer LoRA: stop after this many optimizer steps (trial runs)
+        #[arg(long)]
+        max_steps: Option<usize>,
+        /// Judge these layer-LoRA recipes (comma-separated, from --lora-save-epochs) instead of
+        /// training
+        #[arg(long, value_delimiter = ',')]
+        lora_recipes: Vec<PathBuf>,
+        /// Layer LoRA: merge scales to judge for every checkpoint (comma-separated)
+        #[arg(long, value_delimiter = ',', default_value = "1")]
+        merge_scales: Vec<f32>,
+        /// Layer LoRA: size of the final evaluation. The swapped-instruction check on val also
+        /// fails when its rates would be significant on this many samples
+        #[arg(long, default_value_t = 0)]
+        shortcut_final_pairs: usize,
+        /// Layer LoRA: keep the training state here and continue from it when the same run is
+        /// started again (needs --lora-save-epochs)
+        #[arg(long)]
+        lora_resume: Option<PathBuf>,
+        /// Layer LoRA: save the state and stop at this step (start again to continue)
+        #[arg(long, requires = "lora_resume")]
+        pause_at: Option<usize>,
+        /// Keep val results in this directory and reuse them
+        #[arg(long)]
+        val_cache: Option<PathBuf>,
+        /// Layer LoRA: optimizer of the adapters. muon orthogonalizes the momentum of each factor;
+        /// the tail modes always use adamw
+        #[arg(long, default_value = "adamw", value_parser = OptimizerKind::NAMES)]
+        optimizer: String,
+        /// Muon: momentum
+        #[arg(long, default_value_t = MuonConfig::default().momentum)]
+        muon_momentum: f64,
+        /// Muon: use plain momentum instead of Nesterov's
+        #[arg(long)]
+        muon_no_nesterov: bool,
+        /// Muon: Newton-Schulz iterations
+        #[arg(long, default_value_t = MuonConfig::default().ns_steps)]
+        muon_ns_steps: usize,
+        /// Muon: decoupled weight decay
+        #[arg(long, default_value_t = MuonConfig::default().weight_decay)]
+        muon_weight_decay: f64,
         /// Skip the final single-shot test evaluation (evaluate later, e.g. with confirm_eval)
         #[arg(long)]
         no_test: bool,
@@ -333,6 +386,9 @@ enum Commands {
         /// Arm groups to run: heur, base, v1, wsp, vlx, lora. Each model group needs its directory.
         #[arg(long, default_value = "heur,base,v1,wsp,vlx")]
         models: String,
+        /// Run only the arms ending in these procedures: single, short, full, swapped (default: all)
+        #[arg(long)]
+        procedures: Option<String>,
         #[arg(long, default_value = "data/benchmarks_v2")]
         data_root: PathBuf,
         #[arg(long)]
@@ -580,6 +636,18 @@ fn confirm_arms_for(models: &[&str]) -> Result<Vec<&'static str>> {
         arms.extend(model_arms.iter().map(|(arm, _)| *arm));
     }
     Ok(arms)
+}
+
+/// Suffixes (`_single`, ...) of the procedures in a comma-separated list.
+fn parse_procedures(list: &str) -> Result<Vec<String>> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| match p {
+            "single" | "short" | "full" | "swapped" => Ok(format!("_{p}")),
+            _ => anyhow::bail!("unknown procedure '{p}' (single, short, full, swapped)"),
+        })
+        .collect()
 }
 
 /// Load `wsp_probe` output, either the final JSON object or the resumable JSONL journal.
@@ -842,6 +910,7 @@ fn main() -> Result<()> {
                 zoom_early_exit,
                 zoom_verify_cap,
                 allow_missing_images,
+                swap_instructions: false,
             };
             preflight(&data_root, &bench_list, &eval_cfg)?;
             let opts = EngineOptions {
@@ -907,6 +976,21 @@ fn main() -> Result<()> {
             split_manifest,
             max_train_samples,
             lora_save_epochs,
+            swapped_weight,
+            swapped_cache,
+            checkpoints_per_epoch,
+            max_steps,
+            lora_recipes,
+            merge_scales,
+            shortcut_final_pairs,
+            lora_resume,
+            pause_at,
+            val_cache,
+            optimizer,
+            muon_momentum,
+            muon_no_nesterov,
+            muon_ns_steps,
+            muon_weight_decay,
             no_test,
             benchmarks,
         } => {
@@ -925,11 +1009,29 @@ fn main() -> Result<()> {
                 split_manifest,
                 max_samples_per_benchmark: max_train_samples,
                 save_epochs_dir: lora_save_epochs,
+                swapped_weight,
+                swapped_cache,
+                checkpoints_per_epoch,
+                max_steps,
+                resume_dir: lora_resume,
+                pause_at,
+                optimizer: match OptimizerKind::from_str_name(&optimizer)? {
+                    OptimizerKind::Muon => OptimizerConfig::Muon(MuonConfig {
+                        momentum: muon_momentum,
+                        nesterov: !muon_no_nesterov,
+                        ns_steps: muon_ns_steps,
+                        weight_decay: muon_weight_decay,
+                        ..MuonConfig::default()
+                    }),
+                    kind => kind.config(),
+                },
                 ..Default::default()
             };
             if let Some(m) = lora_modules {
                 layer.modules = m.split(',').map(|s| s.trim().to_string()).collect();
             }
+            // Before the baseline evaluation, not after it.
+            layer.optimizer.validate()?;
             let cfg = TuneConfig {
                 strategy: Strategy::from_str_name(&strategy)?,
                 seed,
@@ -967,6 +1069,10 @@ fn main() -> Result<()> {
                     Some(spec) => parse_benchmark_list(spec)?,
                     None => BenchmarkId::ALL.to_vec(),
                 },
+                lora_recipes,
+                merge_scales,
+                shortcut_final_pairs,
+                val_cache_dir: val_cache,
             };
             if dry_run {
                 let plan = plan_for(&base_model_dir, &cfg)?;
@@ -1066,6 +1172,9 @@ fn main() -> Result<()> {
                 "finetune_tensors": updated_tensors,
                 "layer_lora": run.layer_lora,
                 "layer_lora_epoch": run.layer_lora_epoch,
+                "layer_lora_candidate": run.layer_lora_candidate,
+                "lora_recipes": cfg.lora_recipes,
+                "merge_scales": cfg.merge_scales,
             });
             let report = TuneReport {
                 schema_version: TUNE_REPORT_SCHEMA.to_string(),
@@ -1083,7 +1192,12 @@ fn main() -> Result<()> {
                 d3_baseline_val: Some(run.baseline_val_summary),
                 tuned_train: run.final_train_summary,
                 tuned_val: Some(run.final_val_summary),
-                split_manifest_path: Some("reports/split-manifest.json".to_string()),
+                split_manifest_path: cfg
+                    .finetune
+                    .layer
+                    .split_manifest
+                    .as_ref()
+                    .map(|p| p.display().to_string()),
                 test_margin_vs_best_baseline_pp: margin_pp,
                 test_relative_margin_pct: rel_margin_pct,
                 test_paired_comparisons,
@@ -1167,6 +1281,7 @@ fn main() -> Result<()> {
                 zoom_early_exit: 0.90,
                 zoom_verify_cap: f32::INFINITY,
                 allow_missing_images,
+                swap_instructions: false,
             };
             preflight(&data_root, &bench_list, &eval_cfg)?;
             let engine = DecisionEngine::load(&model_dir, opts)?;
@@ -1381,6 +1496,7 @@ fn main() -> Result<()> {
             vlx_model_dir,
             lora_model_dir,
             models,
+            procedures,
             data_root,
             benchmarks,
             eval_split,
@@ -1406,7 +1522,11 @@ fn main() -> Result<()> {
                 .map(str::trim)
                 .filter(|m| !m.is_empty())
                 .collect();
-            let confirm_arms = confirm_arms_for(&groups)?;
+            let mut confirm_arms = confirm_arms_for(&groups)?;
+            if let Some(list) = &procedures {
+                let wanted = parse_procedures(list)?;
+                confirm_arms.retain(|arm| wanted.iter().any(|p| arm.ends_with(p)));
+            }
             let model_dirs: Vec<(&str, &PathBuf)> = groups
                 .iter()
                 .filter(|m| **m != "heur")
@@ -1443,6 +1563,7 @@ fn main() -> Result<()> {
                 zoom_early_exit,
                 zoom_verify_cap,
                 allow_missing_images: false,
+                swap_instructions: false,
             };
             let short_cfg = EvalConfig {
                 grounding_mode: GroundingMode::ZoomShortlist,
@@ -1549,7 +1670,9 @@ fn main() -> Result<()> {
                         continue;
                     };
                     let needed = chunk.iter().any(|(_, s, _)| {
-                        arms.iter().any(|(arm, _)| confirm_missing(&done, s, arm))
+                        arms.iter().any(|(arm, _)| {
+                            confirm_arms.contains(arm) && confirm_missing(&done, s, arm)
+                        })
                     });
                     if !needed {
                         continue;
@@ -1562,7 +1685,7 @@ fn main() -> Result<()> {
                     for (ds_idx, sample, swapped) in chunk {
                         let base_dir = &datasets[*ds_idx].base_dir;
                         for (arm, proc) in arms.iter() {
-                            if !confirm_missing(&done, sample, arm) {
+                            if !confirm_arms.contains(arm) || !confirm_missing(&done, sample, arm) {
                                 continue;
                             }
                             let (s, cfg) = match proc {
