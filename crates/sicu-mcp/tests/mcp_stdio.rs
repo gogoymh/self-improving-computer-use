@@ -820,3 +820,25 @@ fn local_trace_learning() {
     assert_eq!(c.call("tune_run", cfg)["status"], "insufficient_examples");
     c.finish();
 }
+
+#[test]
+fn locate_experimental_budgets_are_diagnostic_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let shot = dir.path().join("screen.png");
+    write_screen(
+        &shot,
+        400,
+        300,
+        &[[20, 20, 80, 50], [230, 210, 280, 230], [30, 180, 80, 200]],
+    );
+    let mut c = Client::start(&dir.path().join("demo"), &["--demo"]);
+    let args = json!({"image_path":shot,"instruction":"Click OK","proposal_strategy":"tile","proposal_budget":2});
+    let out = c.call("cu_locate", args.clone());
+    assert_eq!(out["proposals"], 2);
+    assert_eq!(out["act"], false);
+    assert_eq!(out["diagnostic"], true);
+    let mut bad = args;
+    bad["proposal_budget"] = json!(49);
+    assert!(c.try_call("cu_locate", bad).is_err());
+    c.finish();
+}
