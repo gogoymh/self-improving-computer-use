@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import os
+import shutil
+import tempfile
 from pathlib import Path
 import subprocess
 
@@ -13,11 +16,34 @@ from check_bbox_splits import verify_data
 from run_bbox_blind import atomic_new, run, sha
 
 
+def archive_reference(source, destination, expected):
+    """Keep independently copied reference bytes after the mission worktree is recycled."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not destination.exists():
+        with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+            candidate = Path(staging) / source.name
+            shutil.copyfile(source, candidate)
+            if sha(candidate) != expected:
+                raise ValueError("reference payload changed before archival")
+            try:
+                os.link(candidate, destination)
+            except FileExistsError:
+                pass
+    if sha(destination) != expected:
+        raise ValueError("archived reference differs from the frozen payload")
+    return destination.resolve()
+
+
 def lock_test(cache, report):
     verify_data(report)
     selected = verify_training(report)["winner"]
     spec = json.loads((report / "development-lock.json").read_bytes())
     data = fix_test_size(cache, report, selected)
+    reference = cache / "reference"
+    selector = reference / ("selector-" + spec["selector_fingerprint"])
+    for name, digest in spec["selector_files"].items():
+        archive_reference(Path(spec["selector_dir"]) / name, selector / name, digest)
+    spec["selector_dir"] = str(selector.resolve())
     arms = {}
     for arm, path in [
         (
@@ -27,7 +53,10 @@ def lock_test(cache, report):
         ("initial", Path("target/wcd87/initial.safetensors")),
         ("tuned", Path("artifacts/screen-bbox-v1/model.safetensors")),
     ]:
-        arms[arm] = dict(source="bbox", checkpoint=str(path.resolve()), sha256=sha(path))
+        digest = sha(path)
+        if arm != "selected_detector":
+            path = archive_reference(path, reference / arm / (digest + ".safetensors"), digest)
+        arms[arm] = dict(source="bbox", checkpoint=str(path.resolve()), sha256=digest)
     arms.update(tile=dict(source="tile"), screen=dict(source="screen"))
     keys = (
         "binary",
