@@ -1,0 +1,109 @@
+{
+  "arms": {
+    "initial": {
+      "checkpoint": "/Users/minhyeong/Preconquer/archive/wcd90-sources/reference/initial/b9089d92dfb69b8c0c303bd49a3c63ef086a01fda0124a07a42e5e15dc18fc3a.safetensors",
+      "sha256": "b9089d92dfb69b8c0c303bd49a3c63ef086a01fda0124a07a42e5e15dc18fc3a",
+      "source": "bbox"
+    },
+    "screen": {
+      "source": "screen"
+    },
+    "selected_detector": {
+      "checkpoint": "/Users/minhyeong/Preconquer/archive/wcd90-sources/runs/B-87/10000/model.safetensors",
+      "sha256": "5ad6f7e5e072245330f106c1c6158a61b5950c2e7cdef5e5c4ec26617dbb56d9",
+      "source": "bbox"
+    },
+    "tile": {
+      "source": "tile"
+    },
+    "tuned": {
+      "checkpoint": "/Users/minhyeong/Preconquer/archive/wcd90-sources/reference/tuned/fe56a324455acaeea727da7d3b6dbf52abe7a08c4666f7adce03f3d8bc9ba83f.safetensors",
+      "sha256": "fe56a324455acaeea727da7d3b6dbf52abe7a08c4666f7adce03f3d8bc9ba83f",
+      "source": "bbox"
+    }
+  },
+  "binary": "/Users/minhyeong/Preconquer/archive/wcd90-sources/runs/bbox-evaluate-831b27e79cfaf77e6b805ec9435365fd3323060a9ba09dc0b3e56da1f3f8434b",
+  "binary_sha256": "831b27e79cfaf77e6b805ec9435365fd3323060a9ba09dc0b3e56da1f3f8434b",
+  "bootstrap_seed": 87,
+  "candidate_limit": 48,
+  "environment": {
+    "build": "25G342",
+    "cpu": "Apple M5 Max",
+    "english_data": "/opt/homebrew/Cellar/tesseract/5.5.4/share/tessdata/eng.traineddata",
+    "english_sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+    "memory_bytes": 38654705664,
+    "ocr_threads": 1,
+    "os": "26.7.3",
+    "tessdata_prefix": null,
+    "tesseract": "/opt/homebrew/Cellar/tesseract/5.5.4/bin/tesseract",
+    "tesseract_sha256": "a8ddcf82f5cd062d4df7afbbd46f79883ee9a9ba00f7b56d3efc110a75bddf09",
+    "tesseract_version": "tesseract 5.5.4",
+    "threads": 4
+  },
+  "extraction_sha256": {
+    "bbox_evaluation_admission.py": "a27e72b1fd59c1fecf83a2b1c50baf02bb26ea7b6cfca9f69a3a0afe9dee6896",
+    "extend_bbox_power_reserve.py": "420edbe3d292ff4e014bf76e4d0893f9c197aa8c07bfb717adc88adea743d6cf",
+    "partition_bbox_screens.py": "98e7420d364066b9d5ab7e8e322ff609987a87d408e629865a2d6912244673a0",
+    "prepare_bbox_evaluation.py": "f96727f96be202a9dd8ff22704e6b02d1ca8b011523d0ce5b5a83564f4c0fc62",
+    "prepare_bbox_history.py": "5f3d7e34404e7a016dbd85462d22be21c7c09318f90910ca9be2c5bf5067dd7b",
+    "prepare_bbox_reserve.py": "dbff5e3e4b5a5e3301f7a76a234ef54beec75ef2a86060a8195c1bc5d696f834",
+    "prepare_bbox_training.py": "be68c4577815418da60ededbaf16212297bc71aa9e6016a75525e4c0adef432d",
+    "review_bbox_background.py": "88d157ea6fd84f69c3e2ea00a30e612e8137416eeb81b74fc628cd3dd88a1e6c"
+  },
+  "git_head": "15e6b438e488b1605d623724217de57af2cf2e04",
+  "inputs_sha256": "a205a450d307b65002a871426bd0664882c78d4e5eb9b5b84b3525f31b2d8865",
+  "measurement_order": [
+    "initial",
+    "tile",
+    "screen",
+    "tuned",
+    "selected_detector"
+  ],
+  "plan_sha256": "79d2a7013b9a09813a956f897cd3329b72e2d1782841efbc440cc532eb257319",
+  "power": {
+    "design_effect": 10.322851808452176,
+    "development_discordance": 0.3433333333333333,
+    "frozen_groups": 108,
+    "frozen_screens": 1664,
+    "icc": 0.07000805719188609,
+    "independent_item_target": 1078,
+    "powered": false,
+    "required_groups": 723,
+    "required_screens": 11129
+  },
+  "powered": false,
+  "private_inputs_sha256": "6579e3bfc76a94f503bbf2e48e63bf3eb5406386b7442ac4df0270a473dff7bb",
+  "repetitions": 10000,
+  "scorer_hashes": {
+    "bbox_frozen.py": "dfb92780e671eee157793730532b36f1d269046f4fc8ed1c645b540ea8f9caec",
+    "bbox_isolation.py": "5e2680a973d9139f26fe235720f1bba7fe843f2dc42b7bbb571515eeb6d57247",
+    "bbox_metrics.py": "2a03575bfd9b8199ddf6be54167897aeaa29bce84f52294c3e1f74fd5ebf6731",
+    "bbox_paired.py": "d0239ee2180c51eb15b6d17eedb166c67f7a0a0c68c1a31acc7796d1427a5594",
+    "run_bbox_blind.py": "cce4a7c17f9c50a2e6514a2744e032c248817020fe42fb24e2f339bbce1cb79e"
+  },
+  "selector_dir": "/Users/minhyeong/Preconquer/archive/wcd90-sources/reference/selector-124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+  "selector_files": {
+    "config.json": "fc28f2b3e4d92e6712d85c88ac1162c7809b9c22ce0ca0bb140f8dc81c897cbc",
+    "decision_config.json": "16ec2c9cff76ad82f7f0ac835ffa668105f7a7fa949149e92d58c77c5416eb95",
+    "model.safetensors": "e992248e559f069ea77bd6da43c6ba45db78570f52835bf388e3c740f9498e77",
+    "preprocessor_config.json": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+    "readout.safetensors": "b7a500ca640cbb6d4b9a8862f9ccf5e4aa64f1d2169b9dc6b7fee3dbb4a8d971",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "tokenizer_config.json": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c"
+  },
+  "selector_fingerprint": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+  "shortlist_limit": 8,
+  "threads": 4,
+  "training_sha256": "7eb8bb70881d1cc7e9ad2866de2b79dd1ecffb9f31a2dcea31ce358db32a6a64",
+  "truth_sha256": "3ed367a451bc8ef2dcbdfd4f791e8d7329b9b647e5f11b52c5192aff2bd11637",
+  "warmup": {
+    "id": "000000000000000000000000",
+    "image": "/Users/minhyeong/Preconquer/archive/wcd90-sources/pilot/8de3facd89230f460f97034f2ef7def03661173580ff8574dd059e666514be59.png",
+    "instruction": "Select the first link"
+  },
+  "warmup_sha256": "6897e36a95161b30a4ba44c0ee259926447bebba2d0b3286390146480762ee9b",
+  "winner": [
+    "B",
+    87
+  ]
+}
