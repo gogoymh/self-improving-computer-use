@@ -24,30 +24,8 @@ FILES = {
 }
 # Each conjunction identifies a navigation layout whose header and wordmark were
 # reviewed in the original screenshots. Generic framework roots alone are insufficient.
-HEADERS = {
-    "ebay.com": ["gh-eb-My", "gh-cat"],
-    "nytimes.com": ["desktop-sections-button", "app"],
-    "theguardian.com": ["bannerandheader"],
-    "arxiv.org": ["support-ack", "header"],
-    "bodybuilding.com": ["BbHeader"],
-    "toptal.com": ["navbar-actions-toolbar", "page-root"],
-    "consumerreports.org": ["g-nav-new-container", "navbarCollapse"],
-    "microsoft.com": ["wcpConsentBannerCtrl", "uhfLogo"],
-    "academia.edu": ["nav_log_in", "main-header-container"],
-    "khanacademy.org": ["top-header-container", "login-or-signup"],
-    "futurelearn.com": ["fl-canvas", "sale-terms-and-conditions-link"],
-    "deviantart.com": ["site-header-submit-button", "app-root-0"],
-    "trello.com": ["BXP-APP", "skip-target"],
-    "reutersagency.com": ["menu-item-204877", "et-secondary-nav"],
-    "hubspot.com": ["hsg-nav__logo", "hs-eu-policy-wording"],
-    "codecademy.com": ["menu-containerCommunity", "branded-banner"],
-    "edx.org": ["sitewide-banner", "nav-search-desktop-search-submit"],
-    "flexjobs.com": ["search-loc-wrapper", "nav-main"],
-    "mdlive.com": ["block-mdlive-main-menu", "block-headerbuttons"],
-    "dropbox.com": ["arbor-nav-menu-button0", "arbor-nav-menu-button2"],
-    "slack.com": ["enterprise", "solutions", "features", "pricing", "resources"],
-    "bbc.com": ["bbccookies-settings", "orb-header"],
-}
+REVIEW = Path(__file__).resolve().parents[1] / "reports/wcd90/supplemental-headers.json"
+HEADERS = {site: entry["header_roots"] for site, entry in json.loads(REVIEW.read_bytes()).items()}
 ENGLISH = re.compile(
     r"\b(the|for|to|of|in|and|your|my|more|all|search|view|show|next|save|open|add|select|sign|account|home|menu|new|back|buy|about|contact)\b",
     re.I,
@@ -140,11 +118,28 @@ def prepare(cache, splits):
                 if not site:
                     counts["unknown_header_or_language"] += 1
                     continue
-                groups[site].append((rank(key), key, split, row, box))
+                target = row["actions_label"][0]["element"]["id"]
+                xpath = next((e["xpath"] for e in r["elements"] if e["uid"] == target), "")
+                tags = re.findall(r"/([A-Z]+)(?:\[|/|$)", xpath.upper())
+                role = next(
+                    (
+                        {
+                            "A": "link",
+                            "BUTTON": "button",
+                            "INPUT": "input",
+                            "SELECT": "select",
+                            "IMG": "image",
+                        }[tag]
+                        for tag in reversed(tags)
+                        if tag in {"A", "BUTTON", "INPUT", "SELECT", "IMG"}
+                    ),
+                    "clickable",
+                )
+                groups[site].append((rank(key), key, split, row, box, role))
     wanted = {
-        k: (site, split, r, b)
+        k: (site, split, r, b, role)
         for site, g in groups.items()
-        for _, k, split, r, b in sorted(g, key=lambda v: v[0])[:240]
+        for _, k, split, r, b, role in sorted(g, key=lambda v: v[0])[:240]
     }
     records = []
     for split in splits:
@@ -155,7 +150,7 @@ def prepare(cache, splits):
                 key = r["__index_level_0__"]
                 if key not in wanted or wanted[key][1] != split:
                     continue
-                site, _, row, box = wanted.pop(key)
+                site, _, row, box, role = wanted.pop(key)
                 raw = base64.b64decode(r["base64"], validate=True)
                 with Image.open(BytesIO(raw)) as src:
                     if src.size != (row["image_size"]["width"], row["image_size"]["height"]):
@@ -176,7 +171,7 @@ def prepare(cache, splits):
                         dataset="guiact",
                         site=site,
                         instruction=row["question"],
-                        role="clickable",
+                        role=role,
                         bbox=box,
                         width=im.width,
                         height=im.height,

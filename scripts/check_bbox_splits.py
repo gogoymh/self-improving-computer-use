@@ -215,6 +215,7 @@ def verify_data(report):
     ):
         raise ValueError("missing reviewed background evidence")
     checked_bytes(report / "source-audit.json", lock["sources_sha256"])
+    checked_bytes(report / "supplemental-headers.json", lock["site_review_sha256"])
     checked_bytes(archive / "partition-audit.json", lock["partition_sha256"])
     sample = json.loads(
         checked_bytes(archive / "training/review-sample.json", lock["random_sample_sha256"])

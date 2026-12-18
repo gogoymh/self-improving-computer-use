@@ -1,0 +1,366 @@
+{
+  "academia.edu": {
+    "header_roots": [
+      "nav_log_in",
+      "main-header-container"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "6a0cac98-e1ad-4a4e-83d4-2bd2c29bece1"
+  },
+  "arxiv.org": {
+    "header_roots": [
+      "support-ack",
+      "header"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "1aa39fe8-40bf-441d-a06e-e8fc0fef9a29"
+  },
+  "atlassian.com": {
+    "header_roots": [
+      "confluence",
+      "imkt-jsx--529f8848"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "4171f24e-f365-4378-9637-5e2f21c6563f"
+  },
+  "bbc.com": {
+    "header_roots": [
+      "bbccookies-settings",
+      "orb-header"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "cd87c484-307b-4cf8-8751-c68e728b5893"
+  },
+  "bodybuilding.com": {
+    "header_roots": [
+      "BbHeader"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "f2bd3181-9c2f-4cc5-9313-570934ff3a15"
+  },
+  "capitalone.com": {
+    "header_roots": [
+      "card",
+      "bank",
+      "auto",
+      "businessOOF"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "eb98be7a-6162-453e-ba63-1ba8781aa683"
+  },
+  "codecademy.com": {
+    "header_roots": [
+      "menu-containerCommunity",
+      "branded-banner"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "58fe8c64-bd1e-44db-86df-b817b8aebfab"
+  },
+  "consumerreports.org": {
+    "header_roots": [
+      "g-nav-new-container",
+      "navbarCollapse"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "2b8feae8-c7cc-49d6-ab4c-eaa2ef3b2850"
+  },
+  "deviantart.com": {
+    "header_roots": [
+      "site-header-submit-button",
+      "app-root-0"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "f24029ca-9f5e-4ef0-a29d-c0de6016599b"
+  },
+  "dropbox.com": {
+    "header_roots": [
+      "arbor-nav-menu-button0",
+      "arbor-nav-menu-button2"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "0f343de5-8dcd-4768-b119-05de11bb61f3"
+  },
+  "ebay.com": {
+    "header_roots": [
+      "gh-eb-My",
+      "gh-cat"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "37787211-5a3e-467a-8fad-c0a0c6a61cd8"
+  },
+  "ecobee.com": {
+    "header_roots": [
+      "gatsby-focus-wrapper",
+      "main-nav-menus",
+      "maincontent",
+      "breadcrumb-links"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "540bd18c-0b5f-4cc3-97e9-8c1f2ac9c3e7"
+  },
+  "edx.org": {
+    "header_roots": [
+      "sitewide-banner",
+      "nav-search-desktop-search-submit"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "9283d05c-e4e4-4f52-b91b-ef42e2eae180"
+  },
+  "electionbuddy.com": {
+    "header_roots": [
+      "menu-item-42",
+      "menu-item-2207",
+      "menu-item-54",
+      "menu-item-1426"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "749b3f7f-c7bc-4f1d-98eb-1d0090283e0e"
+  },
+  "flexjobs.com": {
+    "header_roots": [
+      "search-loc-wrapper",
+      "nav-main"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "6a092379-e4f1-42c8-b9cb-e40c65c5ffad"
+  },
+  "foxnews.com": {
+    "header_roots": [
+      "wrapper",
+      "main-nav",
+      "account"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "f9a5df57-fd9b-48fb-8f18-0099949e1809"
+  },
+  "freelancer.com": {
+    "header_roots": [
+      "nav-home",
+      "nav-how-it-works",
+      "nav-browse-jobs",
+      "header-post-project"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "2dff3cad-36d7-4a4d-a283-ad7399069d97"
+  },
+  "futurelearn.com": {
+    "header_roots": [
+      "fl-canvas",
+      "sale-terms-and-conditions-link"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "70629704-a817-4be6-9c7c-c0731d0e7004"
+  },
+  "gutenberg.org": {
+    "header_roots": [
+      "main_logo",
+      "menu",
+      "menu-book-search"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "c9f1f088-0708-46f8-a867-5bb167f984bb"
+  },
+  "hsbc.com": {
+    "header_roots": [
+      "nav__wrapper",
+      "HSBC_GDPR_EXPLICIT_COOKIE_CONSENT-label"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "6adaf91d-3f78-4927-9af1-dd92fc4c16c0"
+  },
+  "hubspot.com": {
+    "header_roots": [
+      "hsg-nav__logo",
+      "hs-eu-policy-wording"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "1b91e2b3-7bca-423b-ac4f-f2dcba126b00"
+  },
+  "huffpost.com": {
+    "header_roots": [
+      "masthead",
+      "comments",
+      "nav",
+      "main"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "f623bd9f-c30d-4a8e-ad8b-7cd53eef6df2"
+  },
+  "italki.com": {
+    "header_roots": [
+      "header_container",
+      "popular_language"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "da7760d4-78b6-4a33-8a3b-e4a62c4a972c"
+  },
+  "khanacademy.org": {
+    "header_roots": [
+      "top-header-container",
+      "login-or-signup"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "38673f96-664d-4870-a6cd-d3016105dea1"
+  },
+  "liveauctioneers.com": {
+    "header_roots": [
+      "menu-item-58248",
+      "menu-item-58251",
+      "menu-item-58250",
+      "menu-item-58252"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "45bf6608-5085-4c84-9506-e9cd941a7cd6"
+  },
+  "mdlive.com": {
+    "header_roots": [
+      "block-mdlive-main-menu",
+      "block-headerbuttons"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "a57ffde3-f554-4a95-8947-22c30787d110"
+  },
+  "memrise.com": {
+    "header_roots": [
+      "hs_cos_wrapper_module_167957173395475",
+      "hs_menu_wrapper_module_167957173395475_",
+      "cta_button_6968579_b00e5b22-7d87-48a4-9a8e-b0f6e192e431"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "6be282e5-e7f1-4338-8092-8fcbd2b399ab"
+  },
+  "microsoft.com": {
+    "header_roots": [
+      "wcpConsentBannerCtrl",
+      "uhfLogo"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "b7eecc5f-746e-4c5f-bccd-4f1cf15fb7f0"
+  },
+  "nytimes.com": {
+    "header_roots": [
+      "desktop-sections-button",
+      "app"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "0e93fe9e-3b49-4e2e-b64b-b75659b47d0f"
+  },
+  "pelion.com": {
+    "header_roots": [
+      "header_search_form_opener_2",
+      "menu-item-13350",
+      "menu-item-14908",
+      "Layout--header"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "5869c5b9-b43e-4919-b8c8-ec1cd1a0e0c4"
+  },
+  "qualtrics.com": {
+    "header_roots": [
+      "keyboard-bypass",
+      "content",
+      "qx-menu"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "90e67e2f-16b5-4145-816f-2c570493e698"
+  },
+  "questionpro.com": {
+    "header_roots": [
+      "navbarDropdownMenuLink5",
+      "navbarDropdownMenuLink1"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "668f5a6d-d636-43b3-b9b6-b81b7eb5c92c"
+  },
+  "rakuten.com": {
+    "header_roots": [
+      "h-search",
+      "header-category-menu",
+      "nav-tab8",
+      "nav-tab2"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "d314fbed-54ec-4f2b-a156-40baf9c19008"
+  },
+  "randmcnally.com": {
+    "header_roots": [
+      "jet-mega-menu-item-1663",
+      "jet-mega-menu-item-1664",
+      "jet-mega-menu-item-1662",
+      "jet-mega-menu-item-620"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "3126fa02-d639-414c-87ff-db1f56c99b8b"
+  },
+  "reutersagency.com": {
+    "header_roots": [
+      "menu-item-204877",
+      "et-secondary-nav"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "a0a1012c-f651-433b-92ae-1da685fef257"
+  },
+  "slack.com": {
+    "header_roots": [
+      "enterprise",
+      "solutions",
+      "features",
+      "pricing",
+      "resources"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "7c58f646-3152-4074-98a8-c4da283af996"
+  },
+  "springer.com": {
+    "header_roots": [
+      "identity-account-widget",
+      "eds-i-cart",
+      "ecommerce-header-cart-icon-link"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "7e88c8a5-2ec3-4e03-b589-a5c4cdc31bc0"
+  },
+  "theguardian.com": {
+    "header_roots": [
+      "bannerandheader"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "ec321f96-0e5f-4711-98ca-df9a2b37cb7a"
+  },
+  "toptal.com": {
+    "header_roots": [
+      "navbar-actions-toolbar",
+      "page-root"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "5896b20d-afcb-485e-ab40-298d4293ff83"
+  },
+  "trello.com": {
+    "header_roots": [
+      "BXP-APP",
+      "skip-target"
+    ],
+    "source_file": "web-single_test_images.parquet",
+    "source_id": "f77374b4-669c-4bdf-ab65-3407063262f1"
+  },
+  "ubisoft.com": {
+    "header_roots": [
+      "pn-g",
+      "navigation",
+      "headerNotice",
+      "Layer_1"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "a8d35066-4d52-4649-aca0-84dea8fd1fec"
+  },
+  "youtube.com": {
+    "header_roots": [
+      "logo",
+      "search-icon-legacy",
+      "voice-search-button",
+      "button"
+    ],
+    "source_file": "web-single_train_images.parquet",
+    "source_id": "e948766d-c609-4081-9b34-c2b4209b7463"
+  }
+}

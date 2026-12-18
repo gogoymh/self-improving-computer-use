@@ -87,7 +87,7 @@ The first single-target overfit test predicted a box below the target and failed
 
 ShowUI has 22 sites, including five used in historical evaluation. To increase the number of independent websites before running any development model, the supplemental source is [GUIAct web-single](https://huggingface.co/datasets/yiye2023/GUIAct/tree/9f3341d4670624aa6bf4a6eb71544d1b09961c0e). Its card declares Apache 2.0. Questions and single-click boxes come from the same source image ID. Both native split names refer to the upstream release. Experiment assignment happens after the combined website, pixel and history audit.
 
-The file supplies page elements but omits the website field. The extractor identifies a restricted set of navigation layouts from wordmarks reviewed on original page headers. It excludes unknown layouts and pages without English text. The frozen rule table is in `scripts/prepare_bbox_reserve.py`. The data check independently recomputes the target from absolute pixel coordinates and checks the source's relative coordinates. The evaluation process receives only the anonymized PNG and the original question. Neither source supplies evidence about undisclosed pretraining data.
+The file supplies page elements but omits the website field. The extractor identifies a restricted set of navigation layouts from wordmarks reviewed on original page headers. It excludes unknown layouts and pages without English text. The [reviewed layouts](supplemental-headers.json) record each example image ID, source file and navigation roots. The independent ShowUI-only audit retained 234 screens across two websites after excluding connected historical and training matches. The data check independently recomputes the target from absolute pixel coordinates and checks the source's relative coordinates. The evaluation process receives only the anonymized PNG and the original question. Neither source supplies evidence about undisclosed pretraining data.
 
 ```sh
 base=https://huggingface.co/datasets/yiye2023/GUIAct/resolve/9f3341d4670624aa6bf4a6eb71544d1b09961c0e
@@ -103,7 +103,7 @@ python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
 
 ## Measurement commands
 
-The macOS measurement host uses the public BF16 files under `artifacts/v1`, the committed WCD-87 initialization in the persistent project archive, and the WCD-82 PP-OCRv6 Small detector-only ONNX environment. The CLI trains on CPU and the selector runs on Metal. Use the original pre-inference commits for exact replay. Checkpoint and prediction writers verify existing records on resume.
+The macOS measurement host uses the public BF16 files under `artifacts/v1`, the pinned WCD-87 initialization in the persistent project archive, and the WCD-82 PP-OCRv6 Small detector-only ONNX environment. The CLI trains on CPU and the selector runs on Metal. Use the original pre-inference commits for exact replay. Checkpoint and prediction writers verify existing records on resume.
 
 ```sh
 report=reports/wcd90
