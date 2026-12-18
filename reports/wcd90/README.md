@@ -98,6 +98,7 @@ for part in test train; do
   done
 done
 uv run --no-project --with pyarrow --with pillow python scripts/prepare_bbox_reserve.py "$cache"
+OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 uv run --no-project --with langid==1.1.6 --with pyarrow --with pillow python scripts/bbox_evaluation_admission.py "$cache"
 python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
 ```
 

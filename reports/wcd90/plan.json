@@ -86,7 +86,9 @@
     "exclude": "inverted, empty or off-screen positive boxes; duplicate normalized instructions; non-ASCII or no English UI word for evaluation",
     "coordinate_units": "ScreenParse xywh pixels from upper left; ShowUI normalized xyxy from upper left",
     "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive.",
-    "transparency": "Exclude PNGs whose alpha channel changes visible color; re-encode opaque RGB pixels as lossless PNG without metadata."
+    "transparency": "Exclude PNGs whose alpha channel changes visible color; re-encode opaque RGB pixels as lossless PNG without metadata.",
+    "page_language": "During pre-prediction target review an English source instruction appeared on a Chinese page and another on a Dutch page. Before allocating any evaluation row, apply langid 1.1.6 to distinct native page labels after excluding browser shortcuts, URLs and overly long strings. Require English, >=12 words, >=50 letters/spaces and <=5% code points over U+00FF. Preserve all overlap edges before language filtering.",
+    "visible_crop": "Before partitioning, reject a target less than eight native pixels on either side, or with less than 16 luminance levels between its 2.5th and 97.5th percentiles after a two-pixel border trim. Remaining visually unclear targets get their own development type."
   },
   "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation.",
   "dense_supervision": {

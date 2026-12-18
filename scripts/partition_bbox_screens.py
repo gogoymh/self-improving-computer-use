@@ -28,7 +28,7 @@ class SimilarityIndex:
             self.bands[key].append((aspect, bits, index))
 
 
-def partition(pool, train, history):
+def partition(pool, train, history, admission=None):
     parents = list(range(len(pool)))
 
     def root(i):
@@ -87,7 +87,11 @@ def partition(pool, train, history):
     groups = defaultdict(list)
     seen_pixels = set()
     for i, row in enumerate(pool):
-        if root(i) in blocked or row["rgb_sha256"] in seen_pixels:
+        if (
+            root(i) in blocked
+            or row["rgb_sha256"] in seen_pixels
+            or (admission is not None and admission[row["id"]] != "visible")
+        ):
             continue
         seen_pixels.add(row["rgb_sha256"])
         groups[root(i)].append(row)
@@ -157,7 +161,14 @@ def main(cache, include_reserve=False):
     pool = lines(cache / "evaluation-pool/pool.jsonl")
     if include_reserve:
         pool.extend(lines(cache / "evaluation-pool/guiact.jsonl"))
-    dev, test, audit = partition(pool, train, history)
+    admission = None
+    if include_reserve:
+        admission = json.loads((cache / "evaluation-pool/admission.json").read_bytes())
+        if set(admission) != {r["id"] for r in pool}:
+            raise ValueError("incomplete language and visibility audit")
+    dev, test, audit = partition(pool, train, history, admission)
+    if admission is not None:
+        audit["page_and_target_review"] = dict(Counter(admission.values()))
     audit["sources"] = {
         name: dict(Counter(r.get("dataset", "showui") for r in subset))
         for name, subset in (("pool", pool), ("development", dev), ("test_pool", test))

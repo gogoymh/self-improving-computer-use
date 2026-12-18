@@ -59,7 +59,7 @@ def freeze(cache, report):
         w, h = png_size(checked_bytes(image, row["png_sha256"]))
         inputs.append(dict(id=ident, image=str(image.resolve()), instruction=row["instruction"]))
         if (
-            visual_types[ident]["type"] not in ("text", "icon", "mixed")
+            visual_types[ident]["type"] not in ("text", "icon", "mixed", "unclear")
             or not visual_types[ident]["reason"].strip()
         ):
             raise ValueError("development target lacks visual type evidence")
@@ -104,6 +104,7 @@ def freeze(cache, report):
             for p in (
                 "prepare_bbox_training.py",
                 "prepare_bbox_evaluation.py",
+                "bbox_evaluation_admission.py",
                 "prepare_bbox_reserve.py",
                 "partition_bbox_screens.py",
                 "review_bbox_background.py",

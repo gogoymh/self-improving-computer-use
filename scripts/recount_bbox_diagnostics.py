@@ -104,7 +104,7 @@ def recount(report):
     detector_strata = {}
     for arm, records in models.items():
         detector_strata[arm] = {}
-        for typ in ("all", "text", "icon", "mixed"):
+        for typ in ("all", "text", "icon", "mixed", "unclear"):
             targets = {k: t for k, t in truth.items() if typ == "all" or t["visual_type"] == typ}
             if not targets:
                 continue
