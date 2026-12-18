@@ -207,6 +207,17 @@ impl ScreenBbox {
         Ok(Self { weights: seeded })
     }
 
+    pub(crate) fn load_trainable(path: &Path, device: &Device) -> Result<(Self, Vec<Var>)> {
+        let mut model = Self::load(path, device)?;
+        let mut vars = Vec::new();
+        for weight in &mut model.weights {
+            let var = Var::from_tensor(weight)?;
+            *weight = var.as_tensor().clone();
+            vars.push(var);
+        }
+        Ok((model, vars))
+    }
+
     pub fn load(path: &Path, device: &Device) -> Result<Self> {
         let file = TensorFile::open(path)?;
         Ok(Self {
@@ -634,5 +645,37 @@ impl Dataset {
         let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
         let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
         model.loss(&image, &positives, &background, &review.ignore)
+    }
+}
+
+impl Dataset {
+    pub(crate) fn anchor_loss(
+        &self,
+        index: usize,
+        model: &ScreenBbox,
+        propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<Option<Tensor>> {
+        let row = self
+            .images
+            .get(index)
+            .context("invalid anchor training index")?;
+        let image = open_screenshot(&row.image)?;
+        let positives = row
+            .boxes
+            .iter()
+            .map(|b| bbox_from_1000(b.bbox).map_err(anyhow::Error::msg))
+            .collect::<Result<Vec<_>>>()?;
+        let supervision = Supervision::match_anchors(
+            propose(&image),
+            &positives,
+            row.coverage,
+            row.review.as_ref(),
+        )?;
+        if supervision.anchors.is_empty() {
+            return Ok(None);
+        }
+        let input = Patches::new(&image, &supervision.anchors, model.weights[0].device())?;
+        let output = forward(model.weights.each_ref(), &input)?;
+        Ok(Some(supervision.loss(&output)?))
     }
 }

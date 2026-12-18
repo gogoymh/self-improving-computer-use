@@ -279,60 +279,11 @@ impl DenseBBox {
             (((1. - (&overlap / union)?)? * labels)?.sum_all()? / f64::from(positives))?;
         Ok(Some((focal + localization)?))
     }
-
-    pub fn optimizer(&self) -> Result<crate::Optimizer> {
-        crate::Optimizer::new(
-            crate::OptimizerConfig::default().kind(),
-            &self.kernels.iter().collect::<Vec<_>>(),
-        )
-    }
-
-    pub fn update(&self, loss: &Tensor, optimizer: &mut crate::Optimizer, lr: f64) -> Result<f32> {
-        ensure!(
-            loss.to_scalar::<f32>()?.is_finite(),
-            "non-finite dense loss"
-        );
-        let config = crate::OptimizerConfig::default().with_lr(lr);
-        config.validate()?;
-        let grads = loss.backward()?;
-        let vars = self.kernels.iter().collect::<Vec<_>>();
-        let gradients = vars
-            .iter()
-            .map(|v| grads.get(v.as_tensor()))
-            .collect::<Vec<_>>();
-        optimizer.step(&vars, &gradients, &config)
-    }
 }
 
-impl DenseBBox {
-    pub fn save_optimizer(&self, optimizer: &crate::Optimizer, path: &Path) -> Result<()> {
-        let mut tensors = std::collections::HashMap::new();
-        optimizer.write_state(&mut tensors)?;
-        candle_core::safetensors::save(&tensors, path)?;
-        self.load_optimizer(path)?;
-        Ok(())
-    }
-
-    pub fn load_optimizer(&self, path: &Path) -> Result<crate::Optimizer> {
-        let tensors = candle_core::safetensors::load(path, self.kernels[0].device())?;
-        for (key, tensor) in &tensors {
-            if key == "steps" {
-                let steps = tensor.to_vec1::<i64>()?;
-                ensure!(steps.len() == 1 && steps[0] >= 0, "invalid optimizer step");
-            } else {
-                ensure!(
-                    tensor
-                        .flatten_all()?
-                        .to_vec1::<f32>()?
-                        .iter()
-                        .all(|v| v.is_finite()),
-                    "invalid optimizer moment"
-                );
-            }
-        }
-        let mut optimizer = self.optimizer()?;
-        optimizer.read_state(&tensors)?;
-        Ok(optimizer)
+impl crate::bbox_train::Parameters for DenseBBox {
+    fn parameters(&self) -> Vec<&Var> {
+        self.kernels.iter().collect()
     }
 }
 

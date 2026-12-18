@@ -1,5 +1,6 @@
 use candle_core::Device;
 use image::{DynamicImage, Rgb, RgbImage};
+use sicu_engine::bbox_train::Parameters;
 use sicu_engine::dense_bbox::DenseBBox;
 
 #[test]

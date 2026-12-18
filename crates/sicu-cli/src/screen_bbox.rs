@@ -64,7 +64,10 @@ enum Command {
         output: PathBuf,
     },
     /// Train the multiscale detector, saving weights and optimizer state together.
+    #[command(alias = "experiment-train")]
     DenseTrain {
+        #[arg(long)]
+        anchor_checkpoint: Option<PathBuf>,
         #[arg(long)]
         dataset: PathBuf,
         #[arg(long)]
@@ -213,6 +216,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
         }
         Command::DenseTrain {
+            anchor_checkpoint,
             dataset,
             output,
             exposures,
@@ -221,7 +225,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             device,
             resume,
         } => {
-            use sicu_engine::dense_bbox::DenseBBox;
+            use sicu_engine::bbox_train::{DetectorTrainer, Parameters};
             ensure_new(&output)?;
             ensure!(
                 learning_rate.is_finite() && learning_rate > 0.,
@@ -229,8 +233,11 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
             let selected = DeviceChoice::from_str_name(&device)?.select()?;
             let data = Dataset::open(&dataset)?;
-            let config = json!({"version":1,"dataset":sha256_file(&dataset)?,"seed":seed,
+            let mut config = json!({"version":1,"dataset":sha256_file(&dataset)?,"seed":seed,
                 "learning_rate":learning_rate,"device":selected.name,"dtype":"F32","effective_batch":1});
+            if let Some(path) = &anchor_checkpoint {
+                config["initial_anchor_sha256"] = sha256_file(path)?.into();
+            }
             let (model, mut optimizer, start, mut updates) = if let Some(dir) = resume {
                 let state: Value = serde_json::from_reader(File::open(dir.join("state.json"))?)?;
                 ensure!(state["config"] == config, "resume configuration mismatch");
@@ -243,14 +250,22 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         "invalid checkpoint digest"
                     );
                 }
-                let model = DenseBBox::load(&dir.join("model.safetensors"), &selected.device)?;
+                let model = DetectorTrainer::load(
+                    &dir.join("model.safetensors"),
+                    &selected.device,
+                    anchor_checkpoint.is_some(),
+                )?;
                 let optimizer = model.load_optimizer(&dir.join("optimizer.safetensors"))?;
                 let start = state["exposures"].as_u64().context("missing cursor")? as usize;
                 let updates = state["updates"].as_u64().context("missing updates")? as usize;
                 ensure!(updates <= start, "invalid update count");
                 (model, optimizer, start, updates)
             } else {
-                let model = DenseBBox::new(&selected.device, seed)?;
+                let model = DetectorTrainer::initialize(
+                    &selected.device,
+                    seed,
+                    anchor_checkpoint.as_deref(),
+                )?;
                 let optimizer = model.optimizer()?;
                 (model, optimizer, 0, 0)
             };
@@ -276,7 +291,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 let index = order[step % data.len()];
                 let now = std::time::Instant::now();
                 let measurement = with_autorelease_pool(|| -> Result<_> {
-                    let Some(loss) = data.dense_loss(index, &model)? else {
+                    let Some(loss) = model.loss(&data, index, bbox_anchors)? else {
                         return Ok(None);
                     };
                     let value = loss.to_scalar::<f32>()?;
