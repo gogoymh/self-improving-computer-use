@@ -212,6 +212,22 @@ def verify_pilot(report):
     require(
         (n, u) == (512, updates) and read(directory / "state.json") == cpu, "monitored resume diverged"
     )
+    predictions = monitored["prediction_sha256"]
+    require(
+        set(predictions) == {"monitored-cpu", "monitored-resume-512", "monitored-metal"},
+        "missing monitored device prediction",
+    )
+    for name, expected in predictions.items():
+        result = json.loads(checked_bytes(root / "runs" / (name + "-prediction.json"), expected))
+        require(
+            result["detector_checkpoint"] == read(root / "runs" / name / "state.json")["weights"]
+            and len(result["candidates"]) > 0,
+            "invalid monitored pilot prediction",
+        )
+    require(
+        predictions["monitored-cpu"] == predictions["monitored-resume-512"],
+        "monitored reloaded CPU output changed",
+    )
     return {"screens": cursor, "updates": updates}
 
 

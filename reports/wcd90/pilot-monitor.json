@@ -74,6 +74,11 @@
     ],
     "state_sha256": "605fed943719c89c647af2183fc336e3da94953cbd1eb34c1b259299bcd3cc4e"
   },
+  "prediction_sha256": {
+    "monitored-cpu": "f18e9a2e3d3f61065c646760dd4d091c3d4cc3191c595397fe448a155a9b6794",
+    "monitored-metal": "e73998980ab124471191e24c61831e4a1527e2237086bbeb6b8873d39f67389d",
+    "monitored-resume-512": "f18e9a2e3d3f61065c646760dd4d091c3d4cc3191c595397fe448a155a9b6794"
+  },
   "resume": [
     {
       "log_sha256": "e0c39a3ff455072a85f5b130248c791f602a5ff8f0384605ce58da2a4f6a9679",
