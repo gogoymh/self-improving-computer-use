@@ -56,7 +56,10 @@ def main(cache,report):
               dev_truth_sha256=sha(report/'dev-truth.jsonl'),inputs_sha256=sha(report/'inputs.jsonl'),
               truth_sha256=sha(report/'truth.jsonl'),archive=str(cache),private_inputs_sha256=sha(cache/'test-inputs.jsonl'),
               training_inputs={a:sha(cache/'training'/(a+'.json')) for a in 'ABCD'},
-              review_sha256=sha(report/'background-decisions.json'))
+              review_sha256=sha(report/'background-decisions.json'),
+              candidate_review_sha256=sha(cache/'review/candidates.json'),
+              random_sample_sha256=sha(cache/'training/review-sample.json'),
+              partition_sha256=sha(cache/'partition-audit.json'),sources_sha256=sha(report/'source-audit.json'))
     atomic_new(report/'data-lock.json',json.dumps(lock,sort_keys=True,indent=2).encode()+b'\n')
 
 

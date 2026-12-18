@@ -105,6 +105,14 @@ def apply(cache,decisions):
                 source=f"{item['source']}:{item['id']}:{item['annotation']}:{identity['source_sha256']}"))
         else:
             row['review']['ignore'].append(item['bbox'])
+    for name in ('A','B'):
+        path=root/(name+'.json')
+        cohort=read(path)
+        for row,full in zip(cohort['images'],dataset['images']):
+            if row['image']!=full['image']:
+                raise ValueError('misaligned partial cohort')
+            row['review']['ignore']=full['review']['ignore']
+        path.write_text(json.dumps(cohort,sort_keys=True,separators=(',',':'))+'\n')
     for name,images in [('C',dataset['images'][:2000]),('D',dataset['images'])]:
         (root/(name+'.json')).write_text(json.dumps(dict(schema=dataset['schema'],images=images),sort_keys=True)+'\n')
 

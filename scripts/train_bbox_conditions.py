@@ -13,7 +13,13 @@ from run_bbox_blind import sha
 def train(cache,report):
     if not (report/'diagnostics-lock.json').is_file():
         raise ValueError('pretraining development diagnostics are missing')
-    subprocess.run(['python3','scripts/check_bbox_experiment.py','diagnostics'],check=True)
+    for name in ['data','diagnostics']:
+        subprocess.run(['python3','scripts/check_bbox_experiment.py',name],check=True)
+    for name in ('plan.json','data-lock.json','development-lock.json','diagnostics-lock.json'):
+        path=report/name
+        rel=path.resolve().relative_to(Path.cwd().resolve())
+        if subprocess.check_output(['git','show',f'HEAD:{rel}'])!=path.read_bytes():
+            raise ValueError(f'pretraining lock not committed: {name}')
     initialized=Path('target/wcd87/initial.safetensors')
     plan=json.loads((report/'plan.json').read_bytes())
     settings=plan['primary_training_settings']

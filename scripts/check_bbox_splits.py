@@ -82,9 +82,33 @@ def verify_data(report):
     if [len(datasets[a]) for a in 'ABCD']!=[2000,2000,2000,10000] or datasets['C']!=datasets['D'][:2000]:
         raise ValueError('training cohorts are not nested')
     for a,b,c in zip(datasets['A'],datasets['B'],datasets['C']):
+        if a['review']['ignore']!=b['review']['ignore'] or b['review']['ignore']!=c['review']['ignore']:
+            raise ValueError('ignored regions differ between controlled cohorts')
         if len(a['boxes'])!=1 or a['boxes'][0] not in b['boxes'] or b['boxes']!=c['boxes'] or not a['image']==b['image']==c['image']:
             raise ValueError('invalid annotation comparison')
     decisions=json.loads(checked_bytes(report/'background-decisions.json',lock['review_sha256']))
     if len(decisions)<200 or not any(r['decision']=='background' and r['reason'].strip() for r in decisions.values()):
         raise ValueError('missing reviewed background evidence')
+    checked_bytes(report/'source-audit.json',lock['sources_sha256'])
+    checked_bytes(archive/'partition-audit.json',lock['partition_sha256'])
+    sample=json.loads(checked_bytes(archive/'training/review-sample.json',lock['random_sample_sha256']))
+    reviewed=json.loads(checked_bytes(archive/'review/candidates.json',lock['candidate_review_sha256']))
+    if len(set(sample))!=200 or sample!=[r['id'] for r in reviewed if r['section']=='random']:
+        raise ValueError('random visual review missing or reordered')
+    by_id={r['id']:r for r in rows if r['split']=='train'}
+    expected=defaultdict(list)
+    for item in reviewed:
+        verdict=decisions[str(item['index'])]
+        if verdict['decision']=='background':
+            r=by_id[item['id']]
+            source=f"{item['source']}:{item['id']}:{item['annotation']}:{r['source_sha256']}"
+            expected[r['rgb_sha256']+'.image'].append(dict(bbox=item['bbox'],source=source,reason=verdict['reason']))
+    for r in datasets['D']:
+        if r['review']['background']!=expected[r['image']]:
+            raise ValueError('training background differs from source review')
+    for split in ('A','B'):
+        if any(r['review']['background'] for r in datasets[split]):
+            raise ValueError('uncontrolled background in positive-only condition')
+    if not any(r['review']['background'] for r in datasets['C']):
+        raise ValueError('2K cohort lacks reviewed backgrounds')
     return counts

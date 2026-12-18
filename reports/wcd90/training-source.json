@@ -1,0 +1,56 @@
+{
+  "approved": 156,
+  "cohorts": {
+    "A": {
+      "ignored_regions": 28,
+      "manifest_sha256": "fca34419eeb1337f095a4e3f17f6aceb40b3e70df181bcd84518690234244174",
+      "positives": 2000,
+      "reviewed_background": 0,
+      "screens": 2000
+    },
+    "B": {
+      "ignored_regions": 28,
+      "manifest_sha256": "f39469538c942359ef07e89907b29604fd800ebf590539d1727a980ed3da249e",
+      "positives": 17876,
+      "reviewed_background": 0,
+      "screens": 2000
+    },
+    "C": {
+      "ignored_regions": 28,
+      "manifest_sha256": "53381e45d948e8d44981ae3484dbce16333803a6d582f2fbf3683e64246490f1",
+      "positives": 17876,
+      "reviewed_background": 36,
+      "screens": 2000
+    },
+    "D": {
+      "ignored_regions": 57,
+      "manifest_sha256": "7caabb0ed60f84c7c7f64f7c8de415961b14b6f03718c2c12f187a9e91ba71ee",
+      "positives": 90830,
+      "reviewed_background": 156,
+      "screens": 10000
+    }
+  },
+  "exclusions": {
+    "duplicate_rgb": 440,
+    "invalid_box": 12916,
+    "no_positive": 712
+  },
+  "identity_sha256": "1f505c625d0e42821147b250f190622c4336be52c8991c7124b44980723aa182",
+  "review_count": 239,
+  "review_sha256": "8376a75d3e16ebcc7528f248369e1c48baee8ae50065cbeed1dad75dee25368e",
+  "source_shards": {
+    "train/000000.parquet": "feee2590a33362497f8100c8ff9d49acc45a60a2f656b30276f96c52952216cc",
+    "train/000001.parquet": "8d6c08c1f15c17fc5c3cdc574261f33ea025687c3e52256d5be6b6a1cea9793f",
+    "train/000002.parquet": "19271273bf6836ee3f93815c575122ba2fc7bdde5cff934a9800a9becbe648e0",
+    "train/000003.parquet": "7ed0907a40d047fb9caa60908080da07ff2bc4eaed7f66e42d0b5f963627bf85",
+    "train/000004.parquet": "cbb8d1d1f3218720662862a1c52a4d7111993c87ded0e819bf9d8f079d30280e",
+    "train/000005.parquet": "862184ecf6eb7aaed8fa71713bd9ae177474a5630fc760738f11ed87cb30f8d5",
+    "train/000006.parquet": "1955f449a80667e2b296d83fa3b2311411f10d160afc285a9b77760f2ac89527",
+    "train/000007.parquet": "2d09765cac88882039358e9d2f598e9bee7fc76e271fd072d619d99e33d42126",
+    "train/000008.parquet": "7116b31920e7bded9004ee84be805a4ebc132228621e29d4f2b2a7bfa8f1d9ea",
+    "train/000009.parquet": "dcc810a7756cbf5cfbe7e9d40fc3cf30162cd4e5dc812a6f388bcc706356d222",
+    "train/000010.parquet": "1e4a0d9b6efe4ce264ffbb788e1d460a25079ae3dacc38dfe4b4c3df11732600",
+    "train/000011.parquet": "2b286d2d0cd3e17c9ead4d21d90a9acf05b384f48c4426bda686bcc467eab245"
+  },
+  "unique_sites": 10000
+}
