@@ -1,0 +1,12 @@
+{
+  "trigger": "The pre-primary tuned-versus-Tile development discordance is 0.37. The original reserve has 1580 screens and 24 groups. Its projected requirement is 14977 screens at the observed cluster size distribution.",
+  "dev_private_sha256": "4364411ba16b96accfc1cb2dcec0ddb863db0b2766975ea23933919ccd162d96",
+  "original_reserve_sha256": "e4323377bee19607140e38b590ffdd6729093a1ecd1df82bb6821ced1bb5152d",
+  "original_partition_sha256": "aedcd5511e180f5fad9fd06580d606ef1d5d86905566cd97e604945926124e16",
+  "additional_supply": "visualwebbench/VisualWebBench",
+  "revision": "9dace8acebf210929bd47256d7ded44439377946",
+  "source_task": "action_ground",
+  "eligibility": "Use only the original instruction and original unmarked raw_image. The indexed correct option gives the private target. Other options and all annotated screenshots are excluded from inference. Apply identical English-instruction, English-page and visible-crop requirements. Verify native page text against the same raster. Add only sites and perceptual components distinct from both earlier evaluation sources, all training and all historical data. Keep the development cohort frozen and use the existing round-robin cluster order for the extended reserve.",
+  "stopping_rule": "Assess all 103 source action rows before primary training. Multimodal-Mind2Web supplies a task-level goal and target-step DOM action representations, which cannot generally be used as a standalone source instruction for each screenshot. Recalculate power for the selected model using the resulting untouched reserve. Withhold adoption if it is still inadequate.",
+  "license": "Apache-2.0 according to the pinned dataset card. Raw images and instructions stay in the private archive."
+}
