@@ -76,6 +76,11 @@ def render():
         "selection_errors": "screens where selection missed an available target",
     }[largest]
     rows += ["", f"The largest loss for the selected procedure was {label} ({selected[largest]}/{n})."]
+    if not lock["powered"]:
+        power = lock["power"]
+        rows += ["", f"The pre-inference power calculation called for {power['required_screens']:,} screens "
+                 f"in {power['required_groups']:,} clusters. The frozen pool contained "
+                 f"{n:,} screens in {paired['clusters']:,} clusters."]
     return "\n".join(rows) + "\n"
 
 
