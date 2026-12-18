@@ -24,6 +24,7 @@ def fetch(directory, count):
     if len(shards) != count:
         raise ValueError('incomplete upstream shard listing')
     directory.mkdir(parents=True, exist_ok=True)
+    (directory/'shards.json').write_text(json.dumps(shards,sort_keys=True)+'\n')
     for i, entry in enumerate(shards):
         name = f'{i:06d}.parquet'
         if entry['path'] != 'train/'+name:

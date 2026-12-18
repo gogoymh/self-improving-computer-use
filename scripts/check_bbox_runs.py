@@ -179,6 +179,7 @@ def verify_training(report):
         dataset = json.loads(checked_bytes(root / run['dataset_path'], run['config']['dataset']))
         require(len(dataset['images']) == count, 'incorrect screen budget')
         cursor = updates = 0
+        best_recall=None
         for boundary, segment in enumerate(run['segments'],1):
             cursor, updates, _ = verify_segment(root / segment['path'], segment, run['config'], cursor, updates, count)
             dev = root / segment['path']
@@ -194,6 +195,15 @@ def verify_training(report):
                 observed={r['id']:r for r in measured}
                 require(segment['center_hits']==center_hits(observed,truths,read(dev/'state.json')['weights']),
                         'interval recall differs from proposals')
+            validation=json.loads(checked_bytes(dev/'validation.json',segment['validation_sha256']))
+            require(validation['state_sha256']==segment['state_sha256'] and
+                    validation['rows_sha256']==segment['development_sha256'] and validation['exposure']==cursor,
+                    'validation state differs from checkpoint')
+            if cursor<target:
+                metric=segment['center_hits']
+                if best_recall is None or metric>best_recall['center_hits']:
+                    best_recall=dict(exposure=cursor,center_hits=metric,weights=read(dev/'state.json')['weights'])
+            require(validation['best_intermediate_recall']==best_recall,'best validation record changed')
             require(cursor == 2000 * boundary, 'missing validation boundary')
         require(cursor == target and updates > 0 and run['config']['schedule_exposures']==target, 'incomplete training')
         require(run['seed'] == run['config']['seed'], 'seed mismatch')

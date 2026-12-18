@@ -48,3 +48,33 @@ done
 ## Sources
 
 The training source is [ScreenParse v2](https://huggingface.co/datasets/docling-project/screenparse/tree/bc0113f94e262ac39bf881c60547a09b5b4e4462). Its card declares CC BY 4.0. ScreenParse supplies pixel-space `x, y, width, height` boxes and per-element interactability. The [ShowUI-web metadata](https://huggingface.co/datasets/showlab/ShowUI-web/tree/bee5990bfb31515ba3492fe74e85569448fea03c) has 21,988 image references and aligned instruction, type and normalized corner-coordinate arrays. Its pinned card gives citation instructions and no explicit dataset license. The experiment keeps source images in the project archive. The Apache 2.0 project code and the PP-OCRv6 model lineage are documented separately in the existing model package.
+
+## Training data and review
+
+The first 12 pinned ScreenParse shards supplied 10,000 distinct RGB screens from 10,000 hostnames. They contain 90,830 distinct interactable boxes. Source traversal follows shard and row order. The early shards emphasize hostnames near the start of the alphabet. The training set includes languages other than English.
+
+| Cohort | Screens | Positive boxes | Reviewed background regions |
+|---|---:|---:|---:|
+| A | 2,000 | 2,000 | 0 |
+| B | 2,000 | 17,876 | 0 |
+| C | 2,000 | 17,876 | 36 |
+| D and E | 10,000 | 90,830 | 156 |
+
+The review covered 200 hash-selected screens and 39 additional screens with many interactive boxes. Each review used the annotated region, its visible crop and the entire screenshot. Contact details, navigation labels, obscured elements and ambiguous controls were excluded from background supervision. The source marks each proposed region as inactive text or a heading. The decision and source-element index for each screen are in [label-review.jsonl](label-review.jsonl). The approved regions contain 432 eligible original anchor boxes in C and 1,965 in D after applying the 32-per-screen cap in a pretraining geometry audit. Actual loss usage is counted separately in each training log.
+
+The repeated 512-screen pilot recorded RSS on every exposure. At exposures 128 and 512, CPU RSS was 55,574,528 and 57,065,472 bytes. Metal RSS was 81,035,264 and 79,101,952 bytes. Metal reported 983,040 allocated device bytes at both exposures. The repeated CPU run again reproduced the continuous run after restarting at exposure 256. The sampled values and original log digests are in [pilot-monitor.json](pilot-monitor.json).
+
+To reconstruct the cohorts and run the original review decisions on the pinned source files:
+
+```sh
+cache="$HOME/Preconquer/archive/wcd90-sources"
+python3 scripts/fetch_bbox_shards.py "$cache" --count 12
+python3 scripts/fetch_bbox_evaluation.py "$cache" --workers 12
+uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_history.py "$cache"
+uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_pilot.py "$cache/screenparse-000000.parquet" "$cache/pilot"
+uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_training.py "$cache"
+uv run --no-project --with pillow --with pyarrow python scripts/review_bbox_background.py "$cache"
+uv run --no-project --with pillow --with pyarrow python scripts/review_bbox_background.py "$cache" --decisions reports/wcd90/background-decisions.json
+uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_evaluation.py "$cache"
+python3 scripts/partition_bbox_screens.py "$cache"
+```

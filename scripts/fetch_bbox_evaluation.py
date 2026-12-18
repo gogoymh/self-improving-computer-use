@@ -13,7 +13,23 @@ SHA='c1b311385982b038bc08fa9fa81f75df38487388f10671b3134a691a6b7360d9'
 URL='https://huggingface.co/datasets/showlab/ShowUI-web/resolve/bee5990bfb31515ba3492fe74e85569448fea03c/images.tar.gz'
 
 
+def fetch_metadata(cache):
+    from fetch_bbox_shards import digest
+    destination=cache/'showui.parquet'
+    expected='f1fb300ef9a46a10f4adf7d160b014bfb90c9544d888b24ef0d16513aede13b0'
+    if destination.is_file() and digest(destination)==expected:
+        return
+    stage=destination.with_suffix('.pending')
+    with urlopen(URL.rsplit('/',1)[0]+'/data/train-00000-of-00001.parquet',timeout=120) as source,stage.open('wb') as out:
+        shutil.copyfileobj(source,out)
+    if digest(stage)!=expected:
+        raise ValueError('ShowUI metadata differs from pinned revision')
+    stage.replace(destination)
+
+
 def fetch(cache,workers):
+    cache.mkdir(parents=True,exist_ok=True)
+    fetch_metadata(cache)
     prefix=cache/'showui-images.tar.gz.part'
     final=cache/'showui-images.tar.gz'
     if final.exists():

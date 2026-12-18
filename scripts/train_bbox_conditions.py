@@ -8,7 +8,7 @@ from bbox_development import predict
 from bbox_interval import evaluate
 from bbox_training_summary import summarize, development
 from check_bbox_runs import choose_representatives
-from run_bbox_blind import sha
+from run_bbox_blind import sha, atomic_new
 
 
 def train(cache,report):
@@ -40,6 +40,7 @@ def train(cache,report):
         dataset=cache/'training'/f'{"D" if condition=="E" else condition}.json'
         segments=[]
         previous=None
+        best_recall=None
         label=f'{condition}-{seed}' if eligible else f'{condition}-{seed}-2x'
         run_dir=cache/'runs'/label
         run_dir.mkdir(exist_ok=True)
@@ -70,7 +71,12 @@ def train(cache,report):
                 measured=dict(development_hits=metrics['hits'],development_p95_ms=metrics['p95_ms'])
             else:
                 measured=evaluate(cache,report,binary,dest/'model.safetensors',evaluation)
-            segments.append(dict(path=str(dest.relative_to(cache)),state_sha256=sha(dest/'state.json'),
+            if 'center_hits' in measured and (best_recall is None or measured['center_hits']>best_recall['center_hits']):
+                best_recall=dict(exposure=exposure,center_hits=measured['center_hits'],weights=state['weights'])
+            validation=dict(state_sha256=sha(dest/'state.json'),exposure=exposure,measurement=measured,
+                            best_intermediate_recall=best_recall,rows_sha256=sha(evaluation/'predictions.jsonl'))
+            atomic_new(dest/'validation.json',json.dumps(validation,sort_keys=True).encode()+b'\n')
+            segments.append(dict(validation_sha256=sha(dest/'validation.json'),path=str(dest.relative_to(cache)),state_sha256=sha(dest/'state.json'),
                 log_sha256=sha(dest/'training.jsonl'),development_sha256=sha(evaluation/'predictions.jsonl'),
                 **measured))
         recorded=report/'development'
