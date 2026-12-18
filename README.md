@@ -376,13 +376,17 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 - **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
 - **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is the simulated screen. `sicu-desktop-driver` is the real one: macOS Accessibility, Windows UI Automation, Linux AT-SPI. Windows and Linux refuse an action that could take the focus.
 
+Live decisions through `cu_decide`, `cu_decide_batch`, and `cu_choose_action` take a current screenshot with the instruction and ordered candidates. Supply `image_path` or `image_base64` from the same view as the candidate boxes. Element names accompany the image. Zoom verification uses a crop of that image. Without a screenshot the server returns `act: false` with `reason: "image_unavailable"`. An invalid screenshot returns a decoding or size error. Use `diagnostic: true` for offline scoring with the legacy decision tools. `cu_rank`, `cu_verify`, benchmark commands, and explicitly simulated tasks keep their existing inputs.
+
+The released checkpoint scores candidates in their input order. The server reports a zero-based selected index and scores. Boxes use `[x1,y1,x2,y2]` in thousandths of the captured view, with the origin at its upper left. Boxed choices from `cu_decide` and `cu_choose_action` include the box center as `point`. `cu_locate` proposes boxes within image crops, maps the selected box and its center back to the original image, and rounds both to whole thousandths. `cu_run_task` operates the selected driver handle.
+
 ### Train from verified desktop clicks
 
 Start the MCP server with the checkpoint, a trusted screen driver, and the independent benchmark data prepared in [Quickstart](#2-run-bench_eval-tune-and-model_publish).
 
 ```sh
-sicu mcp_serve --model-dir /path/to/checkpoint --driver-cmd /path/to/sicu-desktop-driver \
-  --state-dir /path/to/local-state --data-root data/benchmarks
+sicu mcp_serve --model-dir /path/to/checkpoint --driver-cmd /path/to/driver-that-certifies-learning-regions \
+  --state-dir /path/to/local-state --data-root data/benchmarks --collect-local-images
 ```
 
 Give `cu_run_task` explicit steps. Use an `expect` string that appears only after the intended click, for example `{"goal":"Open Settings","steps":[{"instruction":"Open Settings","expect":"Choose a category"}]}`.
@@ -393,13 +397,13 @@ Call `tune_run` with these MCP arguments to train manually.
 {"local":true,"min_examples":50,"activate":true}
 ```
 
-Local runs fit layer LoRA from verified clicks and compare the merged candidate with the checkpoint currently selected in the state directory. They use every configured benchmark `val` sample by default, including holdouts, and require the swapped-instruction check. Set `vision:false` for text-only benchmark data. A rejected candidate is discarded and the active checkpoint stays in use. With `activate:false` (the manual default), an accepted checkpoint is saved locally for later selection with `tune_rollback {"to":"<checkpoint>"}`. The default `tune_run` call still uses benchmark training.
+Local runs fit layer LoRA from verified clicks and compare the merged candidate with the checkpoint currently selected in the state directory. They use every configured benchmark `val` sample by default, including holdouts, and require the swapped-instruction check. Set `vision:false` for text-only benchmark validation. Local training inputs still include images. A rejected candidate is discarded and the active checkpoint stays in use. With `activate:false` (the manual default), an accepted checkpoint is saved locally for later selection with `tune_rollback {"to":"<checkpoint>"}`. The default `tune_run` call still uses benchmark training.
 
 Add `--local-tune-auto` to the server command to train after 50 new eligible cases and activate an accepted checkpoint, or use `--local-tune-auto 100` to change the threshold. The triggering task waits for training and returns its result under `local_tune`. To run on a schedule, have your MCP client call the same `tune_run` request with the same state directory. Remove the flag to disable automatic runs.
 
 Check `tune_status` for `pending_local_examples`, `last_local_run` (losses, tensor changes and gate results), and `active`. Completed validation consumes the cases even when it rejects the candidate. Too few cases returns `insufficient_examples`. If a selected case expires or is deleted during training, the run returns `records_changed` and discards the candidate. Training and its outputs stay in the local state directory.
 
-To reproduce the loop on a tiny checkpoint and a simulated driver over MCP stdio, run `cargo test -p sicu-mcp --test mcp_stdio local_trace_learning -- --nocapture`.
+To reproduce the loop on a tiny checkpoint and fixture data, run `cargo test -p sicu-mcp --test driver_contract --test mcp_stdio`.
 
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
@@ -497,7 +501,7 @@ Each kind of product takes the faster side, from the same report (`matmul.per_op
 
 ## Desktop
 
-Named controls are decided from their names before any screenshot. A separate gate, an absolute yes/no check and the risk question all have to pass before the server acts. The numbers below are the measured ones. A goal that was missed stays missed. `scripts/check_desktop_report.py` recomputes them from `reports/desktop-v1/`.
+For live tasks, the driver returns candidates and their paired image in one response to `{"op":"observe","image":true}`. It can provide `image_base64` or an observation-bound `image_path`. The task reobserves before acting and hands back with `screen_changed` if the surface, candidate list, or pixels have changed. The macOS driver uses ScreenCaptureKit on macOS 14 or later and needs Screen Recording permission. Drivers that cannot supply a paired image return control to the caller. Text-first latency figures below come from the offline desktop measurement. `scripts/check_desktop_report.py` recomputes the historical results from `reports/desktop-v1/`.
 
 <!-- desktop-v1-numbers -->
 ```json
@@ -523,7 +527,9 @@ Named controls are decided from their names before any screenshot. A separate ga
 }
 ```
 
-For local training, `cu_run_task` saves the masked instruction, text state, ordered candidate labels, selected index, and driver provenance in `traces.jsonl` when the click makes that step's expectation appear. The record contains no screenshot, typed payload, or expectation text. Training skips sensitive screens, ambiguous labels, duplicate or conflicting examples, and records older than 30 days. Caller reports from `cu_record_trace`, built-in simulated tasks, and older traces without step-level proof remain readable for telemetry. `cu_trace_purge {}` removes expired traces. `cu_trace_purge {"all":true}` removes the full trace log and the processed-case digests. Replay memory in `experience.json` and any already-trained checkpoints are separate files. Use `tune_rollback {"to":"base"}` to stop serving learned weights before removing their checkpoint directories.
+Image collection starts only with `--collect-local-images`. A trusted driver must certify which regions of the pre-action image contain no sensitive pixels by returning `learning_regions` in box coordinates. An empty or absent list means the image is ineligible. The built-in desktop driver leaves this list empty because it cannot classify arbitrary window pixels. The server blanks uncertified pixels and limits the retained PNG to 320 pixels on its longest side. At least some pixels of the selected box must survive. It stores the redacted image inline in `traces.jsonl` with the masked instruction and state, ordered candidate labels and boxes, zero-based verified click index, and external driver provenance. A step qualifies when the click makes its `expect` appear for the first time. Older text-only traces remain readable for telemetry and are excluded from visual training.
+
+Traces expire after 30 days. `cu_trace_purge {}` removes expired traces and their images. `cu_trace_purge {"all":true}` removes the full trace log and processed-case digests. Simulation replay memory and trained checkpoints have separate files. Use `tune_rollback {"to":"base"}` to stop serving learned weights before removing their checkpoint directories.
 
 Windows and Linux drivers compile and answer `diagnose`. A live window there is not pressed: an action that could take the focus is refused until that path is confirmed on a runner. macOS presses accessibility actions and gives the focus back if the app comes forward.
 

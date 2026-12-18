@@ -3,6 +3,7 @@
 //! A driver is a program that answers one JSON object per line. Requests:
 //!
 //! * `{"op":"observe"}` gives `{"ok":true,"observation":{...}}`
+//! * `{"op":"observe","image":true}` asks for a paired image in the same response and frame.
 //! * `{"op":"act","action":{"type":"click","target":"id"}}` gives `{"ok":true}`
 //! * `{"op":"target","app":"TextEdit"}` chooses the app that the next observations show
 //! * `{"op":"describe","action":{...}}` gives `{"ok":true,"label":"Move to Trash"}`, what an action
@@ -116,6 +117,16 @@ pub struct Observation {
     /// Optional screenshot file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_path: Option<PathBuf>,
+    /// Stable identity of the captured window or surface, when the driver has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface_id: Option<String>,
+    /// In-memory PNG from this exact observation, on the same frame as the boxes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_base64: Option<String>,
+    /// Regions explicitly certified free of sensitive pixels by the trusted driver.
+    /// Empty means the image is ineligible for retention.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub learning_regions: Vec<[f32; 4]>,
     /// The driver knows that the whole screen is private.
     #[serde(default)]
     pub sensitive: bool,
@@ -268,6 +279,11 @@ pub trait Driver {
     fn observe(&mut self, timeout: Duration) -> Result<Observation>;
     fn act(&mut self, action: &Action, timeout: Duration) -> Result<()>;
 
+    /// One observation paired with its image when capture is supported.
+    fn observe_visual(&mut self, timeout: Duration) -> Result<Observation> {
+        self.observe(timeout)
+    }
+
     /// Observe and operate `app` from now on.
     fn target(&mut self, app: &str, _timeout: Duration) -> Result<()> {
         refuse(format!(
@@ -298,7 +314,14 @@ pub fn answer(driver: &mut dyn Driver, line: &str) -> Value {
     let run = |driver: &mut dyn Driver| -> Result<Value> {
         let request: Value = serde_json::from_str(line)?;
         match request["op"].as_str() {
-            Some("observe") => Ok(json!({"ok": true, "observation": driver.observe(forever)?})),
+            Some("observe") => {
+                let observation = if request["image"] == true {
+                    driver.observe_visual(forever)?
+                } else {
+                    driver.observe(forever)?
+                };
+                Ok(json!({"ok": true, "observation": observation}))
+            }
             Some("act") => {
                 driver.act(&serde_json::from_value(request["action"].clone())?, forever)?;
                 Ok(json!({"ok": true}))

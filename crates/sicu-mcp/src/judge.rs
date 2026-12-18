@@ -5,8 +5,7 @@
 //! gets 1.0. So a choice that passes the gate is also asked about by itself, "is this element what
 //! the instruction asks for, yes or no", and that answer has a limit of its own.
 //!
-//! Elements with names are first chosen by name, which needs no screenshot and one short pass.
-//! Only when that is not sure enough is the screenshot looked at and the candidates are zoomed in.
+//! Live choices always use the current image. Diagnostic callers can probe the text-first path.
 
 use crate::backend::Backend;
 use crate::decide::{decide, verifier_candidates, Candidate, Decision, Request, Verify};
@@ -107,7 +106,7 @@ pub fn evidence(
         }
         _ => {
             let question = evidence_question(judge.state, judge.instruction, c.name());
-            (backend.decide(&question, None)?, Source::Text)
+            (backend.decide(&question, image)?, Source::Text)
         }
     };
     anyhow::ensure!(
@@ -210,4 +209,31 @@ pub fn judge(
         judged.decision.latency_ms += text.decision.latency_ms;
     }
     Ok(judged)
+}
+
+/// Judge a live action from a snapshot. A legacy text preference disables zoom but keeps vision.
+pub fn judge_visual(
+    backend: &mut dyn Backend,
+    judge: &Judge<'_>,
+    image: &DynamicImage,
+    cancel: &AtomicBool,
+) -> Result<Judged> {
+    let verify = match judge.verify {
+        Some(Verify::Text) => Some(Verify::Off),
+        other => other,
+    };
+    let d = decide(
+        backend,
+        &Request {
+            state: judge.state,
+            instruction: judge.instruction,
+            candidates: judge.candidates,
+            image: Some(image),
+            mark: judge.mark,
+            rotations: judge.rotations,
+            verify,
+        },
+        cancel,
+    )?;
+    gated(backend, judge, d, Some(image), cancel)
 }

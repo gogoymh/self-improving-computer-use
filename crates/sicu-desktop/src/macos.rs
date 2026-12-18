@@ -6,10 +6,16 @@ use anyhow::{Context, Result};
 use core_foundation::array::{CFArray, CFArrayRef};
 use core_foundation::base::{CFType, CFTypeID, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
+use core_foundation::data::{CFData, CFDataRef};
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
 use core_foundation::runloop::{kCFRunLoopDefaultMode, CFRunLoop};
 use core_foundation::string::{CFString, CFStringRef};
+use objc2::{
+    msg_send,
+    rc::{Allocated, Retained},
+    runtime::{AnyClass, AnyObject, Bool},
+};
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication,
     NSWorkspace,
@@ -55,6 +61,107 @@ extern "C" {
     fn CGEventGetLocation(event: CFTypeRef) -> Pair;
     fn CFRelease(value: CFTypeRef);
     fn CFHash(value: CFTypeRef) -> usize;
+}
+
+#[link(name = "ScreenCaptureKit", kind = "framework")]
+extern "C" {}
+
+#[link(name = "ImageIO", kind = "framework")]
+extern "C" {
+    fn CGImageDestinationCreateWithData(
+        data: CFDataRef,
+        kind: CFStringRef,
+        count: usize,
+        options: CFDictionaryRef,
+    ) -> CFTypeRef;
+    fn CGImageDestinationAddImage(dest: CFTypeRef, image: CFTypeRef, options: CFDictionaryRef);
+    fn CGImageDestinationFinalize(dest: CFTypeRef) -> bool;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFDataCreateMutable(alloc: *const c_void, capacity: isize) -> CFDataRef;
+}
+
+fn encode_window_png(image: CFTypeRef) -> Option<String> {
+    use base64::Engine as _;
+    if image.is_null() {
+        return None;
+    }
+    // SAFETY: the completion handler holds the image through this call. Both create calls
+    // return owned CF objects and ImageIO finishes writing before we read the data.
+    unsafe {
+        let data = CFDataCreateMutable(std::ptr::null(), 0);
+        if data.is_null() {
+            return None;
+        }
+        let data = CFData::wrap_under_create_rule(data);
+        let kind = CFString::new("public.png");
+        let dest = CGImageDestinationCreateWithData(
+            data.as_concrete_TypeRef(),
+            kind.as_concrete_TypeRef(),
+            1,
+            std::ptr::null(),
+        );
+        if dest.is_null() {
+            return None;
+        }
+        let dest = CFType::wrap_under_create_rule(dest);
+        CGImageDestinationAddImage(dest.as_CFTypeRef(), image, std::ptr::null());
+        CGImageDestinationFinalize(dest.as_CFTypeRef())
+            .then(|| base64::engine::general_purpose::STANDARD.encode(data.bytes()))
+    }
+}
+
+/// Capture only one window in memory. Older macOS versions lack SCScreenshotManager.
+fn capture_window(id: u32, width: usize, height: usize, timeout: Duration) -> Option<String> {
+    let manager = AnyClass::get(c"SCScreenshotManager")?;
+    let shareable = AnyClass::get(c"SCShareableContent")?;
+    let filter_class = AnyClass::get(c"SCContentFilter")?;
+    let config_class = AnyClass::get(c"SCStreamConfiguration")?;
+    let (send, recv) = std::sync::mpsc::channel();
+    let content = block2::RcBlock::new(move |content: *mut AnyObject, _: *mut AnyObject| {
+        // SAFETY: ScreenCaptureKit supplies these objects to the callbacks. The classes and
+        // selectors below match its window, filter, configuration and capture APIs.
+        let started = unsafe {
+            (|| -> Option<()> {
+                let content = content.as_ref()?;
+                let windows: Retained<objc2_foundation::NSArray<AnyObject>> =
+                    msg_send![content, windows];
+                let window = windows.iter().find(|window| {
+                    let number: u32 = msg_send![&**window, windowID];
+                    number == id
+                })?;
+                let filter: Allocated<AnyObject> = msg_send![filter_class, alloc];
+                let filter: Option<Retained<AnyObject>> =
+                    msg_send![filter, initWithDesktopIndependentWindow: &*window];
+                let filter = filter?;
+                let cfg: Retained<AnyObject> = msg_send![config_class, new];
+                let _: () = msg_send![&*cfg, setWidth: width];
+                let _: () = msg_send![&*cfg, setHeight: height];
+                let _: () = msg_send![&*cfg, setShowsCursor: Bool::NO];
+                let _: () = msg_send![&*cfg, setIgnoreShadowsSingleWindow: Bool::YES];
+                let _: () = msg_send![&*cfg, setScalesToFit: Bool::YES];
+                let send = send.clone();
+                let picture = block2::RcBlock::new(move |img: CFTypeRef, _: *mut AnyObject| {
+                    let _ = send.send(encode_window_png(img));
+                });
+                let _: () = msg_send![manager, captureImageWithFilter: &*filter,
+                    configuration: &*cfg, completionHandler: &*picture];
+                Some(())
+            })()
+        };
+        if started.is_none() {
+            let _ = send.send(None);
+        }
+    });
+    // SAFETY: the framework copies this completion block for its asynchronous request.
+    unsafe {
+        let _: () = msg_send![shareable, getShareableContentWithCompletionHandler: &*content];
+    }
+    recv.recv_timeout(timeout.min(Duration::from_secs(5)))
+        .ok()
+        .flatten()
 }
 
 const POINT: u32 = 1;
@@ -1356,6 +1463,39 @@ impl Driver for Desktop {
             dialog: is_dialog.then_some(text),
             ..Observation::default()
         })
+    }
+
+    fn observe_visual(&mut self, timeout: Duration) -> Result<Observation> {
+        let mut before = self.observe(timeout)?;
+        // SAFETY: no arguments.
+        if !unsafe { CGPreflightScreenCaptureAccess() } {
+            return Ok(before);
+        }
+        let window_id = |desktop: &Desktop| {
+            let (app, frame) = (desktop.app.as_ref()?, desktop.shown?);
+            let mut hits = server_windows(app.pid)
+                .into_iter()
+                .filter(|(_, bounds)| bounds.iter().zip(frame).all(|(a, b)| (a - b).abs() <= 1.0));
+            let (id, _) = hits.next()?;
+            hits.next().is_none().then_some((id as u32, frame))
+        };
+        let Some((id, frame)) = window_id(self) else {
+            return Ok(before);
+        };
+        let scale = (2560.0 / frame[2].max(frame[3])).min(2.0);
+        let image = capture_window(
+            id,
+            (frame[2] * scale).round() as usize,
+            (frame[3] * scale).round() as usize,
+            timeout,
+        );
+        let after = self.observe(timeout)?;
+        if before == after && window_id(self) == Some((id, frame)) {
+            before.image_base64 = image;
+            before.surface_id = Some(id.to_string());
+            return Ok(before);
+        }
+        Ok(after)
     }
 
     fn act(&mut self, action: &Action, _timeout: Duration) -> Result<()> {

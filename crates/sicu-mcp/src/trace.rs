@@ -47,12 +47,21 @@ pub struct Trace {
     /// Set only by the task runner after a click makes the step's expectation appear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified_click: Option<VerifiedClick>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<VisualInput>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerifiedClick {
     pub option_index: usize,
     pub driver: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VisualInput {
+    pub png_base64: String,
+    pub boxes: Vec<[f32; 4]>,
 }
 
 fn rules() -> &'static [(Regex, &'static str)] {
@@ -118,6 +127,9 @@ impl<'a> TraceLog<'a> {
         texts.extend(trace.options.iter().map(String::as_str));
         if texts.iter().any(|t| policy::is_private_text(t)) {
             return Ok(false);
+        }
+        if trace.visual.is_some() && texts.iter().any(|t| mask(t) != **t) {
+            trace.visual = None;
         }
         trace.at_utc = Utc::now();
         trace.instruction = mask(&trace.instruction);

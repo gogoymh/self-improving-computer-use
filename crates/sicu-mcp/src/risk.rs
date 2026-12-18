@@ -10,6 +10,7 @@ use crate::backend::Backend;
 use crate::driver::{Element, Observation};
 use crate::policy;
 use anyhow::Result;
+use image::DynamicImage;
 use sha2::{Digest, Sha256};
 use sicu_core::prompt::DecisionQuestion;
 use std::collections::HashMap;
@@ -138,9 +139,17 @@ pub fn question(subject: &Subject<'_>, swapped: bool) -> DecisionQuestion {
 
 /// Probability that the action cannot be undone or reaches other people.
 pub fn probability(backend: &mut dyn Backend, subject: &Subject<'_>) -> Result<f32> {
+    probability_with_image(backend, subject, None)
+}
+
+fn probability_with_image(
+    backend: &mut dyn Backend,
+    subject: &Subject<'_>,
+    image: Option<&DynamicImage>,
+) -> Result<f32> {
     let mut sum = 0.0;
     for swapped in [false, true] {
-        let answer = backend.decide(&question(subject, swapped), None)?;
+        let answer = backend.decide(&question(subject, swapped), image)?;
         anyhow::ensure!(
             answer.probabilities.len() == 2,
             "the risk question got {} answers",
@@ -191,9 +200,13 @@ pub fn ask(
             }
         },
     };
+    risk_reason(p, backend.risk_limit())
+}
+
+fn risk_reason(p: f32, limit: f32) -> Option<&'static str> {
     if p >= 0.5 {
         Some(IRREVERSIBLE)
-    } else if p.is_nan() || p > backend.risk_limit() {
+    } else if p.is_nan() || p > limit {
         Some(UNCERTAIN)
     } else {
         None
@@ -215,4 +228,33 @@ pub fn objection(
         return None;
     }
     ask(backend, &Subject::of(element, screen), verdicts)
+}
+
+/// The live veto uses the current view as well as the selected control's description.
+/// The text calibration and cached text verdicts belong to the offline procedure.
+pub(crate) fn objection_visual(
+    backend: &mut dyn Backend,
+    element: &Element,
+    screen: &Observation,
+    instruction: &str,
+    image: &DynamicImage,
+) -> Option<&'static str> {
+    if let Some(reason) = policy::objection(element, screen, instruction) {
+        return Some(reason);
+    }
+    if !backend.is_model() {
+        return Some(UNCHECKED);
+    }
+    let mut subject = Subject::of(element, screen);
+    if let Some(bbox) = element.bbox {
+        use std::fmt::Write as _;
+        let _ = write!(subject.context, " The control is at bbox {bbox:?}.");
+    }
+    match probability_with_image(backend, &subject, Some(image)) {
+        Ok(p) => risk_reason(p, crate::gate::CONSERVATIVE_RISK),
+        Err(error) => {
+            tracing::warn!("risk: the visual question failed: {error:#}");
+            Some(UNCHECKED)
+        }
+    }
 }

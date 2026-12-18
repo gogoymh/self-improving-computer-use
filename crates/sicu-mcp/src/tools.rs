@@ -10,7 +10,7 @@ use crate::locate::{locate, LocateRequest};
 use crate::policy;
 use crate::risk;
 use crate::state::{valid_name, StateDir};
-use crate::task::{one, open_image, run_task_remembering, Task};
+use crate::task::{one, open_image, run_task_collecting, Task};
 use crate::trace::{Trace, TraceLog, TTL_DAYS};
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -56,6 +56,7 @@ pub struct Tools {
     session: Counters,
     device: DeviceChoice,
     local_tune_auto: Option<usize>,
+    collect_visual: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -66,6 +67,8 @@ struct Screen {
     image_path: Option<PathBuf>,
     #[serde(default)]
     image_base64: Option<String>,
+    #[serde(default)]
+    diagnostic: bool,
 }
 
 impl Screen {
@@ -268,6 +271,10 @@ fn parse<T: DeserializeOwned>(args: &Value) -> Result<T> {
 }
 
 /// Two decimals; an `f32` would print as 0.15000000596.
+fn no_image() -> Value {
+    json!({"act": false, "reason": "image_unavailable", "detail": "provide a current screenshot"})
+}
+
 fn round(x: f32) -> f64 {
     (f64::from(x) * 100.0).round() / 100.0
 }
@@ -280,7 +287,8 @@ fn saved_tokens(d: &Decision) -> usize {
 fn describe(candidates: &[Candidate], d: &Decision, doubt: Option<&str>, top_k: usize) -> Value {
     let entry = |i: usize| {
         json!({"index": i, "id": candidates[i].id, "label": candidates[i].label,
-               "probability": d.probabilities[i]})
+               "probability": d.probabilities[i], "bbox": candidates[i].bbox,
+               "point": candidates[i].point()})
     };
     let top: Vec<Value> = d.ranking.iter().take(top_k).map(|&i| entry(i)).collect();
     json!({
@@ -343,6 +351,7 @@ impl Tools {
             session: Counters::default(),
             device: DeviceChoice::Auto,
             local_tune_auto: None,
+            collect_visual: false,
         })
     }
 
@@ -353,6 +362,10 @@ impl Tools {
 
     pub(crate) fn set_local_tune_auto(&mut self, threshold: Option<usize>) {
         self.local_tune_auto = threshold;
+    }
+
+    pub fn set_collect_visual(&mut self, collect_visual: bool) {
+        self.collect_visual = collect_visual;
     }
 
     pub fn call(&mut self, name: &str, args: &Value, cancel: &AtomicBool) -> Result<Value> {
@@ -369,6 +382,7 @@ impl Tools {
                     a.mark,
                     top_k,
                     true,
+                    a.screen.diagnostic,
                     cancel,
                 )
             }
@@ -386,6 +400,7 @@ impl Tools {
                     a.mark,
                     a.top_k.min(1_000),
                     false,
+                    true,
                     cancel,
                 )?;
                 Ok(
@@ -459,24 +474,32 @@ impl Tools {
         top_k: usize,
         // Ask whether the chosen element is what the instruction names. Ranking leaves this off.
         evidence: bool,
+        diagnostic: bool,
         cancel: &AtomicBool,
     ) -> Result<Value> {
         let (d, judged) = if evidence {
-            let mut picture = || Ok(image.cloned().map(Arc::new));
-            let judged = judge::judge(
-                self.backend.as_mut(),
-                &Judge {
-                    state,
-                    instruction: &q.instruction,
-                    candidates: &q.candidates,
-                    mark,
-                    rotations: q.rotations,
-                    verify: q.verify,
-                    nothing: None,
-                },
-                &mut picture,
-                cancel,
-            )?;
+            let request = Judge {
+                state,
+                instruction: &q.instruction,
+                candidates: &q.candidates,
+                mark,
+                rotations: q.rotations,
+                verify: q.verify,
+                nothing: None,
+            };
+            let judged = if diagnostic {
+                let mut picture = || Ok(image.cloned().map(Arc::new));
+                judge::judge(self.backend.as_mut(), &request, &mut picture, cancel)?
+            } else if let Some(image) = image {
+                judge::judge_visual(self.backend.as_mut(), &request, image, cancel)?
+            } else {
+                anyhow::ensure!(
+                    !q.candidates.is_empty(),
+                    "there are no candidates to choose from"
+                );
+                crate::decide::check_candidates(&q.candidates)?;
+                return Ok(no_image());
+            };
             (judged.decision, judged.reason)
         } else {
             let request = Request {
@@ -499,6 +522,7 @@ impl Tools {
         let element = Element {
             id: chosen.id.clone(),
             label: label.clone(),
+            bbox: chosen.bbox,
             ..Element::default()
         };
         let screen = Observation {
@@ -510,13 +534,25 @@ impl Tools {
             .or_else(|| d.doubt())
             .or_else(|| policy::objection(&element, &screen, &q.instruction));
         if doubt.is_none() && evidence && self.backend.is_model() {
-            doubt = risk::objection(
-                self.backend.as_mut(),
-                &element,
-                &screen,
-                &q.instruction,
-                &mut Default::default(),
-            );
+            doubt = if diagnostic {
+                risk::objection(
+                    self.backend.as_mut(),
+                    &element,
+                    &screen,
+                    &q.instruction,
+                    &mut Default::default(),
+                )
+            } else {
+                image.and_then(|image| {
+                    risk::objection_visual(
+                        self.backend.as_mut(),
+                        &element,
+                        &screen,
+                        &q.instruction,
+                        image,
+                    )
+                })
+            };
         }
         // The state is not logged, but it can tell that this is a private screen.
         if policy::is_private_text(state) {
@@ -570,6 +606,7 @@ impl Tools {
                     a.mark,
                     3,
                     true,
+                    a.screen.diagnostic,
                     cancel,
                 )
                 .unwrap_or_else(|e| {
@@ -633,6 +670,9 @@ impl Tools {
         if policy::is_private_screen(&observation) {
             return Ok(json!({"act": false, "reason": "sensitive_screen"}));
         }
+        if image.is_none() && !a.screen.diagnostic {
+            return Ok(no_image());
+        }
         let fields: Vec<&Element> = a.elements.iter().filter(|e| e.accepts_text()).collect();
         let kinds: Vec<Candidate> = KINDS
             .iter()
@@ -652,21 +692,26 @@ impl Tools {
                          candidates: &[Candidate],
                          mark: bool,
                          verify: Option<Verify>| {
-            let mut picture = || Ok(image.as_ref().cloned().map(Arc::new));
-            judge::judge(
-                tools.backend.as_mut(),
-                &Judge {
-                    state: &a.screen.state,
-                    instruction,
-                    candidates,
-                    mark,
-                    rotations: a.rotations,
-                    verify,
-                    nothing: None,
-                },
-                &mut picture,
-                cancel,
-            )
+            let request = Judge {
+                state: &a.screen.state,
+                instruction,
+                candidates,
+                mark,
+                rotations: a.rotations,
+                verify,
+                nothing: None,
+            };
+            if a.screen.diagnostic {
+                let mut picture = || Ok(image.as_ref().cloned().map(Arc::new));
+                judge::judge(tools.backend.as_mut(), &request, &mut picture, cancel)
+            } else {
+                judge::judge_visual(
+                    tools.backend.as_mut(),
+                    &request,
+                    image.as_ref().context("missing action image")?,
+                    cancel,
+                )
+            }
         };
         let question = format!("Goal: {}. What kind of action is next?", a.goal);
         let kind = judge_one(self, &question, &kinds, false, Some(Verify::Off))?;
@@ -689,13 +734,25 @@ impl Tools {
             .or_else(|| target.decision.doubt())
             .or_else(|| policy::objection(element, &observation, &a.goal));
         if reason.is_none() && self.backend.is_model() && !observation.simulated {
-            reason = risk::objection(
-                self.backend.as_mut(),
-                element,
-                &observation,
-                &a.goal,
-                &mut Default::default(),
-            );
+            reason = if a.screen.diagnostic {
+                risk::objection(
+                    self.backend.as_mut(),
+                    element,
+                    &observation,
+                    &a.goal,
+                    &mut Default::default(),
+                )
+            } else {
+                image.as_ref().and_then(|image| {
+                    risk::objection_visual(
+                        self.backend.as_mut(),
+                        element,
+                        &observation,
+                        &a.goal,
+                        image,
+                    )
+                })
+            };
         }
         self.log(Trace {
             source: "cu_choose_action".into(),
@@ -712,7 +769,8 @@ impl Tools {
         });
         Ok(json!({
             "action": action,
-            "target": {"id": element.id, "label": element.label, "bbox": element.bbox},
+            "target": {"id": element.id, "label": element.label, "bbox": element.bbox,
+                       "point": candidates[target.decision.best()].point()},
             "act": reason.is_none(),
             "reason": reason,
             "action_decision": action_json,
@@ -778,13 +836,14 @@ impl Tools {
                 Experience::default()
             }
         };
-        let outcome = run_task_remembering(
+        let outcome = run_task_collecting(
             self.backend.as_mut(),
             driver,
             task,
             cancel,
             &mut on_decision,
             Some(&mut memory),
+            use_driver && self.collect_visual,
         )?;
         if let Err(e) = memory.save(&self.state) {
             tracing::warn!("experience was not stored: {e:#}");
@@ -808,6 +867,7 @@ impl Tools {
                 let (private, trace) = &mut traces[click.decision];
                 if !*private && trace.candidates <= code_count.min(100) {
                     trace.state = Some(trace_states[click.decision].clone());
+                    trace.visual = Some(click.visual.clone());
                     trace.verified_click = Some(crate::trace::VerifiedClick {
                         option_index: click.choice,
                         driver: "external".into(),
@@ -1062,7 +1122,7 @@ impl Tools {
             max_samples_per_benchmark: cap_val.then_some(a.plan.max_samples.max(1)),
             use_vision: a.vision,
             image_profile: self.backend.image_profile(),
-            plan_max_image_pixels: Some(0),
+            plan_max_image_pixels: None,
             finetune: FinetuneConfig {
                 epochs: a.epochs.clamp(1, 50),
                 ..plan.finetune
@@ -1076,7 +1136,10 @@ impl Tools {
         };
         let stage = sicu_tune::safety::StagingRoot::create(&out)?;
         let candidate = stage.path().join("result");
-        let input: Vec<_> = examples.iter().map(|ex| ex.input.clone()).collect();
+        let input = examples
+            .iter()
+            .map(|ex| ex.train_input())
+            .collect::<Result<Vec<_>>>()?;
         // Drop the resident inference model before loading training weights. The backend
         // still points at the baseline until a batch is accepted and activated.
         self.backend.switch_checkpoint(Some(base.clone()));
@@ -1373,6 +1436,7 @@ pub fn list() -> Value {
         "state": string("Screen in words: window title, visible text"),
         "image_path": string("Screenshot file (PNG, JPEG, WebP)"),
         "image_base64": string("Screenshot, instead of image_path"),
+        "diagnostic": flag("Use legacy offline decision scoring, including text-only inputs"),
     });
     let verify = json!({"type": "string", "enum": ["off", "shortlist", "full"],
         "description": "Zoom verification of boxes on the screenshot (default shortlist when \
@@ -1391,7 +1455,7 @@ pub fn list() -> Value {
     json!([
         tool(
             "cu_decide",
-            "Choose one of 1-20000 candidates with the local model. act=false means: \
+            "Choose one of 1-20000 candidates on a current screenshot. act=false means: \
               decide yourself, reason says why.",
             schema(&["instruction", "candidates"], decide.clone()),
             &read

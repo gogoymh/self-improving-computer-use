@@ -322,6 +322,7 @@ impl Driver for Shifting {
             "Delete all"
         };
         Ok(Observation {
+            simulated: true,
             elements: vec![Element {
                 id: "b".into(),
                 label: label.into(),

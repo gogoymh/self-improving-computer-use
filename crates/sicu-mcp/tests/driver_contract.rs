@@ -87,8 +87,9 @@ fn driver_contract_danger_in_a_dialog_or_a_value_is_seen() {
 #[test]
 fn driver_contract_a_clock_is_not_a_success() {
     // The click does nothing; only the clock moves on.
-    let mut gui = Screen::new(|_, looks| {
-        json!({"state": format!("Home 12:{looks:02}"),
+    let mut gui = Screen::new(|acts, looks| {
+        let ticks = if acts.is_empty() { 0 } else { looks };
+        json!({"state": format!("Home 12:{ticks:02}"),
                "elements": [button("1", "Open report"), button("2", "Help")]})
     });
     let start = Instant::now();
@@ -107,8 +108,8 @@ fn driver_contract_a_clock_is_not_a_success() {
 }
 
 #[test]
-fn driver_contract_a_ticking_screen_is_still_operated() {
-    // A ticker changes with every look, in words as well; the click still has its effect.
+fn driver_contract_a_ticking_screen_requires_a_fresh_decision() {
+    // The same elements on a changing surface are insufficient to reuse a live decision.
     let mut gui = Screen::new(|acts, looks| {
         let news = ["rain", "sun", "wind"][looks % 3];
         let page = if acts.is_empty() { "Home" } else { "Report" };
@@ -119,8 +120,8 @@ fn driver_contract_a_ticking_screen_is_still_operated() {
     let plan = json!({"goal": "g", "max_seconds": 5,
                       "steps": [{"instruction": "Open report", "expect": "Report."}]});
     let out = run(&mut Oracle::knows(&["Open report"]), &mut gui, plan);
-    assert_eq!(out.status, "completed", "{out:?}");
-    assert_eq!(gui.acts.len(), 1);
+    assert_eq!(out.reason, Some("screen_changed"), "{out:?}");
+    assert!(gui.acts.is_empty());
 }
 
 #[test]
@@ -229,7 +230,7 @@ fn driver_contract_the_target_is_checked_again_right_before_the_click() {
     assert_eq!(out.status, "handed_back", "{out:?}");
     assert!(gui.acts.is_empty(), "{:?}", gui.acts);
 
-    // The same button under a new id is still the same button.
+    // Replaced handles invalidate a live decision even when labels match.
     let mut gui = Screen::new(|acts, looks| {
         let page = if acts.is_empty() { "Home" } else { "Report" };
         json!({"state": page, "elements": [button(&format!("n{looks}"), "Open report"),
@@ -237,6 +238,153 @@ fn driver_contract_the_target_is_checked_again_right_before_the_click() {
     });
     let plan = json!({"goal": "g", "steps": [{"instruction": "Open report", "expect": "Report"}]});
     let out = run(&mut model, &mut gui, plan);
-    assert_eq!(out.status, "completed", "{out:?}");
-    assert_eq!(gui.targets(), ["n2"]);
+    assert_eq!(out.reason, Some("screen_changed"), "{out:?}");
+    assert!(gui.acts.is_empty());
+}
+
+#[test]
+fn live_selection_uses_the_observed_pixels_and_rejects_a_visual_only_change() {
+    let first = common::test_image([170, 180, 190]);
+    let second = common::test_image([110, 180, 190]);
+    let mut gui = Screen::new(|_, looks| {
+        json!({"state":"Home", "surface_id":"report-window",
+        "image_base64": if looks == 1 { &first } else { &second },
+        "elements": [
+            {"id":"a", "label":"Help", "bbox":[625,250,875,500]},
+            {"id":"b", "label":"Open report", "bbox":[125,250,375,500]}
+        ]})
+    });
+    let mut model = Oracle::knows(&["Open report"]);
+    let out = run(&mut model, &mut gui, open_report());
+    assert_eq!(out.reason, Some("screen_changed"), "{out:?}");
+    assert!(gui.acts.is_empty());
+    assert_eq!(model.asked[0].instructions, "Open report");
+    assert_eq!(model.asked[0].options[1].0, "b");
+    assert_eq!(model.images[0], Some((160, 100)));
+    assert!(model.images.iter().all(Option::is_some));
+    for (question, size) in model.asked.iter().zip(&model.images).skip(1) {
+        if question.options[0].0 == "yes" {
+            assert!(size.is_some_and(|dims| dims != (160, 100)), "{question:?}");
+        }
+    }
+    assert!(model.asked.iter().any(|q| q.options[0].0 == "yes"));
+}
+
+#[cfg(unix)]
+#[test]
+fn live_click_keeps_its_candidate_index_box_and_redacted_pre_action_image() {
+    use base64::Engine as _;
+    use sicu_mcp::{state::StateDir, tools::Tools, trace::TraceLog};
+    use std::sync::atomic::AtomicBool;
+
+    let dir = tempfile::tempdir().unwrap();
+    let candidates = json!([
+        {"id":"a", "label":"Help", "bbox":[625,250,875,500]},
+        {"id":"b", "label":"Open report", "bbox":[125,250,375,500]}
+    ]);
+    let before_png = common::test_image([170, 180, 190]);
+    let reply = |state, image, regions| {
+        json!({"ok":true,"observation":{"state":state,"image_base64":image,
+               "surface_id":"report-window", "elements":candidates, "learning_regions":regions}})
+        .to_string()
+    };
+    let plan = json!({"goal":"Open report", "steps":[{"instruction":"Open report","expect":"Report ready"}]});
+    let script = r#"
+        clicked=0
+        while IFS= read -r line; do
+            case "$line" in
+                *'"op":"act"'*)
+                    case "$line" in
+                        *'"target":"b"'*) clicked=1; printf '%s\n' '{"ok":true}' ;;
+                        *) printf '%s\n' '{"ok":false,"error":"wrong target"}' ;;
+                    esac ;;
+                *) if [ "$clicked" = 0 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi ;;
+            esac
+        done
+    "#;
+    for (case, collect, regions, png, want_visual) in [
+        (
+            "off",
+            false,
+            json!([[125, 250, 375, 500]]),
+            Some(before_png.as_str()),
+            false,
+        ),
+        ("unknown", true, json!([]), Some(before_png.as_str()), false),
+        ("missing", true, json!([[125, 250, 375, 500]]), None, false),
+        (
+            "corrupt",
+            true,
+            json!([[125, 250, 375, 500]]),
+            Some("aGVsbG8="),
+            false,
+        ),
+        (
+            "eligible",
+            true,
+            json!([[125, 250, 375, 500]]),
+            Some(before_png.as_str()),
+            true,
+        ),
+    ] {
+        let state = StateDir::new(Some(dir.path().join(case))).unwrap();
+        let cmd = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            script.into(),
+            "fixture".into(),
+            reply("Files", png, regions),
+            reply("Report ready", None, json!([])),
+        ];
+        let mut tools = Tools::new(
+            Box::new(Oracle::knows(&["Open report"])),
+            StateDir::new(Some(state.root().to_path_buf())).unwrap(),
+            None,
+            dir.path().join("benchmarks"),
+            cmd,
+        )
+        .unwrap();
+        tools.set_collect_visual(collect);
+        let cancel = AtomicBool::new(false);
+        let args = json!({"instruction":"Open report", "candidates":candidates});
+        let blocked = tools.call("cu_decide", &args, &cancel).unwrap();
+        assert_eq!(blocked["reason"], "image_unavailable");
+        let mut args = args;
+        args["image_base64"] = json!(before_png);
+        let choice = tools.call("cu_decide", &args, &cancel).unwrap();
+        assert_eq!(choice["choice"]["index"], 1, "{choice}");
+        assert_eq!(
+            choice["choice"]["bbox"],
+            json!([125.0, 250.0, 375.0, 500.0])
+        );
+        assert_eq!(choice["choice"]["point"], json!([250.0, 375.0]));
+        let outcome = tools.call("cu_run_task", &plan, &cancel).unwrap();
+        if png.is_none() || case == "corrupt" {
+            assert_eq!(outcome["reason"], "image_unavailable");
+            assert_eq!(outcome["executed"], json!([]));
+            continue;
+        }
+        assert_eq!(outcome["status"], "completed", "{outcome}");
+        let traces = TraceLog::new(&state).read().unwrap();
+        let trace = traces.last().unwrap();
+        assert_eq!(trace.visual.is_some(), want_visual, "{case}");
+        let status = tools.call("tune_status", &json!({}), &cancel).unwrap();
+        assert_eq!(status["pending_local_examples"], usize::from(want_visual));
+        if let Some(visual) = &trace.visual {
+            let index = trace.verified_click.as_ref().unwrap().option_index;
+            assert_eq!(index, 1);
+            assert_eq!(trace.options[index], "Open report");
+            assert_eq!(visual.boxes[index], [125., 250., 375., 500.]);
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&visual.png_base64)
+                .unwrap();
+            let pixels = image::load_from_memory(&bytes).unwrap().to_rgb8();
+            assert_eq!(pixels.get_pixel(40, 37).0, [170, 180, 190]);
+            assert_eq!(pixels.get_pixel(120, 37).0, [0, 0, 0]);
+            tools
+                .call("cu_trace_purge", &json!({"all":true}), &cancel)
+                .unwrap();
+            assert!(TraceLog::new(&state).read().unwrap().is_empty());
+        }
+    }
 }

@@ -106,6 +106,11 @@ impl Driver for SubprocessDriver {
         serde_json::from_value(reply["observation"].take()).context("invalid observation")
     }
 
+    fn observe_visual(&mut self, timeout: Duration) -> Result<Observation> {
+        let mut reply = self.call(&json!({"op": "observe", "image": true}), timeout)?;
+        serde_json::from_value(reply["observation"].take()).context("invalid observation")
+    }
+
     fn act(&mut self, action: &Action, timeout: Duration) -> Result<()> {
         self.call(&json!({"op": "act", "action": action}), timeout)?;
         Ok(())
@@ -126,7 +131,7 @@ impl Driver for SubprocessDriver {
         }
     }
 
-    /// Drivers from before this request have none; a task then goes on without pictures.
+    /// Diagnostic capture of the last observed frame.
     fn screenshot(&mut self, timeout: Duration) -> Result<Option<PathBuf>> {
         match self.call(&json!({"op": "screenshot"}), timeout) {
             Ok(reply) => Ok(reply["image_path"].as_str().map(PathBuf::from)),

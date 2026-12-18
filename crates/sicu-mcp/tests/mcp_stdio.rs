@@ -167,7 +167,7 @@ fn the_model_decides_between_2550_candidates() {
     );
     assert_eq!(c.call("cu_status", json!({}))["model"]["loaded"], false);
     let args = json!({"instruction": "Open item 1234", "candidates": candidates(2550),
-                      "top_k": 1000});
+                      "top_k": 1000, "diagnostic": true});
     let out = c.call("cu_decide", args);
     assert_eq!(out["candidates"], 2550);
     assert_eq!(out["forward_passes"], 27); // 26 groups and a final
@@ -188,7 +188,7 @@ fn the_model_decides_between_2550_candidates() {
     let mut c = Client::start(&dir.path().join("demo"), &["--demo"]);
     for wanted in [0, 1234, 2549] {
         let args = json!({"instruction": format!("Open item {wanted}"),
-                          "candidates": candidates(2550)});
+                          "candidates": candidates(2550), "diagnostic": true});
         let out = c.call("cu_decide", args);
         assert_eq!(out["choice"]["id"], format!("e{wanted}"));
         assert_eq!(
@@ -284,8 +284,7 @@ fn every_other_tool_works_on_a_real_checkpoint() {
     image::RgbImage::from_pixel(320, 200, image::Rgb([200, 220, 240]))
         .save(&shot)
         .unwrap();
-    let question =
-        |i: usize| json!({"instruction": format!("Open {i}"), "candidates": candidates(5)});
+    let question = |i: usize| json!({"instruction": format!("Open {i}"), "candidates": candidates(5), "diagnostic": true});
     let batch = json!({"image_path": shot, "state": "Files", "mark": false,
                        "questions": [question(1), question(2), question(3)]});
     let out = c.call("cu_decide_batch", batch);
@@ -312,10 +311,12 @@ fn every_other_tool_works_on_a_real_checkpoint() {
     );
     let elements = json!([{"id": "a", "label": "Network", "role": "button"},
                           {"id": "b", "label": "Search", "role": "textbox"}]);
-    let out = c.call(
-        "cu_choose_action",
-        json!({"goal": "Open network", "elements": elements}),
-    );
+    let action = json!({"goal": "Open network", "elements": elements});
+    let out = c.call("cu_choose_action", action.clone());
+    assert_eq!(out["reason"], "image_unavailable");
+    let mut action = action;
+    action["image_path"] = json!(shot);
+    let out = c.call("cu_choose_action", action);
     assert!(
         out["action"].is_string() && out["act"].is_boolean(),
         "{out}"
@@ -581,7 +582,7 @@ fn bbox_guard_bad_boxes_and_screens_are_reasoned_errors() {
                                 {"id": "b", "label": "Cancel", "bbox": bbox}]);
         c.try_call(
             "cu_decide",
-            json!({"instruction": "Click OK", "candidates": candidates}),
+            json!({"instruction": "Click OK", "candidates": candidates, "diagnostic": true}),
         )
     };
     for (bbox, why) in [
@@ -671,44 +672,44 @@ fn local_trace_learning() {
     }
 
     let driver = json!([env!("CARGO_BIN_EXE_sicu-sim-driver")]).to_string();
-    let mut collector = Client::start(&state, &["--demo", "--driver-cmd", &driver]);
-    let task = json!({"goal": "Change settings", "steps": [
-        {"instruction": "Open settings", "expect": "Choose a category"},
-        {"instruction": "Network"},
-        {"instruction": "Wi-Fi switch", "expect": "Wi-Fi is on"}
-    ]});
-    let outcome = collector.call("cu_run_task", task);
-    assert_eq!(outcome["status"], "completed", "{outcome}");
-    collector.call(
-        "cu_record_trace",
-        json!({"instruction":"open docs", "choice":"docs","success":true}),
-    );
-    collector.finish();
-
+    // Seed the inputs at the persisted-log seam. task_safety covers their creation from a
+    // verified observation and click; this test exercises the vision encoder and activation gate.
+    use base64::Engine as _;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(96, 60, image::Rgb([160u8, 180, 200]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
+    let row = |instruction: &str| {
+        json!({
+            "at_utc": chrono::Utc::now(), "source": "cu_run_task",
+            "instruction": instruction, "state": "The office", "choice": "Calendar",
+            "local": true, "candidates": 2, "options": ["Calendar", "Address book"],
+            "verified_click": {"option_index": 0, "driver": "external"},
+            "visual": {"png_base64": png,
+                       "boxes": [[0, 0, 200, 200], [500, 500, 800, 800]]}
+        })
+    };
     let trace_path = state.join("traces.jsonl");
-    let raw = std::fs::read_to_string(&trace_path).unwrap();
-    let mut rows: Vec<Value> = raw
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
-    assert!(rows[0]["verified_click"].is_object(), "{raw}");
-    assert!(rows[1]["verified_click"].is_null(), "{raw}");
-    assert!(rows[2]["verified_click"].is_object(), "{raw}");
-    let choice = rows[2]["verified_click"]["option_index"].as_u64().unwrap() as usize;
-    assert_eq!(rows[2]["options"][choice], "Wi-Fi switch");
-
-    // The same prompt in reverse candidate order is one case. An expired, otherwise eligible
-    // click has a different prompt so deduplication alone cannot make the check pass.
-    let mut duplicate = rows[2].clone();
-    let options = duplicate["options"].as_array_mut().unwrap();
-    let reversed = options.len() - 1 - choice;
-    options.reverse();
-    duplicate["verified_click"]["option_index"] = json!(reversed);
-    rows.push(duplicate);
-    let mut expired = rows[2].clone();
+    std::fs::create_dir(&state).unwrap();
+    let mut legacy = row("Legacy without image");
+    legacy.as_object_mut().unwrap().remove("visual");
+    let mut duplicate = row("Show today");
+    duplicate["options"].as_array_mut().unwrap().reverse();
+    duplicate["visual"]["boxes"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    duplicate["verified_click"]["option_index"] = json!(1);
+    let mut expired = row("Expired instruction");
     expired["at_utc"] = json!("2000-01-01T00:00:00Z");
-    expired["instruction"] = json!("Expired instruction");
-    rows.push(expired);
+    let rows = [
+        expired,
+        row("Show today"),
+        row("Show the week"),
+        legacy,
+        duplicate,
+    ];
     std::fs::write(
         &trace_path,
         rows.iter()
@@ -799,52 +800,23 @@ fn local_trace_learning() {
     assert_eq!(c.call("tune_run", cfg.clone())["pending"], 0);
     c.finish();
 
-    // Reset the consumed records, then exercise the opt-in threshold on a fresh click.
+    // Automatic collection also excludes a simulated driver across the subprocess boundary.
     let mut args = args.to_vec();
-    args.extend(["--driver-cmd", &driver, "--local-tune-auto", "2"]);
+    args.extend(["--driver-cmd", &driver, "--local-tune-auto", "1"]);
     let mut c = Client::start(&state, &args);
     assert_eq!(
         c.call("tune_status", json!({}))["local_tune_auto_min_examples"],
-        2
+        1
     );
     c.call("cu_trace_purge", json!({"all":true}));
     assert!(!trace_path.exists());
-    // The demo confirmed this click already; replay it through the real checkpoint server.
-    let mut collector = Client::start(&state, &["--demo", "--driver-cmd", &driver]);
-    let one_click = json!({"goal":"Open", "steps":[
-        {"instruction":"Open settings", "expect":"Choose a category"}
-    ]});
-    assert_eq!(
-        collector.call("cu_run_task", one_click.clone())["status"],
-        "completed"
+    let outcome = c.call(
+        "cu_run_task",
+        json!({"goal":"Open", "steps":[
+            {"instruction":"Open settings", "expect":"Choose a category"}
+        ]}),
     );
-    collector.finish();
-    let automatic = c.call("cu_run_task", one_click.clone());
-    assert_eq!(
-        automatic["local_tune"]["status"], "insufficient_examples",
-        "{automatic}"
-    );
-    assert_eq!(automatic["local_tune"]["pending"], 1, "{automatic}");
-    c.call("cu_trace_purge", json!({"all":true}));
-    assert!(!trace_path.exists());
+    assert!(outcome["local_tune"].is_null(), "{outcome}");
     assert_eq!(c.call("tune_run", cfg)["status"], "insufficient_examples");
-    c.finish();
-
-    // The same entry point also starts a run when the opt-in threshold is reached.
-    *args.last_mut().unwrap() = "1";
-    let mut c = Client::start(&state, &args);
-    let automatic = c.call("cu_run_task", one_click);
-    let result = &automatic["local_tune"];
-    assert_eq!(result["trained_examples"], 1, "{result}");
-    assert!(result["finetune"]["steps"].as_u64().unwrap() > 0);
-    assert!(result["steps"][0]["shortcut"].is_object(), "{result}");
-    assert_eq!(
-        c.call("tune_status", json!({}))["pending_local_examples"],
-        0
-    );
-    eprintln!(
-        "automatic run: {} example, {} steps, {}",
-        result["trained_examples"], result["finetune"]["steps"], result["status"]
-    );
     c.finish();
 }
