@@ -145,7 +145,7 @@ if __name__ == "__main__":
 
         print(json.dumps(verify_pilot(ROOT)))
     elif args.command == "hub":
-        from publish_wcd87 import PACKAGES, verify_receipt
+        from publish_wcd87 import PACKAGES, verify_hub
 
         receipts = json.loads((ROOT / "hub.json").read_bytes())
         historical = json.loads((HISTORICAL / "hub.json").read_bytes())
@@ -157,7 +157,7 @@ if __name__ == "__main__":
                 or receipt["parent"] == receipt["revision"]
             ):
                 raise ValueError("unexpected publication parent or unchanged revision")
-            verify_receipt(repo, receipt)
+        verify_hub()
     elif args.command == "docs":
         import subprocess
         import sys
