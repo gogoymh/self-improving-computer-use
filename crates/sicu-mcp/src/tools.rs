@@ -6,7 +6,10 @@ use crate::driver::{Driver, Element, Observation, SimDriver, SubprocessDriver};
 use crate::experience::Experience;
 use crate::gate::Gate;
 use crate::judge::{self, Judge};
-use crate::locate::{locate_with, LocateRequest, Strategy as ProposalStrategy, MAX_PROPOSALS};
+use crate::locate::{
+    locate_with, locate_with_detector, BboxDetector, LocateRequest, Strategy as ProposalStrategy,
+    MAX_PROPOSALS,
+};
 use crate::policy;
 use crate::risk;
 use crate::state::{valid_name, StateDir};
@@ -57,6 +60,7 @@ pub struct Tools {
     device: DeviceChoice,
     local_tune_auto: Option<usize>,
     collect_visual: bool,
+    bbox_detector: Option<BboxDetector>,
 }
 
 #[derive(Deserialize, Default)]
@@ -354,6 +358,7 @@ impl Tools {
             device: DeviceChoice::Auto,
             local_tune_auto: None,
             collect_visual: false,
+            bbox_detector: None,
         })
     }
 
@@ -364,6 +369,10 @@ impl Tools {
 
     pub(crate) fn set_local_tune_auto(&mut self, threshold: Option<usize>) {
         self.local_tune_auto = threshold;
+    }
+
+    pub fn set_bbox_detector(&mut self, detector: BboxDetector) {
+        self.bbox_detector = Some(detector);
     }
 
     pub fn set_collect_visual(&mut self, collect_visual: bool) {
@@ -915,7 +924,15 @@ impl Tools {
         };
         let strategy = a.proposal_strategy.unwrap_or(ProposalStrategy::Tile);
         let budget = a.proposal_budget.unwrap_or(MAX_PROPOSALS);
-        let found = locate_with(self.backend.as_mut(), &request, cancel, strategy, budget)?;
+        let found = if strategy == ProposalStrategy::Bbox {
+            let detector = self
+                .bbox_detector
+                .as_ref()
+                .context("start the server with --screen-bbox-checkpoint <path>")?;
+            locate_with_detector(self.backend.as_mut(), &request, cancel, budget, detector)?
+        } else {
+            locate_with(self.backend.as_mut(), &request, cancel, strategy, budget)?
+        };
         // The experimental procedures have no safety calibration. Never turn
         // even a high-confidence diagnostic prediction into permission to act.
         let diagnostic = strategy != ProposalStrategy::Tile || budget != MAX_PROPOSALS;
@@ -943,6 +960,7 @@ impl Tools {
             "procedure": found.procedure,
             "gate_reason": found.doubt(),
             "proposal_source": found.trace[found.selected].source,
+            "detector_confidence": found.trace[found.selected].detector_confidence,
             "bbox": found.bbox,
             "act": doubt.is_none(),
             "reason": doubt,
@@ -1551,8 +1569,8 @@ pub fn list() -> Value {
                 with(
                     screen.clone(),
                     json!({"instruction": string("What to click"), "verify": verify,
-                    "proposal_strategy":{"type":"string","enum":["tile","screen","icons"],
-                        "description":"Default tile. Full-screen OCR + edges (screen) and local OmniParser (icons) are diagnostic only."},
+                    "proposal_strategy":{"type":"string","enum":["tile","screen","icons","bbox"],
+                        "description":"Default tile. Full-screen OCR + edges (screen) local OmniParser (icons), and the native screen bbox checkpoint (bbox, --screen-bbox-checkpoint) are diagnostic only."},
                     "proposal_budget":{"type":"integer","minimum":2,"maximum":48,
                         "description":"Default 48. Other budgets are diagnostic only."}})
                 )

@@ -1,0 +1,17 @@
+screen-bbox-v1
+Copyright 2026 the Self-Improving Computer Use contributors
+
+Derived from the first fused convolution of PP-OCRv6 Small text detection
+weights, published by PaddlePaddle under the Apache License, Version 2.0.
+Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
+
+Derivative Work Modification Notice
+The original convolution and bias were extracted from the official ONNX
+export and serialized in stem.safetensors. The box checkpoint uses these
+coefficients on screenshot region patches. We added trainable objectness
+and coordinate heads and fitted all model tensors in Rust. See PROVENANCE.json
+for the exact source files and revisions.
+
+ScreenSpot-v2 annotations are credited to OS-Copilot and UI-Vision
+evaluation annotations to ServiceNow and the UI-Vision contributors.
+See the model card for source links. This package contains no source images.

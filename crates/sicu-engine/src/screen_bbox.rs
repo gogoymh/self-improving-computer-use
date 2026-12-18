@@ -1,0 +1,490 @@
+//! Trainable pixel features, objectness and box regression for screen region proposals.
+use crate::{tensor_file::TensorFile, with_autorelease_pool, Optimizer, OptimizerConfig};
+use anyhow::{ensure, Context, Result};
+use candle_core::{DType, Device, Tensor, Var};
+use candle_nn::{ops::sigmoid, Linear, Module};
+use image::DynamicImage;
+use serde::{Deserialize, Serialize};
+use sicu_core::{
+    coords::NormalizedBBox as Rect,
+    screen::{bbox_from_1000, open_screenshot, screenshot_problem},
+};
+use std::{
+    fs::File,
+    io::{BufReader, Write},
+    path::{Path, PathBuf},
+};
+
+const CHANNELS: usize = 24;
+const PATCH: usize = 27;
+const GRID: usize = 5;
+const FEATURES: usize = CHANNELS * GRID * GRID + 2;
+const HIDDEN: usize = 48;
+const FIELDS: usize = 5;
+const MIN_MATCH: f32 = 0.25;
+const SHAPES: [(&str, &[usize]); 6] = [
+    ("screen_bbox_v1.stem.weight", &[CHANNELS, PATCH]),
+    ("screen_bbox_v1.stem.bias", &[CHANNELS]),
+    ("screen_bbox_v1.hidden.weight", &[HIDDEN, FEATURES]),
+    ("screen_bbox_v1.hidden.bias", &[HIDDEN]),
+    ("screen_bbox_v1.output.weight", &[FIELDS, HIDDEN]),
+    ("screen_bbox_v1.output.bias", &[FIELDS]),
+];
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Detection {
+    pub bbox: [f32; 4],
+    /// Learned objectness ranking score in [0, 1].
+    pub confidence: f32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dataset {
+    schema: String,
+    images: Vec<Example>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Example {
+    image: PathBuf,
+    coverage: Coverage,
+    boxes: Vec<Label>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Coverage {
+    Partial,
+    Exhaustive,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Label {
+    bbox: [f32; 4],
+    role: Option<String>,
+}
+
+impl Dataset {
+    pub fn open(path: &Path) -> Result<Self> {
+        let mut dataset: Self = serde_json::from_reader(BufReader::new(File::open(path)?))
+            .with_context(|| format!("invalid screen box dataset {}", path.display()))?;
+        ensure!(
+            dataset.schema == "sicu-screen-bbox/1",
+            "unknown screen box dataset schema"
+        );
+        ensure!(
+            !dataset.images.is_empty(),
+            "no images in screen box dataset"
+        );
+        let root = path.parent().unwrap_or_else(|| Path::new("."));
+        for row in &mut dataset.images {
+            ensure!(!row.image.as_os_str().is_empty(), "empty image path");
+            row.image = root.join(&row.image);
+            ensure!(
+                row.coverage == Coverage::Exhaustive || !row.boxes.is_empty(),
+                "partial image {} has no approved boxes",
+                row.image.display()
+            );
+            for label in &row.boxes {
+                bbox_from_1000(label.bbox)
+                    .map_err(anyhow::Error::msg)
+                    .with_context(|| format!("invalid approved box in {}", row.image.display()))?;
+                ensure!(
+                    label
+                        .role
+                        .as_ref()
+                        .is_none_or(|role| !role.trim().is_empty()),
+                    "empty role label in {}",
+                    row.image.display()
+                );
+            }
+        }
+        Ok(dataset)
+    }
+}
+
+pub struct ScreenBbox {
+    weights: [Tensor; SHAPES.len()],
+}
+
+#[derive(Debug, Serialize)]
+pub struct TrainingReport {
+    pub images: usize,
+    pub epochs: usize,
+    pub updates: usize,
+    pub positive_anchors: usize,
+    pub background_anchors: usize,
+    pub first_epoch_loss: f64,
+    pub last_epoch_loss: f64,
+}
+
+impl ScreenBbox {
+    /// The stem file contains the verified PP-OCRv6 first fused convolution in OIHW
+    /// order, flattened to [24, 27]. Heads start with zero box deltas and a size prior.
+    pub fn initialize(stem: &Path, device: &Device) -> Result<Self> {
+        let stem = TensorFile::open(stem)?;
+        let seeded = crate::with_autorelease_pool(|| -> Result<_> {
+            // Generate the same initial heads on every backend.
+            let mut state = 42u32;
+            let hidden = (0..HIDDEN * FEATURES)
+                .map(|_| {
+                    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    ((state >> 8) as f32 / 16_777_216. - 0.5) * 0.06
+                })
+                .collect::<Vec<_>>();
+            Ok([
+                read_weight(&stem, 0, device)?,
+                read_weight(&stem, 1, device)?,
+                Tensor::from_vec(hidden, (HIDDEN, FEATURES), device)?,
+                Tensor::zeros(HIDDEN, DType::F32, device)?,
+                Tensor::zeros((FIELDS, HIDDEN), DType::F32, device)?,
+                Tensor::zeros(FIELDS, DType::F32, device)?,
+            ])
+        })?;
+        Ok(Self { weights: seeded })
+    }
+
+    pub fn load(path: &Path, device: &Device) -> Result<Self> {
+        let file = TensorFile::open(path)?;
+        Ok(Self {
+            weights: [
+                read_weight(&file, 0, device)?,
+                read_weight(&file, 1, device)?,
+                read_weight(&file, 2, device)?,
+                read_weight(&file, 3, device)?,
+                read_weight(&file, 4, device)?,
+                read_weight(&file, 5, device)?,
+            ],
+        })
+    }
+
+    /// Save to a new path. Atomic publication also prevents a training retry from
+    /// overwriting an existing checkpoint, including its input weights.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let folder = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+        let tensors = SHAPES
+            .iter()
+            .zip(&self.weights)
+            .map(|((name, _), weight)| (*name, weight));
+        // Write through the existing handle. Saving by path inside this temp file
+        // would attempt to rename a second tempfile over an open handle on Windows.
+        let bytes = safetensors::tensor::serialize(tensors, None)?;
+        temp.write_all(&bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(path)
+            .with_context(|| format!("cannot save {}", path.display()))?;
+        Ok(())
+    }
+
+    pub fn detect(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        budget: usize,
+    ) -> Result<Vec<Detection>> {
+        ensure!((1..=512).contains(&budget), "budget must be 1..=512");
+        if let Some(why) = screenshot_problem(image) {
+            anyhow::bail!(why);
+        }
+        if anchors.is_empty() {
+            return Ok(Vec::new());
+        }
+        with_autorelease_pool(|| {
+            let device = self.weights[0].device();
+            let input = Patches::new(image, anchors, device)?;
+            let output = forward(self.weights.each_ref(), &input)?;
+            let mut ranked = anchors
+                .iter()
+                .zip(output.to_vec2::<f32>()?)
+                .map(|(&anchor, row)| {
+                    ensure!(
+                        row.iter().all(|v| v.is_finite()),
+                        "non-finite box prediction"
+                    );
+                    Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp())))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let mut boxes: Vec<Rect> = Vec::new();
+            let mut found = Vec::new();
+            for (bbox, confidence) in ranked {
+                let rounded = [bbox.x1, bbox.y1, bbox.x2, bbox.y2].map(|v| (v * 1000.).round());
+                let Ok(bbox) = bbox_from_1000(rounded) else {
+                    continue;
+                };
+                let center = bbox.center();
+                if boxes.iter().any(|b| {
+                    let other = b.center();
+                    b.iou(bbox) > 0.55
+                        || ((center.x - other.x).abs() < 0.004
+                            && (center.y - other.y).abs() < 0.004)
+                }) {
+                    continue;
+                }
+                boxes.push(bbox);
+                found.push(Detection {
+                    bbox: rounded,
+                    confidence,
+                });
+                if found.len() == budget {
+                    break;
+                }
+            }
+            Ok(found)
+        })
+    }
+
+    pub fn fine_tune(
+        &self,
+        dataset: &Dataset,
+        epochs: usize,
+        lr: f64,
+        propose: impl Fn(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<(Self, TrainingReport)> {
+        ensure!(epochs > 0, "epochs must be positive");
+        ensure!(
+            lr.is_finite() && lr > 0.0,
+            "learning rate must be finite and positive"
+        );
+        let weights = [
+            Var::from_tensor(&self.weights[0])?,
+            Var::from_tensor(&self.weights[1])?,
+            Var::from_tensor(&self.weights[2])?,
+            Var::from_tensor(&self.weights[3])?,
+            Var::from_tensor(&self.weights[4])?,
+            Var::from_tensor(&self.weights[5])?,
+        ];
+        let params = weights.each_ref();
+        let tensors = params.map(Var::as_tensor);
+        let config = OptimizerConfig::default().with_lr(lr);
+        let mut optimizer = Optimizer::new(config.kind(), &params)?;
+        let mut report = TrainingReport {
+            images: dataset.images.len(),
+            epochs,
+            updates: 0,
+            positive_anchors: 0,
+            background_anchors: 0,
+            first_epoch_loss: 0.,
+            last_epoch_loss: 0.,
+        };
+        for epoch in 0..epochs {
+            let mut total_loss = 0.;
+            let start_updates = report.updates;
+            for example in &dataset.images {
+                with_autorelease_pool(|| -> Result<()> {
+                    let image = open_screenshot(&example.image)?;
+                    let labels = example
+                        .boxes
+                        .iter()
+                        .map(|label| bbox_from_1000(label.bbox).map_err(anyhow::Error::msg))
+                        .collect::<Result<Vec<_>>>()?;
+                    let supervision =
+                        Supervision::match_anchors(propose(&image), &labels, example.coverage);
+                    if supervision.anchors.is_empty() {
+                        return Ok(());
+                    }
+                    let device = self.weights[0].device();
+                    let input = Patches::new(&image, &supervision.anchors, device)?;
+                    let output = forward(tensors, &input)?;
+                    let loss = supervision.loss(&output)?;
+                    let scalar = loss.to_scalar::<f32>()?;
+                    ensure!(scalar.is_finite(), "non-finite screen box training loss");
+                    let grads = loss.backward()?;
+                    let grads = params.map(|var| grads.get(var.as_tensor()));
+                    optimizer.step(&params, &grads, &config)?;
+                    report.updates += 1;
+                    report.positive_anchors += supervision.positives;
+                    report.background_anchors += supervision.anchors.len() - supervision.positives;
+                    total_loss += f64::from(scalar);
+                    Ok(())
+                })
+                .with_context(|| format!("training on {}", example.image.display()))?;
+            }
+            ensure!(
+                report.updates > start_updates,
+                "no annotated regions matched any anchors"
+            );
+            report.last_epoch_loss = total_loss / (report.updates - start_updates) as f64;
+            if epoch == 0 {
+                report.first_epoch_loss = report.last_epoch_loss;
+            }
+        }
+        ensure!(
+            report.positive_anchors > 0,
+            "training requires boxes that match visible regions"
+        );
+        let trained = Self {
+            weights: weights.each_ref().map(|v| v.as_tensor().detach()),
+        };
+        Ok((trained, report))
+    }
+}
+
+fn read_weight(file: &TensorFile, index: usize, device: &Device) -> Result<Tensor> {
+    let (name, shape) = SHAPES[index];
+    let tensor = file.read(name, DType::F32, device)?;
+    ensure!(
+        tensor.dims() == shape,
+        "unexpected shape for {name}: {:?}",
+        tensor.dims()
+    );
+    ensure!(
+        tensor
+            .flatten_all()?
+            .to_vec1::<f32>()?
+            .iter()
+            .all(|v| v.is_finite()),
+        "non-finite weights in {name}"
+    );
+    Ok(tensor)
+}
+
+struct Patches {
+    pixels: Tensor,
+    geometry: Tensor,
+    prior: Tensor,
+}
+
+impl Patches {
+    fn new(image: &DynamicImage, anchors: &[Rect], device: &Device) -> Result<Self> {
+        // Convert once. Each ROI samples 3x3 BGR neighborhoods on a 5x5 grid
+        // with context outside the anchor. The stem runs as a batched GEMM.
+        let image = image.to_rgb8();
+        let (w, h) = (image.width() as f32, image.height() as f32);
+        let mut pixels = Vec::with_capacity(anchors.len() * GRID * GRID * PATCH);
+        let mut geometry = Vec::with_capacity(anchors.len() * 2);
+        let mut prior = Vec::with_capacity(anchors.len());
+        for &b in anchors {
+            ensure!(b.width() > 0. && b.height() > 0., "empty anchor");
+            let height = (b.height() * h / (0.03 * w.min(h))).ln();
+            let aspect = (b.width() * w / (b.height() * h)).ln();
+            geometry.extend([height, aspect]);
+            prior.push(1. - 0.6 * (height.abs() + 0.35 * aspect.abs()));
+            let sample = |start: f32, size: f32, cell: usize, delta: i32, limit: f32| {
+                let offset = (cell as f32 + delta as f32 / 3.) * 1.25 / (GRID - 1) as f32 - 0.125;
+                ((start + offset * size) * limit)
+                    .floor()
+                    .clamp(0., limit - 1.) as u32
+            };
+            for iy in 0..GRID {
+                for ix in 0..GRID {
+                    for (ch, mean, std) in [(2, 0.485, 0.229), (1, 0.456, 0.224), (0, 0.406, 0.225)]
+                    {
+                        for dy in -1..=1 {
+                            let y = sample(b.y1, b.height(), iy, dy, h);
+                            for dx in -1..=1 {
+                                let x = sample(b.x1, b.width(), ix, dx, w);
+                                pixels.push(
+                                    (f32::from(image.get_pixel(x, y)[ch]) / 255. - mean) / std,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let n = anchors.len();
+        Ok(Self {
+            pixels: Tensor::from_vec(pixels, (n * GRID * GRID, PATCH), device)?,
+            geometry: Tensor::from_vec(geometry, (n, 2), device)?,
+            prior: Tensor::from_vec(prior, (n, 1), device)?,
+        })
+    }
+}
+
+fn forward(
+    [stem_w, stem_b, hid_w, hid_b, out_w, out_b]: [&Tensor; 6],
+    input: &Patches,
+) -> Result<Tensor> {
+    let linear = |w: &Tensor, b: &Tensor| Linear::new(w.clone(), Some(b.clone()));
+    let n = input.geometry.dim(0)?;
+    let stem = linear(stem_w, stem_b)
+        .forward(&input.pixels)?
+        .relu()?
+        .reshape((n, FEATURES - 2))?;
+    let features = Tensor::cat(&[&stem, &input.geometry], 1)?;
+    let hidden = linear(hid_w, hid_b).forward(&features)?.tanh()?;
+    let output = linear(out_w, out_b).forward(&hidden)?;
+    let logit = (&output.narrow(1, 0, 1)? + &input.prior)?;
+    Ok(Tensor::cat(&[logit, output.narrow(1, 1, 4)?], 1)?)
+}
+
+fn encode(anchor: Rect, label: Rect) -> [f32; 4] {
+    let (a, b) = (anchor.center(), label.center());
+    [
+        (b.x - a.x) / anchor.width(),
+        (b.y - a.y) / anchor.height(),
+        (label.width() / anchor.width()).ln(),
+        (label.height() / anchor.height()).ln(),
+    ]
+}
+
+fn decode(anchor: Rect, delta: &[f32]) -> Rect {
+    let (w, h) = (anchor.width(), anchor.height());
+    let center = anchor.center();
+    let x = center.x + delta[0].clamp(-0.75, 0.75) * w;
+    let y = center.y + delta[1].clamp(-0.75, 0.75) * h;
+    let rw = w * delta[2].clamp(-1.4, 1.4).exp() / 2.;
+    let rh = h * delta[3].clamp(-1.4, 1.4).exp() / 2.;
+    Rect::new(x - rw, y - rh, x + rw, y + rh)
+}
+
+struct Supervision {
+    anchors: Vec<Rect>,
+    confidences: Vec<f32>,
+    deltas: Vec<f32>,
+    mask: Vec<f32>,
+    positives: usize,
+}
+
+impl Supervision {
+    fn match_anchors(anchors: Vec<Rect>, labels: &[Rect], coverage: Coverage) -> Self {
+        let mut result = Self {
+            anchors: Vec::new(),
+            confidences: Vec::new(),
+            deltas: Vec::new(),
+            mask: Vec::new(),
+            positives: 0,
+        };
+        for anchor in anchors {
+            let best = labels
+                .iter()
+                .map(|&label| (anchor.iou(label), label))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((iou, label)) = best.filter(|(iou, _)| *iou >= MIN_MATCH) {
+                result.anchors.push(anchor);
+                result.confidences.push(0.5 + 0.5 * iou);
+                result.deltas.extend(encode(anchor, label));
+                result.mask.push(1.);
+                result.positives += 1;
+            } else if coverage == Coverage::Exhaustive && best.is_none_or(|(iou, _)| iou < 0.05) {
+                result.anchors.push(anchor);
+                result.confidences.push(0.);
+                result.deltas.extend([0.; 4]);
+                result.mask.push(0.);
+            }
+        }
+        result
+    }
+
+    fn loss(&self, output: &Tensor) -> Result<Tensor> {
+        let (n, _) = output.dims2()?;
+        let device = output.device();
+        let confidence = Tensor::from_slice(&self.confidences, (n, 1), device)?;
+        let deltas = Tensor::from_slice(&self.deltas, (n, 4), device)?;
+        let mask = Tensor::from_slice(&self.mask, (n, 1), device)?;
+        let score_loss = (sigmoid(&output.narrow(1, 0, 1)?)? - confidence)?
+            .sqr()?
+            .mean_all()?;
+        let error = (output.narrow(1, 1, 4)? - deltas)?.broadcast_mul(&mask)?;
+        let box_loss = (error.sqr()?.sum_all()? / (4 * self.positives.max(1)) as f64)?;
+        Ok((score_loss + box_loss)?)
+    }
+}

@@ -11,6 +11,7 @@ pub mod safe_text;
 pub mod scan;
 #[cfg(all(feature = "metal", target_os = "macos"))]
 pub mod scan_metal;
+pub mod screen_bbox;
 pub mod tensor_file;
 pub mod threads;
 pub mod verify;

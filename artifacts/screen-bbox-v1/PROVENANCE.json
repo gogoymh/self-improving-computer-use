@@ -1,0 +1,70 @@
+{
+  "upstream": {
+    "owner": "PaddlePaddle",
+    "model": "PP-OCRv6 Small text detection",
+    "official_documentation": "https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html",
+    "license": {
+      "id": "Apache-2.0",
+      "source": "https://github.com/PaddlePaddle/PaddleOCR/blob/5cf92330404ea5860077b488557bdce2268e980e/LICENSE",
+      "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+    },
+    "paddle_hub": {
+      "repo": "PaddlePaddle/PP-OCRv6_small_det",
+      "revision": "106c97591b235f607453300d9fc8c1cad1b25488",
+      "license_evidence": "Apache 2.0 model card covers the pinned model repository",
+      "files": {
+        "README.md": "525eef5858b48c009772cd9df422e8a440e1cc3d0cd7e0b5d4fbe8400dc2ecd1",
+        "inference.pdiparams": "5043d4ccc8d63402ccea8feefcee4db57077431a873e78d2191836a178a492da",
+        "inference.json": "89240f689a4a77aad75ef55a8df0a15c8e1d4980a327d17e58f24bbadde5aeab",
+        "inference.yml": "193f435274bf9f0b5f71a929bbfbcf148282df7e633b34e7c373e8f44741b516"
+      }
+    },
+    "official_inference_archive": {
+      "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_small_det_infer.tar",
+      "sha256": "bfb7c1e59f0faa6b540ebdca93aea3f4b1f2477805b389fbee117820d68fe9f5",
+      "license_evidence": "The three extracted files match the Apache-2.0 Paddle Hub revision byte for byte",
+      "use": "Reviewed. Raw archive and extracted files omitted from the package"
+    },
+    "official_training_download": {
+      "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_pretrained_model/PP-OCRv6_small_det_pretrained.pdparams",
+      "revision": null,
+      "sha256": "13e7072d5d6837ee809b03b91ea9def6dc1b1831b3c6e49405e6ddf97875043f",
+      "license_evidence": "Linked as the training model in the official docs. No immutable revision or separately licensed byte-identical file was located in the model repository",
+      "use": "Reviewed by digest and non-executing format inspection. Excluded from initialization and redistribution"
+    },
+    "onnx_hub": {
+      "repo": "PaddlePaddle/PP-OCRv6_small_det_onnx",
+      "revision": "28fe5895c24fd108c19eb3e8479f4ab385fbfc62",
+      "license_evidence": "Apache 2.0 model card covers the pinned ONNX repository",
+      "files": {
+        "README.md": "e9403667f0f92055d8ce9e73a2beb1002fc489d9342697db74039eb7178bb5fb",
+        "inference.onnx": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+        "inference.yml": "193f435274bf9f0b5f71a929bbfbcf148282df7e633b34e7c373e8f44741b516"
+      },
+      "use": "WCD-82 experiment baseline and source of Conv.0 tensors conv2d_112.w_0 and _v_680 only"
+    }
+  },
+  "initialization": {
+    "stem_file": "stem.safetensors",
+    "stem_sha256": "48e1f415728bcbc3ae5a9f97203fff407dea7e80984a335dc6ea8c798bc932e2",
+    "transformation": "Store the fused F32 weights in flattened OIHW order [24,27] and F32 bias [24]. Initialize added Rust box heads deterministically"
+  },
+  "datasets": {
+    "screenspot_v2": {
+      "repo": "OS-Copilot/ScreenSpot-v2",
+      "revision": "5efbb1f1b5463a575f2eb7bc30fe29e49c15f93c",
+      "license": "Apache-2.0",
+      "annotation_sha256": {
+        "desktop": "96f494e0b28eead9187c67794b02bde63350b9cb753acc5fc0384fa77c7182a4",
+        "web": "3e89e245d69f56a8e8f430917dc02f95b6fc36f8c8f2836c2cafe4dad10e823d",
+        "mobile": "fdd1595b64179e31407eed5929fa12e80adc6ba2ee372a3802d36da379ea1825"
+      }
+    },
+    "ui_vision": {
+      "repo": "ServiceNow/ui-vision",
+      "revision": "766c66aeffef16608d4916525902d9fb2598d7ce",
+      "license": "MIT",
+      "evaluation_annotation_sha256": "7c7181c929e718c16725858f461c60f32fc499f2041b92db4df6a2cc49542dd4"
+    }
+  }
+}

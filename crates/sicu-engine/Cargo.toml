@@ -24,6 +24,7 @@ rayon.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tracing.workspace = true
+tempfile.workspace = true
 sicu-core = { path = "../sicu-core" }
 
 # Hardware SHA-256; without it a 4.4 GB checkpoint takes about ten seconds to hash.
@@ -38,5 +39,4 @@ objc2-metal = { version = "0.3", optional = true }
 objc2 = { version = "0.6", optional = true }
 
 [dev-dependencies]
-tempfile.workspace = true
 sicu-testkit = { path = "../sicu-testkit" }

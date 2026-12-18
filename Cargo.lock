@@ -2068,7 +2068,9 @@ dependencies = [
  "sicu-engine",
  "sicu-mcp",
  "sicu-publish",
+ "sicu-testkit",
  "sicu-tune",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]

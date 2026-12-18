@@ -18,6 +18,9 @@ artifacts/**/merges.txt
 dist/**/model.safetensors
 dist/**/readout.safetensors
 dist/**/pointer.safetensors
+# Small, public detector distribution weights.
+!artifacts/screen-bbox-v1/stem.safetensors
+!artifacts/screen-bbox-v1/model.safetensors
 
 # OS / editor noise
 .DS_Store

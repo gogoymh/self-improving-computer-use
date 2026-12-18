@@ -29,6 +29,9 @@ pub struct ServeArgs {
     /// Checkpoint directory; loaded by the first decision
     #[arg(long)]
     pub model_dir: Option<PathBuf>,
+    /// Native screen candidate weights for cu_locate with proposal_strategy=bbox
+    #[arg(long)]
+    pub screen_bbox_checkpoint: Option<PathBuf>,
     /// auto, cpu, metal or cuda
     #[arg(long, default_value = "auto")]
     pub device: String,
@@ -98,6 +101,9 @@ pub fn run_stdio(args: ServeArgs) -> Result<()> {
     tools.set_local_tune_auto(args.local_tune_auto.map(|n| n as usize));
     tools.set_collect_visual(args.collect_local_images);
     tools.set_device(device);
+    if let Some(path) = &args.screen_bbox_checkpoint {
+        tools.set_bbox_detector(crate::locate::BboxDetector::load(path, DeviceChoice::Cpu)?);
+    }
     tracing::info!("MCP server ready on stdio");
     serve(std::io::stdin().lock(), std::io::stdout(), tools)
 }
