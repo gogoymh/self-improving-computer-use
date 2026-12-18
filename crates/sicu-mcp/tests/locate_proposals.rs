@@ -16,10 +16,12 @@ fn screen_proposals_map_overlapping_crops_and_use_the_instruction() {
     assert_eq!(boxes.iter().filter(|p| p.bbox.iou(icon) > 0.5).count(), 1);
     let words = [
         Word {
+            score: 0.35,
             bbox: Box2::new(0.1, 0.2, 0.15, 0.25),
             text: "Open".into(),
         },
         Word {
+            score: 0.35,
             bbox: Box2::from_pixels(810., 610., 880., 630., 1200, 800),
             text: "Save".into(),
         },
@@ -34,4 +36,24 @@ fn screen_proposals_map_overlapping_crops_and_use_the_instruction() {
 #[test]
 fn empty_screen_has_no_element_proposals() {
     assert!(screen_proposals(&DynamicImage::new_rgb8(160, 90), "x", &[], 12).is_empty());
+}
+
+#[test]
+fn ocr_confidence_filters_lines_before_matching_the_instruction() {
+    let image = DynamicImage::new_rgb8(800, 500);
+    let words = [
+        Word {
+            text: "Save".into(),
+            score: 0.34,
+            bbox: Box2::new(0.1, 0.2, 0.3, 0.4),
+        },
+        Word {
+            text: "Save as PDF".into(),
+            score: 0.35,
+            bbox: Box2::new(0.5, 0.6, 0.8, 0.7),
+        },
+    ];
+    let proposals = screen_proposals(&image, "save", &words, 12);
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].bbox, words[1].bbox);
 }

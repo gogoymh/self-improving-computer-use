@@ -20,7 +20,7 @@ use crate::decide::{decide, Candidate, Request, Verify};
 use crate::gate::Gate;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView};
-pub use proposals::{screen_proposals, Proposal, Word};
+pub use proposals::{recognize, run as run_image_command, screen_proposals, Proposal, Word};
 use serde::Serialize;
 use sicu_core::coords::NormalizedBBox;
 use sicu_core::screen::screenshot_problem;
@@ -157,6 +157,20 @@ pub fn locate_with(
     strategy: Strategy,
     budget: usize,
 ) -> Result<Located> {
+    locate_with_ocr(backend, req, cancel, strategy, budget, "eng11", recognize)
+}
+
+/// Measurement hook. Bind a different OCR provider to its own gate key.
+/// Only the Screen strategy calls it, with pixels alone.
+pub fn locate_with_ocr(
+    backend: &mut dyn Backend,
+    req: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    strategy: Strategy,
+    budget: usize,
+    ocr_name: &str,
+    ocr: impl FnOnce(&DynamicImage) -> Result<Vec<Word>>,
+) -> Result<Located> {
     anyhow::ensure!(
         (2..=MAX_PROPOSALS).contains(&budget),
         "budget must be 2..=48"
@@ -248,7 +262,7 @@ pub fn locate_with(
             .map(|p| (p.bbox, p.source))
             .unzip(),
         Strategy::Screen => {
-            let words = proposals::recognize(&crop)?;
+            let words = ocr(&crop)?;
             screen_proposals(&crop, req.instruction, &words, budget)
                 .into_iter()
                 .map(|p| (p.bbox, p.source))
@@ -293,7 +307,7 @@ pub fn locate_with(
     let procedure = match strategy {
         Strategy::Icons => format!("locate,icons=omniparser640,budget={budget};{}", d.procedure),
         Strategy::Screen => format!(
-            "locate,screen=eng11+edges1-3,budget={budget};{}",
+            "locate,screen={ocr_name}+edges1-3,budget={budget};{}",
             d.procedure
         ),
         Strategy::Tile => format!(
