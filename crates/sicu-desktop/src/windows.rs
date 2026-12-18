@@ -34,6 +34,14 @@ impl Desktop {
         })
     }
 
+    /// Menu paths are not read on this build. The macOS driver returns them; here the caller gets
+    /// the reason instead of an empty guess.
+    pub fn menus(&self) -> Result<Vec<(Vec<String>, bool)>> {
+        anyhow::bail!(
+            "reading the UI Automation menu bar was not confirmed on this build; nothing was read"
+        )
+    }
+
     fn automation(&mut self) -> Result<IUIAutomation> {
         if let Some(existing) = &self.automation {
             return Ok(existing.clone());

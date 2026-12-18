@@ -20,6 +20,15 @@ impl Desktop {
     fn session_bus() -> bool {
         zbus::blocking::Connection::session().is_ok()
     }
+
+    /// Menu paths are not read on this build. The macOS driver returns them; here the caller gets
+    /// the reason instead of an empty guess.
+    pub fn menus(&self) -> Result<Vec<(Vec<String>, bool)>> {
+        anyhow::bail!(
+            "reading the AT-SPI menu bar of a live window was not confirmed on this build; \
+             nothing was read"
+        )
+    }
 }
 
 impl Driver for Desktop {
