@@ -104,6 +104,7 @@ def freeze(cache, report):
             for p in (
                 "prepare_bbox_training.py",
                 "prepare_bbox_evaluation.py",
+                "prepare_bbox_reserve.py",
                 "partition_bbox_screens.py",
                 "review_bbox_background.py",
                 "prepare_bbox_history.py",

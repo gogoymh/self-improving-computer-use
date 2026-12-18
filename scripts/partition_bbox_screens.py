@@ -143,7 +143,7 @@ def write(path, rows):
     path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
 
 
-def main(cache):
+def main(cache, include_reserve=False):
     history = json.loads((cache / "history.json").read_bytes())
     for split in ("dev", "test"):
         for row in lines(Path("reports/wcd87") / (split + ".jsonl")):
@@ -155,7 +155,13 @@ def main(cache):
             ]
     train = lines(cache / "training/identities.jsonl")
     pool = lines(cache / "evaluation-pool/pool.jsonl")
+    if include_reserve:
+        pool.extend(lines(cache / "evaluation-pool/guiact.jsonl"))
     dev, test, audit = partition(pool, train, history)
+    audit["sources"] = {
+        name: dict(Counter(r.get("dataset", "showui") for r in subset))
+        for name, subset in (("pool", pool), ("development", dev), ("test_pool", test))
+    }
     (cache / "partition-audit.json").write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n")
     write(cache / "dev-private.jsonl", dev)
     write(cache / "test-pool-private.jsonl", test)
@@ -166,4 +172,6 @@ def main(cache):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
-    main(parser.parse_args().cache)
+    parser.add_argument("--include-reserve", action="store_true")
+    args = parser.parse_args()
+    main(args.cache, args.include_reserve)

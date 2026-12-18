@@ -131,6 +131,17 @@
       "espn.com",
       "store.steampowered.com"
     ],
-    "reserve_assessment": "Assess GUIAct web-single as an additional supply of sourced English single-click questions if the eligible ShowUI site or screen count is insufficient. Do not infer on reserve data before source, cohort and power locks."
+    "reserve_assessment": "Assess GUIAct web-single as an additional supply of sourced English single-click questions if the eligible ShowUI site or screen count is insufficient. Do not infer on reserve data before source, cohort and power locks.",
+    "supplemental_regions": {
+      "repo": "yiye2023/GUIAct",
+      "revision": "9f3341d4670624aa6bf4a6eb71544d1b09961c0e",
+      "candidate_splits": [
+        "web-single_test",
+        "web-single_train"
+      ],
+      "decision": "ShowUI has at most 17 nonhistorical sites before training and visual exclusions. Enlarge the pool before any development inference using publicly sourced GUIAct single-click questions on recognized English web pages. Use the same source, ID, website and perceptual overlap exclusion over the combined pool. The GUIAct source split name is provenance only.",
+      "inclusion": "An original unique English question, one click, a valid native absolute box, an English page with a recognized navigation layout and reviewed wordmark. No coordinate hints, generated questions or model outputs enter extraction. Cap at 240 screens per supplemental site under the fixed SHA ordering. Exclude unidentified sites.",
+      "inference_fields": "Only anonymous RGB PNG, random ID and original instruction. Native navigation roots are used only to identify websites before splitting. Source action type is used only by the scorer."
+    }
   }
 }

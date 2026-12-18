@@ -82,3 +82,21 @@ python3 scripts/partition_bbox_screens.py "$cache"
 ## Engineering attempts
 
 The first single-target overfit test predicted a box below the target and failed the IoU 0.50 requirement. After foreground and reviewed-background focal losses were normalized separately, the same fixture passed. Earlier CLI builds failed while trainer interfaces were being added. Missing optional metadata initially interrupted the history inventory. Rebuilding it recovered 5,041 distinct prior RGB fingerprints and 63 website names. The initial macOS isolation smoke test stopped in IOSurface initialization when the executable was located inside a denied directory. Staging the executable and pinned weight files with the anonymous inputs allowed the detector to run while the answer-read probe still failed. The successful smoke returned 48 proposals and nine decision calls. These engineering screens are excluded from development and final scores. Build, regression and pilot logs are indexed in [engineering-attempts.json](engineering-attempts.json).
+
+## Independent website supply
+
+ShowUI has 22 sites, including five used in historical evaluation. To increase the number of independent websites before running any development model, the supplemental source is [GUIAct web-single](https://huggingface.co/datasets/yiye2023/GUIAct/tree/9f3341d4670624aa6bf4a6eb71544d1b09961c0e). Its card declares Apache 2.0. Questions and single-click boxes come from the same source image ID. Both native split names refer to the upstream release. Experiment assignment happens after the combined website, pixel and history audit.
+
+The file supplies page elements but omits the website field. The extractor identifies a restricted set of navigation layouts from wordmarks reviewed on original page headers. It excludes unknown layouts and pages without English text. The frozen rule table is in `scripts/prepare_bbox_reserve.py`. The data check independently recomputes the target from absolute pixel coordinates and checks the source's relative coordinates. The evaluation process receives only the anonymized PNG and the original question. Neither source supplies evidence about undisclosed pretraining data.
+
+```sh
+base=https://huggingface.co/datasets/yiye2023/GUIAct/resolve/9f3341d4670624aa6bf4a6eb71544d1b09961c0e
+mkdir -p "$cache/guiact"
+for part in test train; do
+  for name in data.json images.parquet; do
+    curl --fail --location --retry 3 "$base/web-single_${part}_${name}" -o "$cache/guiact/${part}_${name}"
+  done
+done
+uv run --no-project --with pyarrow --with pillow python scripts/prepare_bbox_reserve.py "$cache"
+python3 scripts/partition_bbox_screens.py "$cache" --include-reserve
+```
