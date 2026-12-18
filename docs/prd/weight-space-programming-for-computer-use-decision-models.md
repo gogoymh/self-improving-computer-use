@@ -126,13 +126,16 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
 - 핵심 툴:
   - `cu_run_task` *(토큰 절감 핵심)*: 상용 AI로부터 하위 Computer-Use 작업을 통째로 위임받아 로컬 2B 모델 루프로 연속 수행하고, 막히는 스텝만 Fallback 또는 결과 반환
   - `cu_decide`, `cu_record_trace`, `bench_eval`, `tune_plan`, `tune_run`, `tune_status`, `tune_apply`, `tune_rollback`, `wsp_inspect`, `model_publish` (이전 이름 `wsp_status`, `wsp_apply`, `wsp_rollback`도 호출은 받는다)
-- 이름이 있는 요소는 이름만으로 먼저 고르고, 그 판단이 게이트나 예/아니오 증거에 못 미치면 그때 화면을 본다. 정답 후보가 없어도 누르지 않는다.
+- 실화면에서 `cu_run_task`, `cu_choose_action`, `cu_decide`, `cu_decide_batch`가 대상을 고를 때는 현재 화면 이미지, 지시, 순서가 있는 후보 목록을 함께 넣는다. 요소 이름을 후보 설명에 포함하고, 확대 검증에는 같은 이미지에서 잘라낸 후보 영역을 넣는다. 이미지가 없으면 `image_unavailable`로 조작을 보류한다. 낮은 점수나 증거 부족에도 조작을 보류한다. 오프라인 측정은 `diagnostic: true`로 기존 판단 경로를 호출할 수 있다. `cu_rank`, `cu_verify`, 벤치마크 명령, 명시적 시뮬레이션은 기존 입력을 받는다.
+- 드라이버는 `{"op":"observe","image":true}` 한 응답에 이미지와 후보를 묶는다. 실행 직전에 다시 관찰해 화면 식별자, 후보나 픽셀이 달라졌으면 `screen_changed`를 반환한다.
+- 공개 체크포인트의 후보 선택 헤드는 후보별 점수를 낸다. 서버는 점수와 선택된 후보의 0부터 시작하는 인덱스를 반환한다. 후보 박스는 캡처 왼쪽 위를 원점으로 한 0~1000 범위의 `[x1,y1,x2,y2]`다. 좌표를 반환하는 선택 경로의 클릭점은 박스 중심이다. `cu_locate`는 확대 영역에서 선택한 박스와 중심을 원본 이미지 좌표로 환산해 정수로 반올림한다. `cu_run_task`는 드라이버의 요소 핸들로 조작한다.
 - 화면 드라이버는 `sicu-desktop`이다. macOS는 손쉬운 사용으로 누르고, 앱이 앞으로 오면 이전 앱으로 포커스를 돌려준다. Windows UI Automation과 Linux AT-SPI는 트리를 읽고 진단을 반환하며, 포커스를 가져갈 수 있는 동작은 러너에서 확인되기 전에는 이유와 함께 거절한다. 권한이 없으면 `cu_status`가 켤 설정을 말한다.
 
 #### 6. 로컬 우선 라우팅, 상용 Fallback, 주기적 하이브리드 자가개선 루프
 - Fallback 트리거: 그 절차와 체크포인트에 대해 `val`에서 정한 게이트(없으면 Top-1 `0.90`, 마진 `0.30`), 예/아니오 증거 한계, 실행 실패 및 화면 무변화, 위험 단어 목록 또는 모델의 위험 질문, 로컬 추론 런타임 오류(OOM 등). 데모(키워드) 경로만 예전 값 `0.70` / `0.15`를 쓴다.
-- 실제 드라이버로 `cu_run_task`를 호출하고 클릭 직후 처음 나타날 문구를 단계의 `expect`에 적는다. 단계별로 검증된 클릭은 지시, 화면의 텍스트 상태, 후보 순서, 선택 인덱스, 드라이버 출처와 함께 마스킹된 로컬 JSONL에 저장한다. 학습에서 미검증 기록, 민감 화면, 중복이나 충돌 사례, 30일이 지난 사례를 제외한다. 원본 화면, 입력한 문자열, 기대 문구는 학습 기록에 남기지 않는다. `cu_record_trace`의 호출자 보고와 기존 기록은 계속 읽을 수 있다.
-- 수동 또는 예약 실행에서는 같은 상태 디렉터리를 쓰는 MCP 서버에서 `tune_run`에 `{"local":true,"min_examples":50,"activate":true}`를 전달한다. 서버에 `--local-tune-auto`를 붙이면 적격 신규 사례 50건부터 실행한다. `--local-tune-auto 100`으로 건수를 바꾸고, 옵션을 빼면 자동 실행을 끈다. `tune_status`의 `pending_local_examples`, `last_local_run`, `active`에서 결과를 확인한다. `cu_trace_purge`에 `{"all":true}`를 전달하면 저장된 트레이스와 처리 기록을 삭제한다. 이미 학습한 체크포인트와 클릭 재생에 쓰는 `experience.json`은 별도로 관리한다.
+- `--collect-local-images`를 켠 경우에만 학습용 이미지를 보관한다. 드라이버가 민감 픽셀이 없다고 확인해 `learning_regions`로 전달한 영역만 남기고 나머지를 가린다. 판단할 수 없는 화면과 정답 박스의 픽셀이 남지 않는 이미지는 제외한다. 기본 데스크톱 드라이버는 임의 창의 픽셀이 안전한지 분류할 수 없어 보관 가능 영역을 보고하지 않는다.
+- 실제 드라이버의 클릭으로 단계의 `expect`가 처음 나타나면 `traces.jsonl`에 지시와 화면 상태, 순서가 고정된 후보 이름과 박스, 정답 인덱스, 드라이버 출처, 조작 전 가림 처리한 PNG를 한 줄에 기록한다. PNG는 `visual.png_base64`에, 박스와 이름은 `visual.boxes`와 `options`에 후보 순서대로 넣는다. `verified_click.option_index`는 이 순서의 0부터 시작하는 정답 인덱스이고, `verified_click.driver`에는 `external`을 쓴다. PNG의 긴 변은 최대 320픽셀이다. 기존 마스킹과 민감 화면 제외를 적용한다. 이미지 없는 기존 기록과 호출자 보고는 읽을 수 있으며 시각 학습에서는 제외한다. 적격 기록에 기존 중복 및 충돌 검사, 30일 만료와 삭제를 적용한다.
+- 수동 또는 예약 실행에서는 같은 상태 디렉터리를 쓰는 MCP 서버에서 `tune_run`에 `{"local":true,"min_examples":50,"activate":true}`를 전달한다. 수집을 켠 서버에 `--local-tune-auto`를 붙이면 적격 신규 사례 50건부터 실행한다. `--local-tune-auto 100`으로 건수를 바꾸고, 옵션을 빼면 자동 실행을 끈다. `tune_status`의 `pending_local_examples`, `last_local_run`, `active`에서 결과를 확인한다. `cu_trace_purge`에 `{"all":true}`를 전달하면 저장된 트레이스와 처리 기록을 삭제한다. 이미 학습한 체크포인트와 클릭 재생에 쓰는 `experience.json`은 별도로 관리한다.
 - 검증 사례는 메모리 플래너가 고른 Rust 계층 LoRA의 입력으로만 쓴다. 현재 체크포인트 대비 독립 공개 벤치마크 `val`, 홀드아웃, 지시문 바꿔치기 검사를 통과하면 요청에 따라 로컬 `safetensors` 체크포인트를 채택한다. 검증에 실패하면 현재 체크포인트를 계속 쓴다. 공개 허브에 업로드하는 단계는 없다.
 - 서버 실행과 재현 명령은 [README의 로컬 학습 절](../../README.md#train-from-verified-desktop-clicks)을 따른다.
 

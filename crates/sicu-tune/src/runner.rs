@@ -581,13 +581,19 @@ impl TuneRunner {
             "local training cannot use existing recipes"
         );
         anyhow::ensure!(
-            local
-                .iter()
-                .all(|row| row.question.options.len() >= 2
-                    && row.answer < row.question.options.len()),
+            local.iter().all(|row| row.question.options.len() >= 2
+                && row.candidates.len() == row.question.options.len()
+                && row.answer < row.question.options.len()
+                && sicu_core::screen::screenshot_problem(&row.image).is_none()),
             "local decisions need at least two options and a valid answer index"
         );
         let mut cfg = cfg.clone();
+        let local_pixels = local
+            .iter()
+            .map(|row| u64::from(row.image.width()) * u64::from(row.image.height()))
+            .max()
+            .unwrap_or_default();
+        cfg.plan_max_image_pixels = Some(cfg.plan_max_image_pixels.unwrap_or(0).max(local_pixels));
         cfg.finetune.layer.save_epochs_dir = None;
         cfg.finetune.layer.resume_dir = None;
         cfg.finetune.layer.swapped_cache = None;
@@ -792,7 +798,10 @@ impl TuneRunner {
                         &cfg.benchmarks,
                         mode,
                         &ft_cfg,
-                        &eng_opts,
+                        &EngineOptions {
+                            load_vision: cfg.use_vision || !local.is_empty(),
+                            ..eng_opts.clone()
+                        },
                         cfg.use_som_overlay,
                         &guard,
                         local,

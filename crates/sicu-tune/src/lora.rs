@@ -627,10 +627,12 @@ pub fn train_layer_lora(
     )
 }
 
-/// A text-only decision with a confirmed answer in its own candidate order.
+/// A visual decision with a confirmed answer in its own candidate order.
 #[derive(Debug, Clone)]
 pub struct LocalDecision {
     pub question: DecisionQuestion,
+    pub candidates: Vec<sicu_core::types::CandidateBox>,
+    pub image: std::sync::Arc<image::DynamicImage>,
     pub answer: usize,
 }
 
@@ -704,6 +706,11 @@ pub(crate) fn train_layer_lora_with_local(
                 .ok()?;
             Some(u64::from(w) * u64::from(h))
         })
+        .chain(
+            local
+                .iter()
+                .map(|row| u64::from(row.image.width()) * u64::from(row.image.height())),
+        )
         .max()
         .unwrap_or(0);
     tracing::info!("lora: largest train screenshot {max_image_pixels} px");
@@ -849,7 +856,10 @@ pub(crate) fn train_layer_lora_with_local(
                     let row = &local[i];
                     Some((
                         row.question.clone(),
-                        None,
+                        Some(sicu_engine::verify::global_image(
+                            &row.image,
+                            &sicu_engine::verify::global_marks(&row.candidates, &codes),
+                        )),
                         vec![row.answer],
                         row.question.options.len(),
                     ))

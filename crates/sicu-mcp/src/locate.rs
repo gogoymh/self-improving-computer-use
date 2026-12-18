@@ -202,7 +202,10 @@ pub fn locate(
             image: Some(&crop),
             mark: true,
             rotations: 1,
-            verify: Some(req.verify),
+            verify: Some(match req.verify {
+                Verify::Text => Verify::Off,
+                visual => visual,
+            }),
         },
         cancel,
     )?;
