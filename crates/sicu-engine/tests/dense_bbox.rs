@@ -39,3 +39,40 @@ fn trains_on_pixels_and_masks_unreviewed_cells() {
     }
     assert!(loss().to_scalar::<f32>().unwrap() < initial);
 }
+
+#[test]
+fn learns_a_single_center_and_four_distances() {
+    let mut frame = RgbImage::from_pixel(192, 192, Rgb([30, 30, 35]));
+    for y in 56..92 {
+        for x in 112..148 {
+            frame.put_pixel(x, y, Rgb([110, 90, 160]));
+        }
+    }
+    for y in 70..78 {
+        for x in 126..134 {
+            frame.put_pixel(x, y, Rgb([255, 245, 210]));
+        }
+    }
+    let image = DynamicImage::ImageRgb8(frame);
+    let target = [583.3333, 291.6667, 770.8333, 479.1667];
+    let expected = sicu_core::screen::bbox_from_1000(target).unwrap();
+    let model = DenseBBox::new(&Device::Cpu, 42).unwrap();
+    let mut optimizer = model.optimizer().unwrap();
+    let bg = [
+        [0., 0., 1000., 270.],
+        [0., 500., 1000., 1000.],
+        [0., 270., 550., 500.],
+        [800., 270., 1000., 500.],
+    ];
+    for _ in 0..80 {
+        let loss = model.loss(&image, &[target], &bg, &[]).unwrap().unwrap();
+        model.update(&loss, &mut optimizer, 0.003).unwrap();
+    }
+    let detection = model.detect(&image, 1).unwrap();
+    let found = sicu_core::screen::bbox_from_1000(detection[0].bbox).unwrap();
+    assert!(
+        found.iou(expected) >= 0.50,
+        "learned box {:?} for {target:?}",
+        detection[0].bbox
+    );
+}

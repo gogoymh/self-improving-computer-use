@@ -9,6 +9,14 @@ use image::DynamicImage;
 use sicu_core::coords::NormalizedBBox;
 use std::path::Path;
 
+pub struct ScreenLoss {
+    pub total: Tensor,
+    pub classification: f32,
+    pub regression: f32,
+    pub positives: usize,
+    pub background: usize,
+}
+
 /// Detached sums keep the graph for at most one screen alive.
 #[derive(Default)]
 pub struct AccumulatedGradients {
@@ -162,7 +170,7 @@ impl DetectorTrainer {
         data: &Dataset,
         index: usize,
         propose: impl FnOnce(&DynamicImage) -> Vec<NormalizedBBox>,
-    ) -> Result<Option<Tensor>> {
+    ) -> Result<Option<ScreenLoss>> {
         match self {
             Self::Dense(m) => data.dense_loss(index, m),
             Self::Anchors { model, .. } => data.anchor_loss(index, model, propose),

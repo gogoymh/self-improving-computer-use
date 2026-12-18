@@ -195,6 +195,11 @@ impl Optimizer {
         self.kind
     }
 
+    /// Completed optimizer updates.
+    pub fn steps(&self) -> u64 {
+        self.steps
+    }
+
     /// Bytes of the state kept between steps.
     pub fn state_bytes(&self) -> usize {
         let bytes = |t: &Tensor| t.elem_count() * t.dtype().size_in_bytes();

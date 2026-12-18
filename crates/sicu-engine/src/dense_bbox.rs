@@ -195,6 +195,18 @@ impl DenseBBox {
         background: &[[f32; 4]],
         ignored: &[[f32; 4]],
     ) -> Result<Option<Tensor>> {
+        Ok(self
+            .loss_details(image, positives, background, ignored)?
+            .map(|loss| loss.total))
+    }
+
+    pub(crate) fn loss_details(
+        &self,
+        image: &DynamicImage,
+        positives: &[[f32; 4]],
+        background: &[[f32; 4]],
+        ignored: &[[f32; 4]],
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
         let device = self.kernels[0].device();
         let frame = Frame::new(image, device)?;
         let n = GRID * GRID;
@@ -264,9 +276,21 @@ impl DenseBBox {
         let one_minus_p = (1. - &p)?;
         let fg = ((&one_minus_p.sqr()? * p.log()?)? * &labels)?;
         let bg = ((p.sqr()? * one_minus_p.log()?)? * (1. - &labels)?)?;
-        let focal = ((((fg * -0.25)? + (bg * -0.75)?)? * mask)?.sum_all()? / f64::from(count))?;
+        // Normalize the two reviewed classes separately: one positive center must
+        // retain its training signal even in a screen with many reviewed pixels.
+        let fg_loss = (fg.sum_all()? * (-0.25 / f64::from(positives.max(1.))))?;
+        let bg_loss = ((bg * mask)?.sum_all()? * (-0.75 / f64::from((count - positives).max(1.))))?;
+        let focal = (fg_loss + bg_loss)?;
+        let classification = focal.to_scalar::<f32>()?;
+        let details = |total, regression| crate::bbox_train::ScreenLoss {
+            total,
+            classification,
+            regression,
+            positives: positives as usize,
+            background: (count - positives) as usize,
+        };
         if positives == 0. {
-            return Ok(Some(focal));
+            return Ok(Some(details(focal, 0.)));
         }
         let actual = (output.narrow(0, 1, 4)?.clamp(-6f32, 6f32)?.exp()? * 4.)?;
         let expected = Tensor::from_vec(distances, (4, n), device)?;
@@ -277,7 +301,8 @@ impl DenseBBox {
         let union = ((area(&actual)? + area(&expected)?)? - &overlap)?;
         let localization =
             (((1. - (&overlap / union)?)? * labels)?.sum_all()? / f64::from(positives))?;
-        Ok(Some((focal + localization)?))
+        let regression = localization.to_scalar::<f32>()?;
+        Ok(Some(details((focal + localization)?, regression)))
     }
 }
 

@@ -626,6 +626,11 @@ impl Supervision {
     }
 
     fn loss(&self, output: &Tensor) -> Result<Tensor> {
+        let (score, regression) = self.components(output)?;
+        Ok((score + regression)?)
+    }
+
+    fn components(&self, output: &Tensor) -> Result<(Tensor, Tensor)> {
         let (n, _) = output.dims2()?;
         let device = output.device();
         let confidence = Tensor::from_slice(&self.confidences, (n, 1), device)?;
@@ -636,7 +641,7 @@ impl Supervision {
             .mean_all()?;
         let error = (output.narrow(1, 1, 4)? - deltas)?.broadcast_mul(&mask)?;
         let box_loss = (error.sqr()?.sum_all()? / (4 * self.positives.max(1)) as f64)?;
-        Ok((score_loss + box_loss)?)
+        Ok((score_loss, box_loss))
     }
 }
 
@@ -662,7 +667,7 @@ impl Dataset {
         &self,
         index: usize,
         model: &crate::dense_bbox::DenseBBox,
-    ) -> Result<Option<Tensor>> {
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
         let example = self
             .images
             .get(index)
@@ -674,7 +679,7 @@ impl Dataset {
         let image = example.open_image()?;
         let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
         let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
-        model.loss(&image, &positives, &background, &review.ignore)
+        model.loss_details(&image, &positives, &background, &review.ignore)
     }
 }
 
@@ -684,7 +689,7 @@ impl Dataset {
         index: usize,
         model: &ScreenBbox,
         propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
-    ) -> Result<Option<Tensor>> {
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
         let row = self
             .images
             .get(index)
@@ -706,7 +711,14 @@ impl Dataset {
         }
         let input = Patches::new(&image, &supervision.anchors, model.weights[0].device())?;
         let output = forward(model.weights.each_ref(), &input)?;
-        Ok(Some(supervision.loss(&output)?))
+        let (classification, regression) = supervision.components(&output)?;
+        Ok(Some(crate::bbox_train::ScreenLoss {
+            classification: classification.to_scalar::<f32>()?,
+            regression: regression.to_scalar::<f32>()?,
+            total: (classification + regression)?,
+            positives: supervision.positives,
+            background: supervision.anchors.len() - supervision.positives,
+        }))
     }
 }
 

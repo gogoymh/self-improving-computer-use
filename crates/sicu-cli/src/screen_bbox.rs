@@ -283,6 +283,11 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 return Ok(());
             }
             let (model, mut optimizer, start, mut updates) = if let Some(dir) = resume {
+                ensure!(
+                    std::fs::read_to_string(dir.join("state.sha256"))?.trim()
+                        == sha256_file(&dir.join("state.json"))?,
+                    "invalid resume metadata digest"
+                );
                 let state: Value = serde_json::from_reader(File::open(dir.join("state.json"))?)?;
                 ensure!(state["config"] == config, "resume configuration mismatch");
                 for (key, file) in [
@@ -302,7 +307,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 let optimizer = model.load_optimizer(&dir.join("optimizer.safetensors"))?;
                 let start = state["exposures"].as_u64().context("missing cursor")? as usize;
                 let updates = state["updates"].as_u64().context("missing updates")? as usize;
-                ensure!(updates <= start, "invalid update count");
+                ensure!(
+                    updates <= start
+                        && start % accumulation == 0
+                        && optimizer.steps() == updates as u64,
+                    "invalid checkpoint cursor or optimizer steps"
+                );
                 (model, optimizer, start, updates)
             } else {
                 let model = DetectorTrainer::initialize(
@@ -344,11 +354,17 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                     learning_rate
                 };
                 let boundary = (step + 1) % accumulation == 0;
-                let (value, norm) = with_autorelease_pool(|| -> Result<_> {
+                let (details, norm) = with_autorelease_pool(|| -> Result<_> {
                     let value = if let Some(loss) = model.loss(&data, index, bbox_anchors)? {
-                        let value = loss.to_scalar::<f32>()?;
-                        accumulated.add(&model, &loss)?;
-                        Some(value)
+                        let value = loss.total.to_scalar::<f32>()?;
+                        accumulated.add(&model, &loss.total)?;
+                        Some((
+                            value,
+                            loss.classification,
+                            loss.regression,
+                            loss.positives,
+                            loss.background,
+                        ))
                     } else {
                         None
                     };
@@ -360,13 +376,16 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                     Ok((value, norm))
                 })?;
                 updates += usize::from(norm.is_some());
+                let value = details.map(|d| d.0);
                 let measurement = value.zip(norm);
                 cursor = step + 1;
                 let rss = sicu_core::current_rss_bytes();
                 writeln!(
                     log,
                     "{}",
-                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"rss_bytes":rss,"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
+                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.map(|d|d.1),"regression":details.map(|d|d.2),
+                    "positives":details.map_or(0,|d|d.3),"background":details.map_or(0,|d|d.4),
+                    "skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
                 )?;
                 ensure!(
                     memory_mib.is_none_or(|m| rss <= m.saturating_mul(1048576)),
@@ -388,6 +407,10 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             std::fs::write(
                 stage.path().join("state.json"),
                 serde_json::to_vec_pretty(&state)?,
+            )?;
+            std::fs::write(
+                stage.path().join("state.sha256"),
+                sha256_file(&stage.path().join("state.json"))?,
             )?;
             std::fs::rename(stage.path(), &output)?;
             println!("{}", state);

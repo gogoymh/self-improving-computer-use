@@ -80,5 +80,14 @@
     "coordinate_units": "ScreenParse xywh pixels from upper left; ShowUI normalized xyxy from upper left",
     "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive."
   },
-  "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation."
+  "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation.",
+  "dense_supervision": {
+    "foreground_focal_weight": 0.25,
+    "background_focal_weight": 0.75,
+    "focal_gamma": 2,
+    "normalization": "mean over supervised foreground and reviewed background separately",
+    "localization": "mean one minus distance-box IoU, positive cells only",
+    "small_targets": "skip target when no positive four-distance encoding exists at assigned stride-4 center",
+    "padding": "exclude cell centers outside resized content"
+  }
 }
