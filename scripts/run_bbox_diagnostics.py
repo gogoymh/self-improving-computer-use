@@ -5,6 +5,7 @@ import gzip
 import json
 from pathlib import Path
 import subprocess
+import uuid
 
 from bbox_development import predict, rows, lines
 from check_bbox_diagnostics import trace_counts
@@ -38,17 +39,23 @@ def main(cache, report, paddle_python, paddle_dir):
     ]
     (root / "ocr-inputs.jsonl").write_bytes(lines(ocr_inputs))
     if not (root / "ocr.jsonl").exists():
+        # An interrupted comparator leaves its partial rows available for inspection.
+        stage = root / ("ocr-" + uuid.uuid4().hex + ".pending")
         subprocess.run(
             [
                 str(paddle_python),
                 "scripts/bbox_ocr_diagnostic.py",
                 str(paddle_dir),
                 str(root / "ocr-inputs.jsonl"),
-                str(root / "ocr.pending"),
+                str(stage),
             ],
             check=True,
         )
-        (root / "ocr.pending").rename(root / "ocr.jsonl")
+        observed = rows(stage)
+        if [r["id"] for r in observed] != [r["id"] for r in inputs]:
+            raise ValueError("incomplete OCR development predictions")
+        atomic_new(root / "ocr.jsonl", stage.read_bytes())
+        stage.unlink()
     traces = []
     tally = Counter()
     for input_, target in zip(inputs, truth):
