@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "baseline_commit": "5dba011",
+  "training_source": ["docling-project/screenparse", "bc0113f94e262ac39bf881c60547a09b5b4e4462"],
+  "evaluation_source_candidate": ["showlab/ShowUI-web", "bee5990bfb31515ba3492fe74e85569448fea03c"],
+  "training_conditions": {
+    "A": "one fixed uniformly sampled positive per screen, 2000 screens",
+    "B": "all confirmed positives, same 2000 screens",
+    "C": "B plus reviewed background",
+    "D": "C rules on 10000 screens including the original 2000",
+    "E": "dense detector on D screens and annotations"
+  },
+  "training_seeds": [17, 42, 87],
+  "pilot_screens": 512,
+  "exposures_per_run": 10000,
+  "validation_interval": 2000,
+  "secondary_budget": {"condition": "E", "seed": 42, "exposures": 20000, "selection_eligible": false},
+  "representative_order": ["median development hit count", "lower p95 latency", "lower seed"],
+  "selection_order": ["highest representative development hit count", "lower p95 latency", "alphabetical condition"],
+  "selector": "preconquer/computer-use-2b-v1",
+  "candidate_limit": 48,
+  "shortlist_limit": 8,
+  "primary_comparison": ["selected_detector", "tile"],
+  "bootstrap": {"unit": "site or prefrozen similarity cluster", "weight": "item", "repetitions": 10000, "seed": 87, "quantiles": [0.025, 0.975], "interpolation": "linear"},
+  "adoption": "powered test and paired difference >= 0.05 and lower confidence limit > 0"
+}
