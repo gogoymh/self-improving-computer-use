@@ -842,3 +842,341 @@ fn locate_experimental_budgets_are_diagnostic_only() {
     assert!(c.try_call("cu_locate", bad).is_err());
     c.finish();
 }
+
+#[cfg(unix)]
+struct CoordinateFixture {
+    dir: tempfile::TempDir,
+    command: String,
+}
+
+#[cfg(unix)]
+impl CoordinateFixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("driver.py");
+        let shot = dir.path().join("capture.png");
+        write_screen(&shot, 400, 300, &[[40, 40, 120, 80], [200, 150, 300, 200]]);
+        std::fs::write(&script, r#"
+import json, pathlib, sys, time
+root = pathlib.Path(sys.argv[1])
+log, mode = root / "actions", root / "mode"
+state = "Ready"
+reads_in_mode = 0
+previous_mode = None
+regions = [
+    {"id": "", "label": "Canvas", "bbox": [100, 100, 350, 350]},
+    {"id": "", "label": "Editor", "role": "textbox", "bbox": [450, 100, 850, 350]},
+    {"id": "", "label": "Panel", "bbox": [100, 500, 350, 850]},
+    {"id": "", "label": "Tray", "bbox": [450, 500, 850, 850]}
+]
+for line in sys.stdin:
+    request = json.loads(line)
+    variant = mode.read_text()
+    if variant != previous_mode:
+        reads_in_mode = 0
+        previous_mode = variant
+    op = request["op"]
+    result = {"ok": True}
+    if op == "observe_coordinates":
+        reads_in_mode += 1
+        if variant == "capture_denied":
+            result = {"ok": False, "refused": True, "error": "permission_denied"}
+        else:
+            result["observation"] = {
+                "simulated": True, "state": state, "elements": regions,
+                "sensitive": variant == "sensitive",
+                "surface_id": "changed" if variant == "switch" or (variant == "mid_switch" and reads_in_mode == 2) else "fixture",
+                "capture_bounds": [-200, 40, 400, 300],
+            }
+            if variant != "missing_image":
+                result["observation"]["image_path"] = str(root / "capture.png")
+    elif op == "act_at":
+        if variant == "denied":
+            result["result"] = "permission_denied"
+        elif variant == "unsupported":
+            result["result"] = "unsupported"
+        else:
+            action = request["action"]
+            assert action["surface_id"] == "fixture"
+            assert action["bounds"] == [-200, 40, 400, 300]
+            kind = action["input"]["type"]
+            # Only metadata goes to the fixture log. Coordinates are used without element IDs.
+            point = action["point"]
+            expected = {"drag": [225, 225], "scroll": [225, 675], "type": [650, 225], "press_key": [650, 225]}
+            assert point == expected.get(kind, [225, 225])
+            assert "target" not in action
+            if kind == "drag":
+                assert action["input"]["destination"] == [650, 675]
+            if kind == "scroll":
+                assert action["input"]["direction"] == "down" and action["input"]["amount"] == 0.5
+            if variant == "focus":
+                state = "Focus click only"
+                with log.open("a") as file:
+                    file.write("focus_click\n")
+                result["result"] = "partial_focus_failed"
+            else:
+                with log.open("a") as file:
+                    file.write(kind + "\n")
+                if variant == "slow":
+                    time.sleep(0.3)
+                    with log.open("a") as file:
+                        file.write("released\n")
+                state = "Changed by " + kind
+                result["result"] = "executed"
+    else:
+        result = {"ok": False, "error": "unknown op"}
+    print(json.dumps(result), flush=True)
+"#).unwrap();
+        std::fs::write(dir.path().join("actions"), "").unwrap();
+        let command = json!(["python3", script, dir.path()]).to_string();
+        Self { dir, command }
+    }
+
+    fn mode(&self, mode: &str) {
+        std::fs::write(self.dir.path().join("mode"), mode).unwrap();
+    }
+
+    fn actions(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("actions")).unwrap()
+    }
+
+    fn client(&self) -> Client {
+        self.mode("normal");
+        Client::start(
+            &self.dir.path().join("state"),
+            &["--demo", "--driver-cmd", &self.command],
+        )
+    }
+}
+
+#[cfg(unix)]
+fn capture(client: &mut Client) -> Value {
+    let capture = client.call("cu_capture", json!({}));
+    assert!(capture["image_base64"].is_string(), "{capture}");
+    capture["capture_id"].clone()
+}
+
+#[cfg(unix)]
+fn coordinate_plan(
+    id: Value,
+    target: Value,
+    instruction: &str,
+    action: Value,
+    expect: &str,
+) -> Value {
+    json!({"goal":"Fixture", "steps":[{"instruction":instruction, "capture_id":id,
+        "target":target, "action":action, "expect":expect}]})
+}
+
+#[cfg(unix)]
+#[test]
+fn coordinate_actions_verify_through_public_mcp_without_weights() {
+    let fixture = CoordinateFixture::new();
+    let mut client = fixture.client();
+    for (instruction, target, action) in [
+        (
+            "Canvas",
+            json!({"bbox":[100,100,350,350]}),
+            json!({"type":"click"}),
+        ),
+        (
+            "Canvas",
+            json!({"point":[225,225]}),
+            json!({"type":"double_click"}),
+        ),
+        (
+            "Canvas",
+            json!({"point":[225,225]}),
+            json!({"type":"right_click"}),
+        ),
+        (
+            "Editor",
+            json!({"point":[650,225]}),
+            json!({"type":"type","text":"WCD85-PRIVATE-INPUT"}),
+        ),
+        (
+            "Editor",
+            json!({"point":[650,225]}),
+            json!({"type":"press_key","key":"cmd+a"}),
+        ),
+        (
+            "Panel",
+            json!({"point":[225,675]}),
+            json!({"type":"scroll","direction":"down","amount":0.5}),
+        ),
+        (
+            "Canvas",
+            json!({"point":[225,225]}),
+            json!({"type":"drag","to":{
+                "instruction":"Tray", "target":{"point":[650,675]}
+            }}),
+        ),
+    ] {
+        let kind = action["type"].as_str().unwrap().to_owned();
+        let plan = coordinate_plan(
+            capture(&mut client),
+            target,
+            instruction,
+            action,
+            &format!("Changed by {kind}"),
+        );
+        let result = client.call("cu_run_task", plan.clone());
+        assert_eq!(result["status"], "completed", "{result}");
+        assert_eq!(result["executed"][0]["action"], kind);
+        assert_eq!(result["steps"][0]["verification"], "matched");
+        assert!(!result.to_string().contains("WCD85-PRIVATE-INPUT"));
+        let replay = client.call("cu_run_task", plan);
+        assert_eq!(replay["reason"], "stale_capture", "{replay}");
+    }
+    assert_eq!(
+        fixture.actions(),
+        "click\ndouble_click\nright_click\ntype\npress_key\nscroll\ndrag\n"
+    );
+    assert!(!fixture.dir.path().join("state/traces.jsonl").exists());
+    let plan = coordinate_plan(
+        capture(&mut client),
+        json!({"point":[225,225]}),
+        "Canvas",
+        json!({"type":"click"}),
+        "Wrong result",
+    );
+    let failure = client.call("cu_run_task", plan);
+    assert_eq!(failure["reason"], "expectation_failed", "{failure}");
+    assert_eq!(failure["steps"][0]["execution"], "executed");
+    assert_eq!(failure["steps"][0]["verification"], "failed");
+    assert_eq!(failure["next_step"], 1);
+    client.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn coordinate_actions_withhold_input_and_report_partial_focus() {
+    let fixture = CoordinateFixture::new();
+    let mut client = fixture.client();
+    for (mode, instruction, target, reason) in [
+        (
+            "switch",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "screen_changed",
+        ),
+        (
+            "mid_switch",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "screen_changed",
+        ),
+        (
+            "normal",
+            "Unrelated",
+            json!({"point":[225,225]}),
+            "low_confidence",
+        ),
+        (
+            "normal",
+            "Canvas",
+            json!({"point":[225,225],"act":false}),
+            "act_false",
+        ),
+        (
+            "normal",
+            "Canvas",
+            json!({"point":[1001,225]}),
+            "invalid_coordinate",
+        ),
+        (
+            "denied",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "permission_denied",
+        ),
+        (
+            "capture_denied",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "permission_denied",
+        ),
+        (
+            "unsupported",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "unsupported",
+        ),
+        (
+            "missing_image",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "image_unavailable",
+        ),
+        (
+            "sensitive",
+            "Canvas",
+            json!({"point":[225,225]}),
+            "sensitive_screen",
+        ),
+    ] {
+        fixture.mode("normal");
+        let plan = coordinate_plan(
+            capture(&mut client),
+            target,
+            instruction,
+            json!({"type":"click"}),
+            "Changed",
+        );
+        fixture.mode(mode);
+        let result = client.call("cu_run_task", plan);
+        assert_eq!(result["reason"], reason, "{result}");
+        assert_eq!(result["steps"][0]["execution"], "withheld");
+    }
+    assert!(fixture.actions().is_empty());
+
+    fixture.mode("normal");
+    let plan = coordinate_plan(
+        capture(&mut client),
+        json!({"point":[650,225]}),
+        "Editor",
+        json!({"type":"type","text":"Do not send"}),
+        "Changed",
+    );
+    fixture.mode("focus");
+    let result = client.call("cu_run_task", plan.clone());
+    assert_eq!(result["reason"], "focus_failed", "{result}");
+    assert_eq!(result["steps"][0]["execution"], "partial");
+    assert_eq!(result["steps"][0]["verification"], "unverified");
+    assert_eq!(result["next_step"], 1);
+    assert_eq!(client.call("cu_run_task", plan)["reason"], "stale_capture");
+    assert_eq!(fixture.actions(), "focus_click\n");
+    client.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn coordinate_cancellation_finishes_the_gesture_and_never_replays_it() {
+    let fixture = CoordinateFixture::new();
+    let mut client = fixture.client();
+    let plan = coordinate_plan(
+        capture(&mut client),
+        json!({"point":[225,225]}),
+        "Canvas",
+        json!({"type":"drag","to":{"instruction":"Tray","target":{"point":[650,675]}}}),
+        "Changed",
+    );
+    fixture.mode("slow");
+    client.send(
+        &json!({"jsonrpc":"2.0","id":"drag","method":"tools/call","params":{
+        "name":"cu_run_task","arguments":plan}})
+        .to_string(),
+    );
+    let start = std::time::Instant::now();
+    while fixture.actions().is_empty() {
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    client.send(
+        &json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"drag"}})
+            .to_string(),
+    );
+    assert_eq!(client.call("cu_run_task", plan)["reason"], "stale_capture");
+    assert_eq!(fixture.actions(), "drag\nreleased\n");
+    client.finish();
+}

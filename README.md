@@ -368,6 +368,7 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 | Tools | What they do |
 |---|---|
 | `cu_decide` `cu_decide_batch` `cu_rank` `cu_verify` | Choose, rank, or check on one screen; up to 20,000 candidates, zoom-verified when a screenshot has boxes |
+| `cu_capture` | Current coordinate driver screenshot and a short-lived capture ID |
 | `cu_locate` | Click point from a screenshot and an instruction alone, no candidate boxes needed |
 | `cu_choose_action` | Next action and its target, without executing it |
 | `cu_run_task` | Observe, decide, act, verify, until done or handed back |
@@ -378,11 +379,47 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 - **Hands back instead of guessing**: below the gate calibrated for the procedure and checkpoint in use (see [Limits](#limits)), on errors, when the screen does not change, and before anything irreversible or sensitive (delete, pay, send, passwords).
 - **Rejects bad input with a reason**: boxes that are `NaN`, infinite, inverted, of zero area or outside 0–1000, and screenshots smaller than 8×8, wider or taller than 65,535 pixels, or over 128 M pixels.
 - **Local only**: stdio, no network. Writes stay in `~/.sicu` (`--state-dir`). Traces are masked, expire after 30 days, and never come from password or payment screens.
-- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is the simulated screen. `sicu-desktop-driver` is the real one: macOS Accessibility, Windows UI Automation, Linux AT-SPI. Windows and Linux refuse an action that could take the focus.
+- **Bring your own screen driver**: `--driver-cmd` starts a program that answers `{"op":"observe"}` and `{"op":"act",...}` over JSON lines. [`sicu-sim-driver`](crates/sicu-mcp/src/driver.rs) is the simulated screen. `sicu-desktop-driver` is the real one: macOS Accessibility, Windows UI Automation, Linux AT-SPI. See the coordinate support table below for native input.
 
 Live decisions through `cu_decide`, `cu_decide_batch`, and `cu_choose_action` take a current screenshot with the instruction and ordered candidates. Supply `image_path` or `image_base64` from the same view as the candidate boxes. Element names accompany the image. Zoom verification uses a crop of that image. Without a screenshot the server returns `act: false` with `reason: "image_unavailable"`. An invalid screenshot returns a decoding or size error. Use `diagnostic: true` for offline scoring with the legacy decision tools. `cu_rank`, `cu_verify`, benchmark commands, and explicitly simulated tasks keep their existing inputs.
 
-The released checkpoint scores candidates in their input order. The server reports a zero-based selected index and scores. Boxes use `[x1,y1,x2,y2]` in thousandths of the captured view, with the origin at its upper left. Boxed choices from `cu_decide` and `cu_choose_action` include the box center as `point`. `cu_locate` proposes boxes within image crops, maps the selected box and its center back to the original image, and rounds both to whole thousandths. `cu_run_task` operates the selected driver handle.
+The released checkpoint scores candidates in their input order. The server reports a zero-based selected index and scores. Boxes use `[x1,y1,x2,y2]` in thousandths of the captured view, with the origin at its upper left. Boxed choices from `cu_decide` and `cu_choose_action` include the box center as `point`. `cu_locate` proposes boxes within image crops, maps the selected box and its center back to the original image, and rounds both to whole thousandths. `cu_run_task` can operate the selected driver handle or a verified coordinate.
+
+### Run a coordinate task
+
+On macOS, bring the target window to the foreground and give the process Accessibility and Screen Recording permission. Start the server with a driver configured for that app.
+
+```sh
+sicu mcp_serve --model-dir /path/to/checkpoint \
+  --driver-cmd '["sicu-desktop-driver","--app","My Test App","--allow-coordinate-input"]'
+```
+
+Call `cu_capture {}` and use its `image_base64` with `cu_locate` or another detector. Send the capture ID with the detector's `target` box, point, or both. A box alone uses its center. Preserve `act: false` when the detector withholds the action. The server checks the target on the current image and applies its confidence and risk gates before dispatching. The capture ID expires after 30 seconds and is consumed when an input is dispatched. A new capture replaces the old one.
+
+These are example `cu_run_task` arguments for different captures.
+
+```json
+{"goal":"Enter a title","steps":[{"instruction":"Title field","capture_id":"CAPTURE_ID","target":{"bbox":[120,180,720,245]},"action":{"type":"type","text":"Draft title"},"expect":"Draft title"}]}
+```
+
+```json
+{"goal":"Scroll the results","steps":[{"instruction":"Results panel","capture_id":"CAPTURE_ID","target":{"point":[710,600]},"action":{"type":"scroll","direction":"down","amount":0.5},"expect":"Page two"}]}
+```
+
+```json
+{"goal":"Move a card","steps":[{"instruction":"Draft card","capture_id":"CAPTURE_ID","target":{"point":[210,420]},"action":{"type":"drag","to":{"instruction":"Review column","target":{"point":[750,420]}}},"expect":"Ready for review"}]}
+```
+
+Other action types are `click`, `double_click`, `right_click` and `press_key` (for example, `{"type":"press_key","key":"cmd+a"}`). Scroll directions are `up`, `down`, `left` and `right`, with `amount` in pages (0.01–5). A step with an explicit action can omit both `target` and `capture_id` to let the server locate the target on a fresh frame. For a multi-step coordinate plan, use fresh automatic location on later steps or send those steps in separate calls with new captures. Element-ID plans use the existing step format.
+
+A step reports `execution` and `verification` separately. `expect` matches text newly visible on the reread of the same surface. Without it, a visual or accessibility change counts as an observed change. An input can be executed even if verification fails or times out. A failed focus check can leave a focus click as a partial action. `next_step` advances past executed, partial and uncertain dispatches. On cancellation, a dispatched gesture completes its release and the server skips later input. Coordinate tasks keep input text, screenshots and decisions out of learning and trace storage.
+
+| Driver | Coordinate input | Verification scope |
+|---|---|---|
+| macOS | Click, double-click, right-click, text, editing keys/chords, scroll and drag on the visible foreground capture. Text and keys require a confirmed, nonsensitive editable field. The key path supports characters, navigation/editing keys, `cmd+a`, `cmd+z` and `cmd+shift+z`. | Isolated AppKit window for native dispatch. |
+| Windows | Native coordinate capture and input report `unsupported`. Existing UI Automation observation remains available. | Desktop driver cross-check. |
+| Linux | Native coordinate capture and input report `unsupported`. Existing AT-SPI availability diagnosis remains available. | Desktop driver cross-check. |
+| Trusted external driver | `observe_coordinates` returns a paired image, surface ID and capture bounds in input units. `act_at` consumes that pair and reports dispatch or refusal. | Public MCP tests use a simulated driver with fixture images and run without downloaded weights. |
 
 ### Train from verified desktop clicks
 

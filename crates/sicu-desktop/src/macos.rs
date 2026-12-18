@@ -1,5 +1,8 @@
 //! macOS: the Accessibility API. Everything is done through accessibility actions and attributes
-//! of the target app, so the app stays in the background and the pointer stays where it is.
+//! of the target app on the element path. Coordinate input is an opt-in foreground path.
+
+#[path = "macos_coordinate.rs"]
+mod coordinate;
 
 use crate::shared::*;
 use anyhow::{Context, Result};
@@ -462,9 +465,13 @@ fn running_app(wanted: &str) -> Option<Found> {
 
 /// Windows of `pid` as the window server sees them: number and frame.
 fn server_windows(pid: i32) -> Vec<(i64, [f64; 4])> {
+    compositor_windows(Some(pid), 0)
+}
+
+fn compositor_windows(pid: Option<i32>, options: u32) -> Vec<(i64, [f64; 4])> {
     // SAFETY: returns an owned array of dictionaries, or null.
     let list: CFArray<CFDictionary> = unsafe {
-        let list = CGWindowListCopyWindowInfo(0, 0);
+        let list = CGWindowListCopyWindowInfo(options, 0);
         if list.is_null() {
             return Vec::new();
         }
@@ -478,7 +485,21 @@ fn server_windows(pid: i32) -> Vec<(i64, [f64; 4])> {
         let number = |d: &CFDictionary<CFString, CFType>, key: &str| {
             d.find(CFString::new(key)).and_then(|v| number_of(&v))
         };
-        if number(&info, "kCGWindowOwnerPID") != Some(f64::from(pid)) {
+        let owner = number(&info, "kCGWindowOwnerPID");
+        if pid.is_some_and(|pid| owner != Some(f64::from(pid))) {
+            continue;
+        }
+        if pid.is_none()
+            && number(&info, "kCGWindowLayer") == Some(20.0)
+            && owner
+                .and_then(|pid| {
+                    NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32)
+                })
+                .and_then(|app| app.bundleIdentifier())
+                .is_some_and(|id| id.to_string() == "com.apple.dock")
+        {
+            // The Dock owns full-display backing surfaces at this level. Coordinate
+            // dispatch also uses a system-wide AX hit test to reject actual Dock controls.
             continue;
         }
         let Some(bounds) = info.find(CFString::new("kCGWindowBounds")) else {
@@ -564,6 +585,8 @@ pub struct Desktop {
     /// Frame of the window or dialog last shown.
     shown: Option<[f64; 4]>,
     shots: PathBuf,
+    coordinate_enabled: bool,
+    coordinate_capture: Option<coordinate::Capture>,
 }
 
 impl Desktop {
@@ -579,6 +602,8 @@ impl Desktop {
             field: None,
             menu: None,
             shown: None,
+            coordinate_enabled: false,
+            coordinate_capture: None,
             shots: std::env::temp_dir().join(format!("sicu-desktop-{}", std::process::id())),
         })
     }
@@ -1412,6 +1437,7 @@ fn largest_scroll_area(root: &Ax) -> Option<Ax> {
 
 impl Driver for Desktop {
     fn observe(&mut self, _timeout: Duration) -> Result<Observation> {
+        self.coordinate_capture = None;
         let start = Instant::now();
         let (app, _) = self.root()?;
         let window = self.window(&app)?;
@@ -1476,8 +1502,8 @@ impl Driver for Desktop {
             let mut hits = server_windows(app.pid)
                 .into_iter()
                 .filter(|(_, bounds)| bounds.iter().zip(frame).all(|(a, b)| (a - b).abs() <= 1.0));
-            let (id, _) = hits.next()?;
-            hits.next().is_none().then_some((id as u32, frame))
+            let (id, bounds) = hits.next()?;
+            hits.next().is_none().then_some((id as u32, bounds))
         };
         let Some((id, frame)) = window_id(self) else {
             return Ok(before);
@@ -1493,12 +1519,26 @@ impl Driver for Desktop {
         if before == after && window_id(self) == Some((id, frame)) {
             before.image_base64 = image;
             before.surface_id = Some(id.to_string());
+            before.capture_bounds = Some(frame);
             return Ok(before);
         }
         Ok(after)
     }
 
+    fn observe_coordinates(&mut self, timeout: Duration) -> Result<Observation> {
+        self.observe_coordinate_window(timeout)
+    }
+
+    fn act_at(
+        &mut self,
+        action: &sicu_core::gui::CoordinateAction,
+        timeout: Duration,
+    ) -> Result<sicu_core::gui::CoordinateResult> {
+        self.act_in_coordinate_window(action, timeout)
+    }
+
     fn act(&mut self, action: &Action, _timeout: Duration) -> Result<()> {
+        self.coordinate_capture = None;
         let start = Instant::now();
         let before = Attention::now();
         let result = self.act_now(action);
@@ -1530,6 +1570,7 @@ impl Driver for Desktop {
     }
 
     fn target(&mut self, app: &str, _timeout: Duration) -> Result<()> {
+        self.coordinate_capture = None;
         Self::trusted()?;
         let found = running_app(app)
             .with_context(|| format!("the app '{app}' is not running; use open_app"))?;
@@ -1601,10 +1642,15 @@ impl Driver for Desktop {
         if !capture {
             missing.push(json!({"permission": "Screen Recording", "fix": CAPTURE_HELP}));
         }
+        let post = self.coordinate_enabled && coordinate::can_post();
+        if self.coordinate_enabled && !post {
+            missing.push(json!({"permission": "Post Events", "fix": ACCESSIBILITY_HELP}));
+        }
         let attention = Attention::now();
         Ok(json!({
             "platform": "macos", "api": "Accessibility", "ready": trusted, "pictures": capture,
             "app": self.app.as_ref().map(|a| a.name.clone()), "missing": missing,
+            "coordinate_input": post && trusted && capture,
             "front_pid": attention.front,
             "pointer": [attention.pointer.a, attention.pointer.b],
         }))

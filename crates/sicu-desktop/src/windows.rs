@@ -34,6 +34,11 @@ impl Desktop {
         })
     }
 
+    pub fn enable_coordinate_input(&mut self) -> Result<()> {
+        // Accept the shared flag. The coordinate protocol returns Unsupported on this build.
+        Ok(())
+    }
+
     /// Menu paths are not read on this build. The macOS driver returns them; here the caller gets
     /// the reason instead of an empty guess.
     pub fn menus(&self) -> Result<Vec<(Vec<String>, bool)>> {
@@ -201,6 +206,7 @@ impl Driver for Desktop {
             "api": "UI Automation",
             "ready": ready,
             "pictures": false,
+            "coordinate_input": false,
             "app": self.app,
             "missing": missing,
         }))
