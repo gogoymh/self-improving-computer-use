@@ -49,6 +49,12 @@ impl Candidate {
         self.bbox.and_then(|b| bbox_from_1000(b).ok())
     }
 
+    /// Center of the candidate box, in the same thousandths as the supplied box.
+    pub(crate) fn point(&self) -> Option<[f32; 2]> {
+        let center = self.normalized_bbox()?.center();
+        Some([center.x * 1000.0, center.y * 1000.0])
+    }
+
     /// What the element is called: its label, or its id without one.
     pub fn name(&self) -> &str {
         if self.label.trim().is_empty() {

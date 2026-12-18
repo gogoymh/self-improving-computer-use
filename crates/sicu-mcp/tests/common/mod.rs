@@ -2,7 +2,8 @@
 #![allow(dead_code)]
 
 use anyhow::Result;
-use image::DynamicImage;
+use base64::Engine as _;
+use image::{DynamicImage, GenericImageView};
 use serde_json::{json, Value};
 use sicu_core::prompt::DecisionQuestion;
 use sicu_mcp::backend::{Answer, Backend};
@@ -24,6 +25,7 @@ pub struct Oracle {
     pub risky: Vec<String>,
     /// Every question that was asked.
     pub asked: Vec<DecisionQuestion>,
+    pub images: Vec<Option<(u32, u32)>>,
 }
 
 impl Oracle {
@@ -40,8 +42,9 @@ impl Backend for Oracle {
         Ok((0..255).map(|i| i.to_string()).collect())
     }
 
-    fn decide(&mut self, q: &DecisionQuestion, _: Option<&DynamicImage>) -> Result<Answer> {
+    fn decide(&mut self, q: &DecisionQuestion, image: Option<&DynamicImage>) -> Result<Answer> {
         self.asked.push(q.clone());
+        self.images.push(image.map(GenericImageView::dimensions));
         let keys: Vec<&str> = q.options.iter().map(|o| o.0.as_str()).collect();
         let names = |text: &str| self.right.iter().any(|r| text.contains(r.as_str()));
         let all = format!("{} {}", q.state, q.instructions);
@@ -56,6 +59,7 @@ impl Backend for Oracle {
                 .split("Is \"")
                 .nth(1)
                 .and_then(|rest| rest.split('"').next())
+                .or_else(|| q.state.split("Element label: ").nth(1))
                 .unwrap_or("");
             at(if names(judged) { "yes" } else { "no" })
         } else {
@@ -91,6 +95,14 @@ impl Backend for Oracle {
     }
 }
 
+pub fn test_image(color: [u8; 3]) -> String {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(160, 100, image::Rgb(color))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    base64::engine::general_purpose::STANDARD.encode(png.into_inner())
+}
+
 /// A screen described as JSON by a function of the actions done so far and of the looks taken.
 pub struct Screen<F: FnMut(&[Action], usize) -> Value> {
     pub show: F,
@@ -116,6 +128,14 @@ impl<F: FnMut(&[Action], usize) -> Value> Driver for Screen<F> {
     fn observe(&mut self, _: Duration) -> Result<Observation> {
         self.looks += 1;
         Ok(serde_json::from_value((self.show)(&self.acts, self.looks))?)
+    }
+
+    fn observe_visual(&mut self, timeout: Duration) -> Result<Observation> {
+        let mut screen = self.observe(timeout)?;
+        if screen.image_path.is_none() && screen.image_base64.is_none() && !screen.simulated {
+            screen.image_base64 = Some(test_image([170, 180, 190]));
+        }
+        Ok(screen)
     }
 
     fn act(&mut self, action: &Action, _: Duration) -> Result<()> {

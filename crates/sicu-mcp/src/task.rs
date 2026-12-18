@@ -9,11 +9,12 @@ use crate::judge::{self, Judge};
 use crate::policy;
 use crate::risk;
 use anyhow::Result;
+use base64::Engine as _;
+use image::DynamicImage;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const MAX_STEPS: usize = 50;
@@ -111,6 +112,7 @@ pub struct Outcome {
 pub(crate) struct VerifiedClick {
     pub decision: usize,
     pub choice: usize,
+    pub visual: crate::trace::VisualInput,
 }
 
 /// Called for every decision of the loop, with the screen it was made on.
@@ -156,6 +158,7 @@ struct Loop<'a> {
     cancel: &'a AtomicBool,
     on_decision: &'a mut OnDecision<'a>,
     memory: Option<&'a mut Experience>,
+    collect_visual: bool,
     deadline: Instant,
     executed: Vec<Executed>,
     next_step: usize,
@@ -204,20 +207,62 @@ impl Loop<'_> {
     }
 
     fn observe(&mut self) -> Result<Observation, Stop> {
-        let (screen, _) = self.look()?;
-        Ok(screen)
+        Ok(self.look(false)?.0)
     }
 
-    /// The elements that can be acted on. A screen of only shared ids says how many.
-    fn look(&mut self) -> Result<(Observation, crate::driver::Dropped), Stop> {
+    /// Decode the pixels before another observation can overwrite the driver's snapshot.
+    fn look(
+        &mut self,
+        visual: bool,
+    ) -> Result<(Observation, crate::driver::Dropped, Option<DynamicImage>), Stop> {
         let timeout = self.remaining()?;
-        let raw = self
-            .driver
-            .observe(timeout)
-            .map_err(|e| Stop::because("driver_error", format!("{e:#}")))?;
-        let mut raw = raw;
+        let raw = if visual {
+            self.driver.observe_visual(timeout)
+        } else {
+            self.driver.observe(timeout)
+        };
+        let mut raw = raw.map_err(|e| Stop::because("driver_error", format!("{e:#}")))?;
         raw.sensitive |= policy::is_private_screen(&raw);
-        Ok(usable(raw))
+        if !self.collect_visual
+            || (!raw.learning_regions.is_empty()
+                && (private_observation(&raw)
+                    || raw.elements.iter().any(|e| {
+                        [
+                            Some(e.label.as_str()),
+                            e.value.as_deref(),
+                            e.help.as_deref(),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .any(|text| {
+                            crate::trace::mask(text) != text || policy::is_private_text(text)
+                        })
+                    })))
+        {
+            raw.learning_regions.clear();
+        }
+        let path = raw.image_path.take();
+        let encoded = raw.image_base64.take();
+        let image = if visual && !raw.sensitive && !raw.simulated {
+            let load = || -> Result<DynamicImage> {
+                match (encoded, path) {
+                    (Some(encoded), None) => {
+                        let bytes = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+                        sicu_core::screen::decode_screenshot(&bytes)
+                    }
+                    (None, Some(path)) => open_image(&path),
+                    (None, None) => {
+                        anyhow::bail!("the driver returned no image with this observation")
+                    }
+                    _ => anyhow::bail!("the observation returned two images"),
+                }
+            };
+            Some(load().map_err(|e| Stop::because("image_unavailable", format!("{e:#}")))?)
+        } else {
+            None
+        };
+        let (screen, dropped) = usable(raw);
+        Ok((screen, dropped, image))
     }
 
     fn input_for(&self, element: &Element) -> Option<&String> {
@@ -271,6 +316,7 @@ impl Loop<'_> {
         screen: &Observation,
         instruction: &str,
         may_finish: bool,
+        image: Option<&DynamicImage>,
     ) -> Result<Option<(Element, f32, f32)>, Stop> {
         if policy::is_private_screen(screen) {
             return Err(Stop::new("sensitive_screen"));
@@ -278,7 +324,11 @@ impl Loop<'_> {
         if screen.elements.is_empty() {
             return Err(Stop::new("no_elements"));
         }
-        if let Some(element) = self.remembered(screen, instruction) {
+        if let Some(element) = screen
+            .simulated
+            .then(|| self.remembered(screen, instruction))
+            .flatten()
+        {
             let decision = Decision {
                 probabilities: vec![1.0],
                 ranking: vec![0],
@@ -300,25 +350,19 @@ impl Loop<'_> {
         }
         let nothing = may_finish.then_some(candidates.len() - 1);
         let engine_error = |e: anyhow::Error| Stop::because("engine_error", format!("{e:#}"));
-        let loaded = match &screen.image_path {
-            Some(path) => Some(Arc::new(open_image(path).map_err(engine_error)?)),
-            None => None,
+        let request = Judge {
+            state: &screen.state,
+            instruction,
+            candidates: &candidates,
+            mark: true,
+            rotations: self.task.rotations,
+            verify: self.task.verify,
+            nothing,
         };
-        let mut picture = || Ok(loaded.clone());
-        let judged = judge::judge(
-            self.backend,
-            &Judge {
-                state: &screen.state,
-                instruction,
-                candidates: &candidates,
-                mark: true,
-                rotations: self.task.rotations,
-                verify: self.task.verify,
-                nothing,
-            },
-            &mut picture,
-            self.cancel,
-        );
+        let judged = match image {
+            Some(image) => judge::judge_visual(self.backend, &request, image, self.cancel),
+            None => judge::judge(self.backend, &request, &mut || Ok(None), self.cancel),
+        };
         self.remaining()?;
         let judged = judged.map_err(engine_error)?;
         self.forward_passes += judged.decision.forward_passes;
@@ -329,14 +373,11 @@ impl Loop<'_> {
         let objection = judged
             .reason
             .or_else(|| {
-                element.as_ref().and_then(|e| {
-                    risk::objection(
-                        self.backend,
-                        e,
-                        screen,
-                        instruction,
-                        &mut Default::default(),
-                    )
+                element.as_ref().and_then(|e| match image {
+                    Some(image) => {
+                        risk::objection_visual(self.backend, e, screen, instruction, image)
+                    }
+                    None => policy::objection(e, screen, instruction),
                 })
             })
             .or_else(|| {
@@ -363,7 +404,7 @@ impl Loop<'_> {
     fn run(&mut self) -> Result<(), Stop> {
         let planned = !self.task.steps.is_empty();
         let mut seen: HashMap<String, usize> = HashMap::new();
-        let (mut screen, dropped) = self.look()?;
+        let (mut screen, dropped, mut image) = self.look(true)?;
         if screen.elements.is_empty() {
             return Err(Stop::because("no_elements", dropped.to_string()));
         }
@@ -379,7 +420,7 @@ impl Loop<'_> {
             let expect = step.and_then(|s| s.expect.clone());
 
             let Some((mut element, probability, margin)) =
-                self.choose(&screen, &instruction, !planned)?
+                self.choose(&screen, &instruction, !planned, image.as_ref())?
             else {
                 return Ok(());
             };
@@ -392,18 +433,22 @@ impl Loop<'_> {
                 return Err(Stop::new("loop_detected"));
             }
 
-            // The target itself may have changed while the model was thinking. A clock may not.
-            let (now, dropped_now) = self.look()?;
+            // Compare the image and the entire actionable observation before using its handles.
+            let (now, dropped_now, now_image) = self.look(true)?;
             if now.sensitive {
                 return Err(Stop::new("sensitive_screen"));
             }
             if now.elements.is_empty() {
                 return Err(Stop::because("no_elements", dropped_now.to_string()));
             }
+            if !screen.simulated && (screen != now || image != now_image) {
+                return Err(Stop::new("screen_changed"));
+            }
             match relocate(&element, &now) {
                 Some(same) => element = same,
                 None => {
                     screen = now;
+                    image = now_image;
                     continue;
                 }
             }
@@ -465,26 +510,37 @@ impl Loop<'_> {
                 self.confirmed = true;
             }
             if fresh && !private_observation(&before) && !private_observation(&after) {
-                if kind == "click"
-                    && screen.state == before.state
-                    && screen.app == before.app
-                    && screen.elements == before.elements
-                {
-                    if let Some(choice) = screen.elements.iter().position(|e| e.id == element.id) {
+                if self.collect_visual && kind == "click" && planned {
+                    if let Some((choice, visual)) = image.as_ref().and_then(|image| {
+                        let choice = screen.elements.iter().position(|e| e.id == element.id)?;
+                        let visual = crate::learning::prepare_visual(&screen, image, choice)?;
+                        Some((choice, visual))
+                    }) {
                         self.verified_clicks.push(VerifiedClick {
                             decision: self.decisions - 1,
                             choice,
+                            visual,
                         });
                     }
                 }
-                if let Some(memory) = self.memory.as_mut() {
-                    memory.remember(&before, &instruction, &element);
+                if before.simulated {
+                    if let Some(memory) = self.memory.as_mut() {
+                        memory.remember(&before, &instruction, &element);
+                    }
                 }
             }
             if planned {
                 self.next_step += 1;
+                if self.next_step == self.task.steps.len() {
+                    return Ok(());
+                }
             }
-            screen = after;
+            if after.simulated {
+                screen = after;
+                image = None;
+            } else {
+                (screen, _, image) = self.look(true)?;
+            }
         }
     }
 
@@ -520,6 +576,18 @@ pub fn run_task_remembering<'a>(
     on_decision: &'a mut OnDecision<'a>,
     memory: Option<&'a mut Experience>,
 ) -> Result<Outcome> {
+    run_task_collecting(backend, driver, task, cancel, on_decision, memory, false)
+}
+
+pub(crate) fn run_task_collecting<'a>(
+    backend: &'a mut dyn Backend,
+    driver: &'a mut dyn Driver,
+    task: &'a Task,
+    cancel: &'a AtomicBool,
+    on_decision: &'a mut OnDecision<'a>,
+    memory: Option<&'a mut Experience>,
+    collect_visual: bool,
+) -> Result<Outcome> {
     anyhow::ensure!(!task.goal.trim().is_empty(), "goal is empty");
     anyhow::ensure!(
         (1..=MAX_STEPS).contains(&task.max_steps),
@@ -537,6 +605,7 @@ pub fn run_task_remembering<'a>(
         cancel,
         on_decision,
         memory,
+        collect_visual,
         deadline: start + Duration::from_secs(task.max_seconds),
         executed: Vec::new(),
         next_step: 0,
