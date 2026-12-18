@@ -28,3 +28,7 @@ sicu-bench = { path = "../sicu-bench" }
 sicu-tune = { path = "../sicu-tune" }
 sicu-mcp = { path = "../sicu-mcp" }
 sicu-publish = { path = "../sicu-publish" }
+
+[dev-dependencies]
+sicu-testkit = { path = "../sicu-testkit" }
+tempfile.workspace = true

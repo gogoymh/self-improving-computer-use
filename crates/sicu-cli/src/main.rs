@@ -2,6 +2,7 @@ mod accel_bench;
 mod dump;
 mod mcp_measure;
 mod perf_bench;
+mod screen_bbox;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -43,6 +44,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Train and run the native screenshot region detector.
+    #[command(name = "screen_bbox", alias = "screen-bbox")]
+    ScreenBbox(screen_bbox::ScreenBboxCommand),
+
     /// Evaluate a model checkpoint on the 8 public Computer-Use benchmarks
     #[command(name = "bench_eval", alias = "bench-eval")]
     BenchEval {
@@ -833,6 +838,7 @@ fn main() -> Result<()> {
         sicu_engine::threads::set_thread_cap(n)?;
     }
     match cli.command {
+        Commands::ScreenBbox(args) => screen_bbox::run(args)?,
         Commands::McpMeasure {
             model_dir,
             data_root,

@@ -250,3 +250,55 @@ mod tests {
         );
     }
 }
+
+/// The local screen detector package has a fixed file list. Verify it and load
+/// both the stem and detector on CPU before considering the bytes for distribution.
+pub fn verify_screen_bbox_package(root: &Path) -> Result<Value> {
+    const FILES: &[&str] = &[
+        "BENCHMARK.json",
+        "LICENSE",
+        "NOTICE",
+        "PROVENANCE.json",
+        "README.md",
+        "model.safetensors",
+        "stem.safetensors",
+    ];
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_str().context("file name is not valid UTF-8")?;
+        anyhow::ensure!(
+            entry.file_type()?.is_file() && (name == MANIFEST_FILE || FILES.contains(&name)),
+            "unexpected screen box package entry {name}"
+        );
+    }
+    let manifest = read_json(&root.join(MANIFEST_FILE))?;
+    anyhow::ensure!(
+        manifest["schema"] == "sicu-screen-bbox-package/1"
+            && manifest["repo_id"] == "preconquer/screen-bbox-v1"
+            && manifest["license"] == "apache-2.0",
+        "unexpected screen box package identity"
+    );
+    let (hashes, sizes) = hash_package(root)?;
+    anyhow::ensure!(
+        hashes.len() == FILES.len()
+            && manifest["files_sha256"] == json!(hashes)
+            && manifest["files_bytes"] == json!(sizes),
+        "screen box manifest differs from the package files"
+    );
+    let provenance = read_json(&root.join("PROVENANCE.json"))?;
+    anyhow::ensure!(
+        provenance["initialization"]["stem_sha256"] == hashes["stem.safetensors"],
+        "shipped stem does not match the recorded source conversion"
+    );
+    let benchmark = read_json(&root.join("BENCHMARK.json"))?;
+    anyhow::ensure!(
+        benchmark["train"]["checkpoint"] == hashes["model.safetensors"]
+            && benchmark["train"]["base_checkpoint"] != hashes["model.safetensors"],
+        "shipped model does not match the measured trained checkpoint"
+    );
+    let device = sicu_engine::DeviceChoice::Cpu.select()?.device;
+    sicu_engine::screen_bbox::ScreenBbox::load(&root.join("model.safetensors"), &device)?;
+    sicu_engine::screen_bbox::ScreenBbox::initialize(&root.join("stem.safetensors"), &device)?;
+    Ok(manifest)
+}

@@ -1180,3 +1180,48 @@ fn coordinate_cancellation_finishes_the_gesture_and_never_replays_it() {
     assert_eq!(fixture.actions(), "drag\nreleased\n");
     client.finish();
 }
+
+#[test]
+fn locate_with_a_screen_bbox_checkpoint_returns_a_diagnostic_click() {
+    use sicu_engine::{screen_bbox::ScreenBbox, DeviceChoice};
+
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("model");
+    sicu_testkit::write_checkpoint(&model, 5).unwrap();
+    let shot = dir.path().join("screen.png");
+    write_screen(&shot, 400, 300, &[[40, 40, 120, 80], [200, 150, 300, 200]]);
+    let stem = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../artifacts/screen-bbox-v1/stem.safetensors");
+    let bbox = dir.path().join("bbox.safetensors");
+    let device = DeviceChoice::Cpu.select().unwrap().device;
+    ScreenBbox::initialize(&stem, &device)
+        .unwrap()
+        .save(&bbox)
+        .unwrap();
+    let mut c = Client::start(
+        &dir.path().join("state"),
+        &[
+            "--model-dir",
+            model.to_str().unwrap(),
+            "--device",
+            "cpu",
+            "--screen-bbox-checkpoint",
+            bbox.to_str().unwrap(),
+        ],
+    );
+    let out = c.call(
+        "cu_locate",
+        json!({
+            "image_path": shot, "instruction": "Click Save", "proposal_strategy": "bbox"
+        }),
+    );
+    check_point(&out);
+    assert_eq!(out["act"], false);
+    assert_eq!(out["proposal_source"], "screen_bbox_v1");
+    assert!(out["detector_confidence"].is_number());
+    assert!(out["procedure"]
+        .as_str()
+        .unwrap()
+        .contains(&sicu_engine::sha256_file(&bbox).unwrap()));
+    c.finish();
+}

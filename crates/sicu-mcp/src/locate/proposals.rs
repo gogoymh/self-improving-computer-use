@@ -72,6 +72,20 @@ fn visual(image: &DynamicImage) -> Vec<Proposal> {
     result
 }
 
+/// The trainable detector sees the same candidate regions in training and inference.
+pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+    let mut anchors: Vec<Rect> = Vec::new();
+    for proposal in visual(image) {
+        let bbox = proposal.bbox;
+        if bbox_from_1000(thousandths(bbox)).is_ok()
+            && !anchors.iter().any(|other| other.iou(bbox) > 0.85)
+        {
+            anchors.push(bbox);
+        }
+    }
+    anchors
+}
+
 fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {
     s.split(|c: char| !c.is_alphanumeric())
         .filter(|v| v.len() > 1)

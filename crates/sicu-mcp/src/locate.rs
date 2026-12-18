@@ -20,11 +20,18 @@ use crate::decide::{decide, Candidate, Request, Verify};
 use crate::gate::Gate;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView};
-pub use proposals::{recognize, run as run_image_command, screen_proposals, Proposal, Word};
+pub use proposals::{
+    bbox_anchors, recognize, run as run_image_command, screen_proposals, Proposal, Word,
+};
 use serde::Serialize;
 use sicu_core::coords::NormalizedBBox;
-use sicu_core::screen::screenshot_problem;
+use sicu_core::screen::{bbox_from_1000, screenshot_problem};
 use sicu_core::som::zoom_crop_region;
+use sicu_engine::{
+    screen_bbox::{Detection, ScreenBbox},
+    sha256_file, DeviceChoice,
+};
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
@@ -43,6 +50,7 @@ pub enum Strategy {
     Tile,
     Screen,
     Icons,
+    Bbox,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,6 +59,8 @@ pub struct ProposalTrace {
     pub bbox: NormalizedBBox,
     pub point: [f32; 2],
     pub probability: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detector_confidence: Option<f32>,
 }
 
 fn click(b: NormalizedBBox) -> [f32; 2] {
@@ -171,6 +181,75 @@ pub fn locate_with_ocr(
     ocr_name: &str,
     ocr: impl FnOnce(&DynamicImage) -> Result<Vec<Word>>,
 ) -> Result<Located> {
+    let provider = match strategy {
+        Strategy::Tile => Provider::Tile,
+        Strategy::Icons => Provider::Icons,
+        Strategy::Screen => Provider::Screen {
+            name: ocr_name,
+            recognize: Box::new(ocr),
+        },
+        Strategy::Bbox => anyhow::bail!("use locate_with_detector for bbox"),
+    };
+    locate_with_provider(backend, req, cancel, budget, provider)
+}
+
+pub struct BboxDetector {
+    model: ScreenBbox,
+    fingerprint: String,
+}
+
+impl BboxDetector {
+    pub fn load(path: &Path, choice: DeviceChoice) -> Result<Self> {
+        let device = choice.select()?.device;
+        // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
+        let model = ScreenBbox::load(path, &device)?;
+        Ok(Self {
+            model,
+            fingerprint: sha256_file(path)?,
+        })
+    }
+
+    pub fn fingerprint(&self) -> &str {
+        &self.fingerprint
+    }
+
+    pub fn detect(&self, image: &DynamicImage, budget: usize) -> Result<Vec<Detection>> {
+        if let Some(why) = screenshot_problem(image) {
+            anyhow::bail!(why);
+        }
+        self.model.detect(image, &bbox_anchors(image), budget)
+    }
+}
+
+pub fn locate_with_detector(
+    backend: &mut dyn Backend,
+    req: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    budget: usize,
+    detector: &BboxDetector,
+) -> Result<Located> {
+    locate_with_provider(backend, req, cancel, budget, Provider::Bbox(detector))
+}
+
+type OcrProvider<'a> = Box<dyn FnOnce(&DynamicImage) -> Result<Vec<Word>> + 'a>;
+
+enum Provider<'a> {
+    Tile,
+    Icons,
+    Screen {
+        name: &'a str,
+        recognize: OcrProvider<'a>,
+    },
+    Bbox(&'a BboxDetector),
+}
+
+fn locate_with_provider(
+    backend: &mut dyn Backend,
+    req: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    budget: usize,
+    provider: Provider<'_>,
+) -> Result<Located> {
     anyhow::ensure!(
         (2..=MAX_PROPOSALS).contains(&budget),
         "budget must be 2..=48"
@@ -195,7 +274,7 @@ pub fn locate_with_ocr(
     let mut confidence = 1.0f32;
 
     // 1. Zoom in tile by tile.
-    while strategy == Strategy::Tile
+    while matches!(&provider, Provider::Tile)
         && levels.len() < MAX_LEVELS
         && crop.width().max(crop.height()) > ZOOM_UNTIL_PX
     {
@@ -252,24 +331,52 @@ pub fn locate_with_ocr(
     }
 
     // 2. Proposals inside the region.
-    let (mut boxes, mut sources): (Vec<_>, Vec<_>) = match strategy {
-        Strategy::Tile => edges(&crop, budget)
+    let tile = matches!(&provider, Provider::Tile);
+    let generator = match &provider {
+        Provider::Icons => format!("locate,icons=omniparser640,budget={budget}"),
+        Provider::Screen { name, .. } => format!("locate,screen={name}+edges1-3,budget={budget}"),
+        Provider::Tile => format!(
+            "locate,grid={GRID},pad={PAD:.2},zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},\
+         proposals=edges{budget}"
+        ),
+        Provider::Bbox(detector) => format!(
+            "locate,bbox=screen-bbox-v1,sha256={},budget={budget}",
+            detector.fingerprint()
+        ),
+    };
+    let mut scores = Vec::new();
+    let (mut boxes, mut sources): (Vec<_>, Vec<_>) = match provider {
+        Provider::Tile => edges(&crop, budget)
             .into_iter()
             .map(|b| (b, "tile_edge".to_string()))
             .unzip(),
-        Strategy::Icons => proposals::icons(&crop, budget)?
+        Provider::Icons => proposals::icons(&crop, budget)?
             .into_iter()
             .map(|p| (p.bbox, p.source))
             .unzip(),
-        Strategy::Screen => {
-            let words = ocr(&crop)?;
+        Provider::Screen { recognize, .. } => {
+            let words = recognize(&crop)?;
             screen_proposals(&crop, req.instruction, &words, budget)
                 .into_iter()
                 .map(|p| (p.bbox, p.source))
                 .unzip()
         }
+        Provider::Bbox(detector) => detector
+            .detect(&crop, budget)?
+            .into_iter()
+            .map(|candidate| {
+                scores.push(candidate.confidence);
+                // The detector returns already-validated coordinates in capture space.
+                Ok((
+                    bbox_from_1000(candidate.bbox).map_err(anyhow::Error::msg)?,
+                    "screen_bbox_v1".to_string(),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .unzip(),
     };
-    let no_elements = strategy != Strategy::Tile && boxes.is_empty();
+    let no_elements = !tile && boxes.is_empty();
     if boxes.len() < 2 {
         for b in tiles(4).into_iter().take(budget - boxes.len()) {
             boxes.push(b);
@@ -304,18 +411,7 @@ pub fn locate_with_ocr(
     let chosen = to_outer(region, boxes[d.best()]);
 
     confidence *= d.top1();
-    let procedure = match strategy {
-        Strategy::Icons => format!("locate,icons=omniparser640,budget={budget};{}", d.procedure),
-        Strategy::Screen => format!(
-            "locate,screen={ocr_name}+edges1-3,budget={budget};{}",
-            d.procedure
-        ),
-        Strategy::Tile => format!(
-            "locate,grid={GRID},pad={PAD:.2},zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},\
-         proposals=edges{budget};{}",
-            d.procedure
-        ),
-    };
+    let procedure = format!("{generator};{}", d.procedure);
     let gate = backend.gate(&procedure);
     let located = Located {
         point: click(chosen),
@@ -326,13 +422,15 @@ pub fn locate_with_ocr(
             .iter()
             .zip(sources)
             .zip(&d.probabilities)
-            .map(|((&b, source), &probability)| {
+            .enumerate()
+            .map(|(index, ((&b, source), &probability))| {
                 let bbox = to_outer(region, b);
                 ProposalTrace {
                     source,
                     bbox,
                     point: click(bbox),
                     probability,
+                    detector_confidence: scores.get(index).copied(),
                 }
             })
             .collect(),
