@@ -103,14 +103,15 @@ fn muon_layer_lora_lowers_the_loss_merges_and_passes_the_val_gate() {
 
     let lora = run.layer_lora.as_ref().expect("layer LoRA ran");
     let losses: Vec<f64> = lora.epochs.iter().map(|e| e.mean_loss).collect();
-    let decisions: Vec<f64> = lora.epochs.iter().map(|e| e.decision_accuracy_pct).collect();
+    let decisions: Vec<f64> = lora
+        .epochs
+        .iter()
+        .map(|e| e.decision_accuracy_pct)
+        .collect();
     eprintln!("muon epoch losses {losses:?} decisions {decisions:?}");
     assert_eq!(losses.len(), 8);
     // Later steps can leave the fit; the run counts as training once some epoch is below the first.
-    assert!(
-        losses[1..].iter().any(|l| *l < losses[0]),
-        "{losses:?}"
-    );
+    assert!(losses[1..].iter().any(|l| *l < losses[0]), "{losses:?}");
 
     // Merged, gated and adopted.
     for it in &run.iterations {

@@ -1,5 +1,16 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Highest footprint this process has already reported. On Linux, `ru_maxrss`
+/// and `VmHWM` trail `VmRSS` by the per-CPU resident-set batch (hundreds of
+/// kilobytes in CI), so a later peak read would otherwise sit under a
+/// footprint just measured.
+static OBSERVED_FOOTPRINT: AtomicU64 = AtomicU64::new(0);
+
+fn observe_footprint(bytes: u64) -> u64 {
+    let prev = OBSERVED_FOOTPRINT.fetch_max(bytes, Ordering::Relaxed);
+    prev.max(bytes)
+}
+
 /// Return peak resident set size (RSS) in bytes for the current process.
 pub fn peak_rss_bytes() -> u64 {
     #[cfg(target_os = "macos")]
@@ -16,14 +27,10 @@ pub fn peak_rss_bytes() -> u64 {
 
     #[cfg(target_os = "linux")]
     {
-        unsafe {
-            let mut usage: libc::rusage = std::mem::zeroed();
-            if libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0 {
-                // On Linux, ru_maxrss is in kilobytes.
-                return (usage.ru_maxrss as u64) * 1024;
-            }
-        }
-        0
+        let (current, hwm) = linux_status_rss();
+        // `VmHWM` is the kernel high-water mark of the same snapshot as `VmRSS`.
+        // `ru_maxrss` is in kilobytes and can lag that snapshot.
+        hwm.max(current).max(linux_ru_maxrss())
     }
 
     #[cfg(target_os = "windows")]
@@ -41,11 +48,18 @@ pub fn peak_rss_bytes() -> u64 {
 /// and the lifetime peak of the physical footprint, which also counts Metal buffers in unified
 /// memory; elsewhere it is the peak RSS.
 pub fn peak_footprint_bytes() -> u64 {
-    peak_rss_bytes().max(macos_footprint().map_or(0, |f| f.1))
+    let os_peak = peak_rss_bytes().max(macos_footprint().map_or(0, |f| f.1));
+    observe_footprint(os_peak.max(os_current_footprint()))
 }
 
 /// Current physical footprint on macOS (Metal buffers included); current RSS elsewhere.
 pub fn current_footprint_bytes() -> u64 {
+    let current = os_current_footprint();
+    observe_footprint(current);
+    current
+}
+
+fn os_current_footprint() -> u64 {
     macos_footprint().map_or_else(current_rss_bytes, |f| f.0)
 }
 
@@ -81,18 +95,11 @@ pub fn current_rss_bytes() -> u64 {
 
     #[cfg(target_os = "linux")]
     {
-        if let Ok(content) = std::fs::read_to_string("/proc/self/status") {
-            for line in content.lines() {
-                if let Some(rest) = line.strip_prefix("VmRSS:") {
-                    if let Some(kb_str) = rest.split_whitespace().next() {
-                        if let Ok(kb) = kb_str.parse::<u64>() {
-                            return kb * 1024;
-                        }
-                    }
-                }
-            }
+        let (current, _) = linux_status_rss();
+        if current > 0 {
+            return current;
         }
-        peak_rss_bytes()
+        linux_ru_maxrss()
     }
 
     #[cfg(target_os = "windows")]
@@ -104,6 +111,45 @@ pub fn current_rss_bytes() -> u64 {
     {
         0
     }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_ru_maxrss() -> u64 {
+    unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0 {
+            // On Linux, ru_maxrss is in kilobytes.
+            return (usage.ru_maxrss as u64) * 1024;
+        }
+    }
+    0
+}
+
+/// `(VmRSS, VmHWM)` in bytes from one `/proc/self/status` read. The kernel fills
+/// `VmHWM` with max(stored high-water, current RSS) for that snapshot.
+#[cfg(target_os = "linux")]
+fn linux_status_rss() -> (u64, u64) {
+    let mut current = 0u64;
+    let mut peak = 0u64;
+    if let Ok(content) = std::fs::read_to_string("/proc/self/status") {
+        for line in content.lines() {
+            if let Some(rest) = line.strip_prefix("VmRSS:") {
+                current = linux_kb_field(rest);
+            } else if let Some(rest) = line.strip_prefix("VmHWM:") {
+                peak = linux_kb_field(rest);
+            }
+        }
+    }
+    (current, peak)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_kb_field(rest: &str) -> u64 {
+    rest.split_whitespace()
+        .next()
+        .and_then(|text| text.parse::<u64>().ok())
+        .map(|kb| kb * 1024)
+        .unwrap_or(0)
 }
 
 #[cfg(target_os = "macos")]

@@ -41,6 +41,9 @@ pub struct Trace {
     pub saved_tokens: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub success: Option<bool>,
+    /// Masked labels of the elements that were on the screen. Empty on older lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
 }
 
 fn rules() -> &'static [(Regex, &'static str)] {
@@ -99,16 +102,12 @@ impl<'a> TraceLog<'a> {
     /// Store `trace`, unless it comes from a password or payment screen. Returns whether it was
     /// stored.
     pub fn record(&self, mut trace: Trace) -> Result<bool> {
-        let texts = [
-            Some(&trace.instruction),
-            trace.state.as_ref(),
-            Some(&trace.choice),
-        ];
-        if texts
-            .into_iter()
-            .flatten()
-            .any(|t| policy::is_private_text(t))
-        {
+        let mut texts: Vec<&str> = vec![&trace.instruction, &trace.choice];
+        if let Some(state) = &trace.state {
+            texts.push(state);
+        }
+        texts.extend(trace.options.iter().map(String::as_str));
+        if texts.iter().any(|t| policy::is_private_text(t)) {
             return Ok(false);
         }
         trace.at_utc = Utc::now();
@@ -116,6 +115,15 @@ impl<'a> TraceLog<'a> {
         trace.state = trace.state.as_deref().map(mask);
         trace.choice = mask(&trace.choice);
         trace.reason = trace.reason.as_deref().map(mask);
+        trace.options = trace
+            .options
+            .iter()
+            .map(|label| mask(label))
+            .filter(|label| !label.is_empty())
+            .collect();
+        if trace.candidates == 0 {
+            trace.candidates = trace.options.len();
+        }
         let mut line = serde_json::to_vec(&trace)?;
         line.push(b'\n');
 

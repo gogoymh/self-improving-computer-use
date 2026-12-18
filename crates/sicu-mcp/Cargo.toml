@@ -21,6 +21,7 @@ image.workspace = true
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 unicode-normalization = "0.1"
@@ -28,6 +29,12 @@ sicu-bench = { path = "../sicu-bench" }
 sicu-core = { path = "../sicu-core" }
 sicu-engine = { path = "../sicu-engine" }
 sicu-tune = { path = "../sicu-tune" }
+
+[features]
+default = []
+# Off by default so Linux and Windows CI do not pull Metal. The desktop scorer
+# and a Mac release build pass `--features metal`.
+metal = ["sicu-engine/metal"]
 
 [dev-dependencies]
 tempfile.workspace = true

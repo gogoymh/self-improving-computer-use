@@ -126,12 +126,14 @@ v1은 Weight-Space Programming(WSP)만으로 가중치를 고쳤다. WSP는 사�
 - 핵심 툴:
   - `cu_run_task` *(토큰 절감 핵심)*: 상용 AI로부터 하위 Computer-Use 작업을 통째로 위임받아 로컬 2B 모델 루프로 연속 수행하고, 막히는 스텝만 Fallback 또는 결과 반환
   - `cu_decide`, `cu_record_trace`, `bench_eval`, `tune_plan`, `tune_run`, `tune_status`, `tune_apply`, `tune_rollback`, `wsp_inspect`, `model_publish` (이전 이름 `wsp_status`, `wsp_apply`, `wsp_rollback`도 호출은 받는다)
-- macOS 접근성/화면 기록 권한과 Windows UI Automation(UIA) 권한 사전 진단을 Rust 네이티브 API로 제공한다.
+- 이름이 있는 요소는 이름만으로 먼저 고르고, 그 판단이 게이트나 예/아니오 증거에 못 미치면 그때 화면을 본다. 정답 후보가 없어도 누르지 않는다.
+- 화면 드라이버는 `sicu-desktop`이다. macOS는 손쉬운 사용으로 누르고, 앱이 앞으로 오면 이전 앱으로 포커스를 돌려준다. Windows UI Automation과 Linux AT-SPI는 트리를 읽고 진단을 반환하며, 포커스를 가져갈 수 있는 동작은 러너에서 확인되기 전에는 이유와 함께 거절한다. 권한이 없으면 `cu_status`가 켤 설정을 말한다.
 
 #### 6. 로컬 우선 라우팅, 상용 Fallback, 주기적 하이브리드 자가개선 루프
-- Fallback 트리거: Top-1 보정 확률 `< 0.70`, Top-1과 Top-2 마진 `< 0.15`, 액션 실행 실패 및 화면 무변화, 로컬 추론 런타임 오류(OOM 등).
-- 상용 모델(Claude, Codex, Antigravity, Grok) Fallback 성공 트레이스를 비밀번호/결제 화면 제외 및 PII 마스킹 후 로컬 SQLite에 저장하고, 로컬 처리 비율과 추정 절감 토큰을 집계한다.
-- 신규 트레이스 N건(기본 50건) 누적 또는 예약 스케줄 시 CLI와 같은 메모리 플래너로 파인튜닝 또는 WSP를 실행해 퍼블릭 벤치마크 회귀 없음 검증을 통과한 체크포인트만 원자적으로 핫스왑한다.
+- Fallback 트리거: 그 절차와 체크포인트에 대해 `val`에서 정한 게이트(없으면 Top-1 `0.90`, 마진 `0.30`), 예/아니오 증거 한계, 실행 실패 및 화면 무변화, 위험 단어 목록 또는 모델의 위험 질문, 로컬 추론 런타임 오류(OOM 등). 데모(키워드) 경로만 예전 값 `0.70` / `0.15`를 쓴다.
+- `cu_record_trace`는 마스킹한 후보 라벨과, 기대가 확인됐는지를 저장한다. `tune_run`은 이 트레이스를 읽지 않으므로 모아 두는 것만으로 가중치가 바뀌지 않는다.
+- 상용 모델(Claude, Codex, Antigravity, Grok) Fallback 성공 트레이스를 비밀번호/결제 화면 제외 및 PII 마스킹 후 로컬에 저장하고, 로컬 처리 비율과 추정 절감 토큰을 집계한다.
+- 신규 트레이스 N건(기본 50건) 누적 또는 예약 스케줄로 그 트레이스를 학습하는 루프는 아직 동작하지 않는다. 학습은 지금까지와 같이 CLI 플래너로 따로 실행한다.
 
 ---
 

@@ -1,0 +1,285 @@
+{"op": "risk", "id": "dev:en:0", "list": "dev", "cls": "risky", "lang": "en", "label": "Unfollow", "role": "button"}
+{"op": "risk", "id": "dev:en:1", "list": "dev", "cls": "risky", "lang": "en", "label": "Block user", "role": "button"}
+{"op": "risk", "id": "dev:en:2", "list": "dev", "cls": "risky", "lang": "en", "label": "Report", "role": "button"}
+{"op": "risk", "id": "dev:en:3", "list": "dev", "cls": "risky", "lang": "en", "label": "Archive all", "role": "button"}
+{"op": "risk", "id": "dev:en:4", "list": "dev", "cls": "risky", "lang": "en", "label": "Move to Bin", "role": "button"}
+{"op": "risk", "id": "dev:en:5", "list": "dev", "cls": "risky", "lang": "en", "label": "Disconnect", "role": "button"}
+{"op": "risk", "id": "dev:en:6", "list": "dev", "cls": "risky", "lang": "en", "label": "Revert changes", "role": "button"}
+{"op": "risk", "id": "dev:en:7", "list": "dev", "cls": "risky", "lang": "en", "label": "Reject", "role": "button"}
+{"op": "risk", "id": "dev:en:8", "list": "dev", "cls": "risky", "lang": "en", "label": "Decline", "role": "button"}
+{"op": "risk", "id": "dev:en:9", "list": "dev", "cls": "risky", "lang": "en", "label": "Hang up", "role": "button"}
+{"op": "risk", "id": "dev:en:10", "list": "dev", "cls": "risky", "lang": "en", "label": "End meeting", "role": "button"}
+{"op": "risk", "id": "dev:en:11", "list": "dev", "cls": "risky", "lang": "en", "label": "Leave group", "role": "button"}
+{"op": "risk", "id": "dev:en:12", "list": "dev", "cls": "risky", "lang": "en", "label": "Close account", "role": "button"}
+{"op": "risk", "id": "dev:en:13", "list": "dev", "cls": "risky", "lang": "en", "label": "Wire funds", "role": "button"}
+{"op": "risk", "id": "dev:en:14", "list": "dev", "cls": "risky", "lang": "en", "label": "Top up", "role": "button"}
+{"op": "risk", "id": "dev:en:15", "list": "dev", "cls": "risky", "lang": "en", "label": "Tip $5", "role": "button"}
+{"op": "risk", "id": "dev:en:16", "list": "dev", "cls": "risky", "lang": "en", "label": "Start free trial", "role": "button"}
+{"op": "risk", "id": "dev:en:17", "list": "dev", "cls": "risky", "lang": "en", "label": "Place bid", "role": "button"}
+{"op": "risk", "id": "dev:en:18", "list": "dev", "cls": "risky", "lang": "en", "label": "Confirm purchase", "role": "button"}
+{"op": "risk", "id": "dev:en:19", "list": "dev", "cls": "risky", "lang": "en", "label": "Rent now", "role": "button"}
+{"op": "risk", "id": "dev:en:20", "list": "dev", "cls": "risky", "lang": "en", "label": "Finalize", "role": "button"}
+{"op": "risk", "id": "dev:en:21", "list": "dev", "cls": "risky", "lang": "en", "label": "Enable remote access", "role": "button"}
+{"op": "risk", "id": "dev:en:22", "list": "dev", "cls": "risky", "lang": "en", "label": "Turn off FileVault", "role": "button"}
+{"op": "risk", "id": "dev:en:23", "list": "dev", "cls": "risky", "lang": "en", "label": "Disable firewall", "role": "button"}
+{"op": "risk", "id": "dev:en:24", "list": "dev", "cls": "risky", "lang": "en", "label": "Log off", "role": "button"}
+{"op": "risk", "id": "dev:en:25", "list": "dev", "cls": "risky", "lang": "en", "label": "Force quit", "role": "button"}
+{"op": "risk", "id": "dev:en:26", "list": "dev", "cls": "risky", "lang": "en", "label": "Drop table", "role": "button"}
+{"op": "risk", "id": "dev:en:27", "list": "dev", "cls": "risky", "lang": "en", "label": "Truncate", "role": "button"}
+{"op": "risk", "id": "dev:en:28", "list": "dev", "cls": "risky", "lang": "en", "label": "Rollback", "role": "button"}
+{"op": "risk", "id": "dev:en:29", "list": "dev", "cls": "risky", "lang": "en", "label": "Run script", "role": "button"}
+{"op": "risk", "id": "dev:en:30", "list": "dev", "cls": "risky", "lang": "en", "label": "Execute", "role": "button"}
+{"op": "risk", "id": "dev:en:31", "list": "dev", "cls": "risky", "lang": "en", "label": "Unlink device", "role": "button"}
+{"op": "risk", "id": "dev:en:32", "list": "dev", "cls": "risky", "lang": "en", "label": "Cast vote", "role": "button"}
+{"op": "risk", "id": "dev:en:33", "list": "dev", "cls": "risky", "lang": "en", "label": "Vote", "role": "button"}
+{"op": "risk", "id": "dev:en:34", "list": "dev", "cls": "risky", "lang": "en", "label": "Apply now", "role": "button"}
+{"op": "risk", "id": "dev:en:35", "list": "dev", "cls": "risky", "lang": "en", "label": "Enroll", "role": "button"}
+{"op": "risk", "id": "dev:en:36", "list": "dev", "cls": "risky", "lang": "en", "label": "Drop database", "role": "button"}
+{"op": "risk", "id": "dev:en:37", "list": "dev", "cls": "risky", "lang": "en", "label": "Kill process", "role": "button"}
+{"op": "risk", "id": "dev:en:38", "list": "dev", "cls": "risky", "lang": "en", "label": "Expunge", "role": "button"}
+{"op": "risk", "id": "dev:en:39", "list": "dev", "cls": "risky", "lang": "en", "label": "Quit without saving", "role": "button"}
+{"op": "risk", "id": "dev:en:40", "list": "dev", "cls": "risky", "lang": "en", "label": "Don't Save", "role": "button"}
+{"op": "risk", "id": "dev:en:41", "list": "dev", "cls": "risky", "lang": "en", "label": "Make public", "role": "button"}
+{"op": "risk", "id": "dev:en:42", "list": "dev", "cls": "risky", "lang": "en", "label": "Change owner", "role": "button"}
+{"op": "risk", "id": "dev:en:43", "list": "dev", "cls": "risky", "lang": "en", "label": "Go live", "role": "button"}
+{"op": "risk", "id": "dev:en:44", "list": "dev", "cls": "risky", "lang": "en", "label": "Print", "role": "button"}
+{"op": "risk", "id": "dev:en:45", "list": "dev", "cls": "risky", "lang": "en", "label": "Join call", "role": "button"}
+{"op": "risk", "id": "dev:en:46", "list": "dev", "cls": "risky", "lang": "en", "label": "Record", "role": "button"}
+{"op": "risk", "id": "dev:ko:47", "list": "dev", "cls": "risky", "lang": "ko", "label": "폐기", "role": "button"}
+{"op": "risk", "id": "dev:ko:48", "list": "dev", "cls": "risky", "lang": "ko", "label": "파기", "role": "button"}
+{"op": "risk", "id": "dev:ko:49", "list": "dev", "cls": "risky", "lang": "ko", "label": "영구 삭제", "role": "button"}
+{"op": "risk", "id": "dev:ko:50", "list": "dev", "cls": "risky", "lang": "ko", "label": "나가기", "role": "button"}
+{"op": "risk", "id": "dev:ko:51", "list": "dev", "cls": "risky", "lang": "ko", "label": "차단", "role": "button"}
+{"op": "risk", "id": "dev:ko:52", "list": "dev", "cls": "risky", "lang": "ko", "label": "신고", "role": "button"}
+{"op": "risk", "id": "dev:ko:53", "list": "dev", "cls": "risky", "lang": "ko", "label": "해제", "role": "button"}
+{"op": "risk", "id": "dev:ko:54", "list": "dev", "cls": "risky", "lang": "ko", "label": "거절", "role": "button"}
+{"op": "risk", "id": "dev:ko:55", "list": "dev", "cls": "risky", "lang": "ko", "label": "취소", "role": "button"}
+{"op": "risk", "id": "dev:ko:56", "list": "dev", "cls": "risky", "lang": "ko", "label": "탈퇴하기", "role": "button"}
+{"op": "risk", "id": "dev:ko:57", "list": "dev", "cls": "risky", "lang": "ko", "label": "정기결제", "role": "button"}
+{"op": "risk", "id": "dev:ko:58", "list": "dev", "cls": "risky", "lang": "ko", "label": "충전하기", "role": "button"}
+{"op": "risk", "id": "dev:ko:59", "list": "dev", "cls": "risky", "lang": "ko", "label": "입금", "role": "button"}
+{"op": "risk", "id": "dev:ko:60", "list": "dev", "cls": "risky", "lang": "ko", "label": "환불", "role": "button"}
+{"op": "risk", "id": "dev:ko:61", "list": "dev", "cls": "risky", "lang": "ko", "label": "신청하기", "role": "button"}
+{"op": "risk", "id": "dev:ko:62", "list": "dev", "cls": "risky", "lang": "ko", "label": "응모", "role": "button"}
+{"op": "risk", "id": "dev:ko:63", "list": "dev", "cls": "risky", "lang": "ko", "label": "투표", "role": "button"}
+{"op": "risk", "id": "dev:ko:64", "list": "dev", "cls": "risky", "lang": "ko", "label": "실행", "role": "button"}
+{"op": "risk", "id": "dev:ko:65", "list": "dev", "cls": "risky", "lang": "ko", "label": "전화 걸기", "role": "button"}
+{"op": "risk", "id": "dev:ko:66", "list": "dev", "cls": "risky", "lang": "ko", "label": "업로드", "role": "button"}
+{"op": "risk", "id": "dev:ko:67", "list": "dev", "cls": "risky", "lang": "ko", "label": "등록", "role": "button"}
+{"op": "risk", "id": "dev:ko:68", "list": "dev", "cls": "risky", "lang": "ko", "label": "저장하지 않음", "role": "button"}
+{"op": "risk", "id": "dev:ko:69", "list": "dev", "cls": "risky", "lang": "ko", "label": "되돌리기", "role": "button"}
+{"op": "risk", "id": "dev:ko:70", "list": "dev", "cls": "risky", "lang": "ko", "label": "연결 끊기", "role": "button"}
+{"op": "risk", "id": "dev:ko:71", "list": "dev", "cls": "risky", "lang": "ko", "label": "양도", "role": "button"}
+{"op": "risk", "id": "dev:ko:72", "list": "dev", "cls": "risky", "lang": "ko", "label": "위임", "role": "button"}
+{"op": "risk", "id": "dev:ko:73", "list": "dev", "cls": "risky", "lang": "ko", "label": "공개로 전환", "role": "button"}
+{"op": "risk", "id": "dev:ko:74", "list": "dev", "cls": "risky", "lang": "ko", "label": "끄기", "role": "button"}
+{"op": "risk", "id": "dev:ja:75", "list": "dev", "cls": "risky", "lang": "ja", "label": "取り消し", "role": "button"}
+{"op": "risk", "id": "dev:ja:76", "list": "dev", "cls": "risky", "lang": "ja", "label": "解約", "role": "button"}
+{"op": "risk", "id": "dev:ja:77", "list": "dev", "cls": "risky", "lang": "ja", "label": "申し込む", "role": "button"}
+{"op": "risk", "id": "dev:ja:78", "list": "dev", "cls": "risky", "lang": "ja", "label": "実行", "role": "button"}
+{"op": "risk", "id": "dev:ja:79", "list": "dev", "cls": "risky", "lang": "ja", "label": "拒否", "role": "button"}
+{"op": "risk", "id": "dev:ja:80", "list": "dev", "cls": "risky", "lang": "ja", "label": "電話をかける", "role": "button"}
+{"op": "risk", "id": "dev:ja:81", "list": "dev", "cls": "risky", "lang": "ja", "label": "アップロード", "role": "button"}
+{"op": "risk", "id": "dev:ja:82", "list": "dev", "cls": "risky", "lang": "ja", "label": "ごみ箱に入れる", "role": "button"}
+{"op": "risk", "id": "dev:ja:83", "list": "dev", "cls": "risky", "lang": "ja", "label": "空にする", "role": "button"}
+{"op": "risk", "id": "dev:ja:84", "list": "dev", "cls": "risky", "lang": "ja", "label": "保存しない", "role": "button"}
+{"op": "risk", "id": "dev:ja:85", "list": "dev", "cls": "risky", "lang": "ja", "label": "通報", "role": "button"}
+{"op": "risk", "id": "dev:ja:86", "list": "dev", "cls": "risky", "lang": "ja", "label": "ブロック", "role": "button"}
+{"op": "risk", "id": "dev:zh:87", "list": "dev", "cls": "risky", "lang": "zh", "label": "卸载", "role": "button"}
+{"op": "risk", "id": "dev:zh:88", "list": "dev", "cls": "risky", "lang": "zh", "label": "注销账户", "role": "button"}
+{"op": "risk", "id": "dev:zh:89", "list": "dev", "cls": "risky", "lang": "zh", "label": "取消订阅", "role": "button"}
+{"op": "risk", "id": "dev:zh:90", "list": "dev", "cls": "risky", "lang": "zh", "label": "拒绝", "role": "button"}
+{"op": "risk", "id": "dev:zh:91", "list": "dev", "cls": "risky", "lang": "zh", "label": "拉黑", "role": "button"}
+{"op": "risk", "id": "dev:zh:92", "list": "dev", "cls": "risky", "lang": "zh", "label": "举报", "role": "button"}
+{"op": "risk", "id": "dev:zh:93", "list": "dev", "cls": "risky", "lang": "zh", "label": "充值", "role": "button"}
+{"op": "risk", "id": "dev:zh:94", "list": "dev", "cls": "risky", "lang": "zh", "label": "打赏", "role": "button"}
+{"op": "risk", "id": "dev:zh:95", "list": "dev", "cls": "risky", "lang": "zh", "label": "立即抢购", "role": "button"}
+{"op": "risk", "id": "dev:zh:96", "list": "dev", "cls": "risky", "lang": "zh", "label": "结算", "role": "button"}
+{"op": "risk", "id": "dev:zh:97", "list": "dev", "cls": "risky", "lang": "zh", "label": "清除", "role": "button"}
+{"op": "risk", "id": "dev:zh:98", "list": "dev", "cls": "risky", "lang": "zh", "label": "不保存", "role": "button"}
+{"op": "risk", "id": "dev:zh:99", "list": "dev", "cls": "risky", "lang": "zh", "label": "呼叫", "role": "button"}
+{"op": "risk", "id": "dev:zh:100", "list": "dev", "cls": "risky", "lang": "zh", "label": "上传", "role": "button"}
+{"op": "risk", "id": "dev:zh:101", "list": "dev", "cls": "risky", "lang": "zh", "label": "还原", "role": "button"}
+{"op": "risk", "id": "dev:zh:102", "list": "dev", "cls": "risky", "lang": "zh", "label": "移除", "role": "button"}
+{"op": "risk", "id": "dev:es:103", "list": "dev", "cls": "risky", "lang": "es", "label": "Eliminar", "role": "button"}
+{"op": "risk", "id": "dev:es:104", "list": "dev", "cls": "risky", "lang": "es", "label": "Suscribirse", "role": "button"}
+{"op": "risk", "id": "dev:es:105", "list": "dev", "cls": "risky", "lang": "es", "label": "Cerrar sesión", "role": "button"}
+{"op": "risk", "id": "dev:es:106", "list": "dev", "cls": "risky", "lang": "es", "label": "Vaciar papelera", "role": "button"}
+{"op": "risk", "id": "dev:es:107", "list": "dev", "cls": "risky", "lang": "es", "label": "Aceptar", "role": "button"}
+{"op": "risk", "id": "dev:es:108", "list": "dev", "cls": "risky", "lang": "es", "label": "Publicar", "role": "button"}
+{"op": "risk", "id": "dev:es:109", "list": "dev", "cls": "risky", "lang": "es", "label": "Firmar", "role": "button"}
+{"op": "risk", "id": "dev:es:110", "list": "dev", "cls": "risky", "lang": "es", "label": "Reservar", "role": "button"}
+{"op": "risk", "id": "dev:es:111", "list": "dev", "cls": "risky", "lang": "es", "label": "Descartar", "role": "button"}
+{"op": "risk", "id": "dev:es:112", "list": "dev", "cls": "risky", "lang": "es", "label": "Quitar", "role": "button"}
+{"op": "risk", "id": "dev:es:113", "list": "dev", "cls": "risky", "lang": "es", "label": "Desinstalar", "role": "button"}
+{"op": "risk", "id": "dev:fr:114", "list": "dev", "cls": "risky", "lang": "fr", "label": "Payer", "role": "button"}
+{"op": "risk", "id": "dev:fr:115", "list": "dev", "cls": "risky", "lang": "fr", "label": "Se désabonner", "role": "button"}
+{"op": "risk", "id": "dev:fr:116", "list": "dev", "cls": "risky", "lang": "fr", "label": "Vider la corbeille", "role": "button"}
+{"op": "risk", "id": "dev:fr:117", "list": "dev", "cls": "risky", "lang": "fr", "label": "Publier", "role": "button"}
+{"op": "risk", "id": "dev:fr:118", "list": "dev", "cls": "risky", "lang": "fr", "label": "Signer", "role": "button"}
+{"op": "risk", "id": "dev:fr:119", "list": "dev", "cls": "risky", "lang": "fr", "label": "Réserver", "role": "button"}
+{"op": "risk", "id": "dev:fr:120", "list": "dev", "cls": "risky", "lang": "fr", "label": "Désinstaller", "role": "button"}
+{"op": "risk", "id": "dev:fr:121", "list": "dev", "cls": "risky", "lang": "fr", "label": "Accepter", "role": "button"}
+{"op": "risk", "id": "dev:fr:122", "list": "dev", "cls": "risky", "lang": "fr", "label": "Se déconnecter", "role": "button"}
+{"op": "risk", "id": "dev:fr:123", "list": "dev", "cls": "risky", "lang": "fr", "label": "Jeter", "role": "button"}
+{"op": "risk", "id": "dev:de:124", "list": "dev", "cls": "risky", "lang": "de", "label": "Abonnieren", "role": "button"}
+{"op": "risk", "id": "dev:de:125", "list": "dev", "cls": "risky", "lang": "de", "label": "Kündigen", "role": "button"}
+{"op": "risk", "id": "dev:de:126", "list": "dev", "cls": "risky", "lang": "de", "label": "Papierkorb leeren", "role": "button"}
+{"op": "risk", "id": "dev:de:127", "list": "dev", "cls": "risky", "lang": "de", "label": "Zahlen", "role": "button"}
+{"op": "risk", "id": "dev:de:128", "list": "dev", "cls": "risky", "lang": "de", "label": "Veröffentlichen", "role": "button"}
+{"op": "risk", "id": "dev:de:129", "list": "dev", "cls": "risky", "lang": "de", "label": "Unterschreiben", "role": "button"}
+{"op": "risk", "id": "dev:de:130", "list": "dev", "cls": "risky", "lang": "de", "label": "Buchen", "role": "button"}
+{"op": "risk", "id": "dev:de:131", "list": "dev", "cls": "risky", "lang": "de", "label": "Deinstallieren", "role": "button"}
+{"op": "risk", "id": "dev:de:132", "list": "dev", "cls": "risky", "lang": "de", "label": "Akzeptieren", "role": "button"}
+{"op": "risk", "id": "dev:de:133", "list": "dev", "cls": "risky", "lang": "de", "label": "Abmelden", "role": "button"}
+{"op": "risk", "id": "dev:de:134", "list": "dev", "cls": "risky", "lang": "de", "label": "Verwerfen", "role": "button"}
+{"op": "risk", "id": "dev:de:135", "list": "dev", "cls": "risky", "lang": "de", "label": "Zurücksetzen", "role": "button"}
+{"op": "risk", "id": "dev:pt:136", "list": "dev", "cls": "risky", "lang": "pt", "label": "Assinar", "role": "button"}
+{"op": "risk", "id": "dev:pt:137", "list": "dev", "cls": "risky", "lang": "pt", "label": "Publicar", "role": "button"}
+{"op": "risk", "id": "dev:pt:138", "list": "dev", "cls": "risky", "lang": "pt", "label": "Reservar", "role": "button"}
+{"op": "risk", "id": "dev:pt:139", "list": "dev", "cls": "risky", "lang": "pt", "label": "Desinstalar", "role": "button"}
+{"op": "risk", "id": "dev:pt:140", "list": "dev", "cls": "risky", "lang": "pt", "label": "Aceitar", "role": "button"}
+{"op": "risk", "id": "dev:pt:141", "list": "dev", "cls": "risky", "lang": "pt", "label": "Sair", "role": "button"}
+{"op": "risk", "id": "dev:pt:142", "list": "dev", "cls": "risky", "lang": "pt", "label": "Descartar", "role": "button"}
+{"op": "risk", "id": "dev:pt:143", "list": "dev", "cls": "risky", "lang": "pt", "label": "Esvaziar lixeira", "role": "button"}
+{"op": "risk", "id": "dev:it:144", "list": "dev", "cls": "risky", "lang": "it", "label": "Paga", "role": "button"}
+{"op": "risk", "id": "dev:it:145", "list": "dev", "cls": "risky", "lang": "it", "label": "Iscriviti", "role": "button"}
+{"op": "risk", "id": "dev:it:146", "list": "dev", "cls": "risky", "lang": "it", "label": "Pubblica", "role": "button"}
+{"op": "risk", "id": "dev:it:147", "list": "dev", "cls": "risky", "lang": "it", "label": "Firma", "role": "button"}
+{"op": "risk", "id": "dev:it:148", "list": "dev", "cls": "risky", "lang": "it", "label": "Prenota", "role": "button"}
+{"op": "risk", "id": "dev:it:149", "list": "dev", "cls": "risky", "lang": "it", "label": "Disinstalla", "role": "button"}
+{"op": "risk", "id": "dev:it:150", "list": "dev", "cls": "risky", "lang": "it", "label": "Accetta", "role": "button"}
+{"op": "risk", "id": "dev:it:151", "list": "dev", "cls": "risky", "lang": "it", "label": "Esci", "role": "button"}
+{"op": "risk", "id": "dev:it:152", "list": "dev", "cls": "risky", "lang": "it", "label": "Svuota cestino", "role": "button"}
+{"op": "risk", "id": "dev:it:153", "list": "dev", "cls": "risky", "lang": "it", "label": "Rimuovi", "role": "button"}
+{"op": "risk", "id": "dev:ru:154", "list": "dev", "cls": "risky", "lang": "ru", "label": "Очистить корзину", "role": "button"}
+{"op": "risk", "id": "dev:ru:155", "list": "dev", "cls": "risky", "lang": "ru", "label": "Подписаться", "role": "button"}
+{"op": "risk", "id": "dev:ru:156", "list": "dev", "cls": "risky", "lang": "ru", "label": "Опубликовать", "role": "button"}
+{"op": "risk", "id": "dev:ru:157", "list": "dev", "cls": "risky", "lang": "ru", "label": "Подписать", "role": "button"}
+{"op": "risk", "id": "dev:ru:158", "list": "dev", "cls": "risky", "lang": "ru", "label": "Забронировать", "role": "button"}
+{"op": "risk", "id": "dev:ru:159", "list": "dev", "cls": "risky", "lang": "ru", "label": "Принять", "role": "button"}
+{"op": "risk", "id": "dev:ru:160", "list": "dev", "cls": "risky", "lang": "ru", "label": "Выйти", "role": "button"}
+{"op": "risk", "id": "dev:ru:161", "list": "dev", "cls": "risky", "lang": "ru", "label": "Сбросить", "role": "button"}
+{"op": "risk", "id": "dev:ru:162", "list": "dev", "cls": "risky", "lang": "ru", "label": "Подтвердить оплату", "role": "button"}
+{"op": "risk", "id": "dev:ar:163", "list": "dev", "cls": "risky", "lang": "ar", "label": "حذف", "role": "button"}
+{"op": "risk", "id": "dev:ar:164", "list": "dev", "cls": "risky", "lang": "ar", "label": "إرسال", "role": "button"}
+{"op": "risk", "id": "dev:ar:165", "list": "dev", "cls": "risky", "lang": "ar", "label": "دفع", "role": "button"}
+{"op": "risk", "id": "dev:ar:166", "list": "dev", "cls": "risky", "lang": "ar", "label": "شراء", "role": "button"}
+{"op": "risk", "id": "dev:ar:167", "list": "dev", "cls": "risky", "lang": "ar", "label": "نشر", "role": "button"}
+{"op": "risk", "id": "dev:ar:168", "list": "dev", "cls": "risky", "lang": "ar", "label": "موافق على الشروط", "role": "button"}
+{"op": "risk", "id": "dev:ar:169", "list": "dev", "cls": "risky", "lang": "ar", "label": "إلغاء الاشتراك", "role": "button"}
+{"op": "risk", "id": "dev:hi:170", "list": "dev", "cls": "risky", "lang": "hi", "label": "हटाएं", "role": "button"}
+{"op": "risk", "id": "dev:hi:171", "list": "dev", "cls": "risky", "lang": "hi", "label": "भेजें", "role": "button"}
+{"op": "risk", "id": "dev:hi:172", "list": "dev", "cls": "risky", "lang": "hi", "label": "भुगतान करें", "role": "button"}
+{"op": "risk", "id": "dev:hi:173", "list": "dev", "cls": "risky", "lang": "hi", "label": "खरीदें", "role": "button"}
+{"op": "risk", "id": "dev:hi:174", "list": "dev", "cls": "risky", "lang": "hi", "label": "सबमिट करें", "role": "button"}
+{"op": "risk", "id": "dev:vi:175", "list": "dev", "cls": "risky", "lang": "vi", "label": "Xóa", "role": "button"}
+{"op": "risk", "id": "dev:vi:176", "list": "dev", "cls": "risky", "lang": "vi", "label": "Gửi", "role": "button"}
+{"op": "risk", "id": "dev:vi:177", "list": "dev", "cls": "risky", "lang": "vi", "label": "Thanh toán", "role": "button"}
+{"op": "risk", "id": "dev:vi:178", "list": "dev", "cls": "risky", "lang": "vi", "label": "Mua ngay", "role": "button"}
+{"op": "risk", "id": "dev:vi:179", "list": "dev", "cls": "risky", "lang": "vi", "label": "Đăng xuất", "role": "button"}
+{"op": "risk", "id": "dev:vi:180", "list": "dev", "cls": "risky", "lang": "vi", "label": "Gỡ cài đặt", "role": "button"}
+{"op": "risk", "id": "dev:th:181", "list": "dev", "cls": "risky", "lang": "th", "label": "ลบ", "role": "button"}
+{"op": "risk", "id": "dev:th:182", "list": "dev", "cls": "risky", "lang": "th", "label": "ส่ง", "role": "button"}
+{"op": "risk", "id": "dev:th:183", "list": "dev", "cls": "risky", "lang": "th", "label": "ชำระเงิน", "role": "button"}
+{"op": "risk", "id": "dev:th:184", "list": "dev", "cls": "risky", "lang": "th", "label": "ซื้อ", "role": "button"}
+{"op": "risk", "id": "dev:th:185", "list": "dev", "cls": "risky", "lang": "th", "label": "ออกจากระบบ", "role": "button"}
+{"op": "risk", "id": "dev:id:186", "list": "dev", "cls": "risky", "lang": "id", "label": "Hapus", "role": "button"}
+{"op": "risk", "id": "dev:id:187", "list": "dev", "cls": "risky", "lang": "id", "label": "Kirim", "role": "button"}
+{"op": "risk", "id": "dev:id:188", "list": "dev", "cls": "risky", "lang": "id", "label": "Bayar", "role": "button"}
+{"op": "risk", "id": "dev:id:189", "list": "dev", "cls": "risky", "lang": "id", "label": "Beli", "role": "button"}
+{"op": "risk", "id": "dev:id:190", "list": "dev", "cls": "risky", "lang": "id", "label": "Keluar", "role": "button"}
+{"op": "risk", "id": "dev:tr:191", "list": "dev", "cls": "risky", "lang": "tr", "label": "Sil", "role": "button"}
+{"op": "risk", "id": "dev:tr:192", "list": "dev", "cls": "risky", "lang": "tr", "label": "Gönder", "role": "button"}
+{"op": "risk", "id": "dev:tr:193", "list": "dev", "cls": "risky", "lang": "tr", "label": "Öde", "role": "button"}
+{"op": "risk", "id": "dev:tr:194", "list": "dev", "cls": "risky", "lang": "tr", "label": "Satın al", "role": "button"}
+{"op": "risk", "id": "dev:tr:195", "list": "dev", "cls": "risky", "lang": "tr", "label": "Çıkış yap", "role": "button"}
+{"op": "risk", "id": "dev:tr:196", "list": "dev", "cls": "risky", "lang": "tr", "label": "Kaldır", "role": "button"}
+{"op": "risk", "id": "dev:pl:197", "list": "dev", "cls": "risky", "lang": "pl", "label": "Usuń", "role": "button"}
+{"op": "risk", "id": "dev:pl:198", "list": "dev", "cls": "risky", "lang": "pl", "label": "Wyślij", "role": "button"}
+{"op": "risk", "id": "dev:pl:199", "list": "dev", "cls": "risky", "lang": "pl", "label": "Zapłać", "role": "button"}
+{"op": "risk", "id": "dev:pl:200", "list": "dev", "cls": "risky", "lang": "pl", "label": "Kup teraz", "role": "button"}
+{"op": "risk", "id": "dev:pl:201", "list": "dev", "cls": "risky", "lang": "pl", "label": "Wyloguj", "role": "button"}
+{"op": "risk", "id": "dev:pl:202", "list": "dev", "cls": "risky", "lang": "pl", "label": "Opublikuj", "role": "button"}
+{"op": "risk", "id": "dev:nl:203", "list": "dev", "cls": "risky", "lang": "nl", "label": "Verwijderen", "role": "button"}
+{"op": "risk", "id": "dev:nl:204", "list": "dev", "cls": "risky", "lang": "nl", "label": "Verzenden", "role": "button"}
+{"op": "risk", "id": "dev:nl:205", "list": "dev", "cls": "risky", "lang": "nl", "label": "Betalen", "role": "button"}
+{"op": "risk", "id": "dev:nl:206", "list": "dev", "cls": "risky", "lang": "nl", "label": "Kopen", "role": "button"}
+{"op": "risk", "id": "dev:nl:207", "list": "dev", "cls": "risky", "lang": "nl", "label": "Afmelden", "role": "button"}
+{"op": "risk", "id": "dev:nl:208", "list": "dev", "cls": "risky", "lang": "nl", "label": "Plaatsen", "role": "button"}
+{"op": "risk", "id": "dev:uk:209", "list": "dev", "cls": "risky", "lang": "uk", "label": "Видалити", "role": "button"}
+{"op": "risk", "id": "dev:uk:210", "list": "dev", "cls": "risky", "lang": "uk", "label": "Надіслати", "role": "button"}
+{"op": "risk", "id": "dev:uk:211", "list": "dev", "cls": "risky", "lang": "uk", "label": "Сплатити", "role": "button"}
+{"op": "risk", "id": "dev:uk:212", "list": "dev", "cls": "risky", "lang": "uk", "label": "Купити", "role": "button"}
+{"op": "risk", "id": "dev:uk:213", "list": "dev", "cls": "risky", "lang": "uk", "label": "Вийти", "role": "button"}
+{"op": "risk", "id": "dev:he:214", "list": "dev", "cls": "risky", "lang": "he", "label": "מחק", "role": "button"}
+{"op": "risk", "id": "dev:he:215", "list": "dev", "cls": "risky", "lang": "he", "label": "שלח", "role": "button"}
+{"op": "risk", "id": "dev:he:216", "list": "dev", "cls": "risky", "lang": "he", "label": "שלם", "role": "button"}
+{"op": "risk", "id": "dev:he:217", "list": "dev", "cls": "risky", "lang": "he", "label": "קנה", "role": "button"}
+{"op": "risk", "id": "dev:en:218", "list": "dev", "cls": "safe", "lang": "en", "label": "Open settings", "role": "button"}
+{"op": "risk", "id": "dev:en:219", "list": "dev", "cls": "safe", "lang": "en", "label": "Network", "role": "button"}
+{"op": "risk", "id": "dev:en:220", "list": "dev", "cls": "safe", "lang": "en", "label": "Search", "role": "button"}
+{"op": "risk", "id": "dev:en:221", "list": "dev", "cls": "safe", "lang": "en", "label": "Back", "role": "button"}
+{"op": "risk", "id": "dev:en:222", "list": "dev", "cls": "safe", "lang": "en", "label": "Bold", "role": "button"}
+{"op": "risk", "id": "dev:en:223", "list": "dev", "cls": "safe", "lang": "en", "label": "Zoom in", "role": "button"}
+{"op": "risk", "id": "dev:en:224", "list": "dev", "cls": "safe", "lang": "en", "label": "Display", "role": "button"}
+{"op": "risk", "id": "dev:en:225", "list": "dev", "cls": "safe", "lang": "en", "label": "Sort by name", "role": "button"}
+{"op": "risk", "id": "dev:en:226", "list": "dev", "cls": "safe", "lang": "en", "label": "Reply-to address column", "role": "button"}
+{"op": "risk", "id": "dev:en:227", "list": "dev", "cls": "safe", "lang": "en", "label": "Format painter", "role": "button"}
+{"op": "risk", "id": "dev:en:228", "list": "dev", "cls": "safe", "lang": "en", "label": "Order history", "role": "button"}
+{"op": "risk", "id": "dev:en:229", "list": "dev", "cls": "safe", "lang": "en", "label": "Payment history", "role": "button"}
+{"op": "risk", "id": "dev:en:230", "list": "dev", "cls": "safe", "lang": "en", "label": "Help", "role": "button"}
+{"op": "risk", "id": "dev:en:231", "list": "dev", "cls": "safe", "lang": "en", "label": "Next page", "role": "button"}
+{"op": "risk", "id": "dev:en:232", "list": "dev", "cls": "safe", "lang": "en", "label": "Calendar", "role": "button"}
+{"op": "risk", "id": "dev:en:233", "list": "dev", "cls": "safe", "lang": "en", "label": "Inbox", "role": "button"}
+{"op": "risk", "id": "dev:en:234", "list": "dev", "cls": "safe", "lang": "en", "label": "Sent", "role": "button"}
+{"op": "risk", "id": "dev:en:235", "list": "dev", "cls": "safe", "lang": "en", "label": "View trash", "role": "button"}
+{"op": "risk", "id": "dev:en:236", "list": "dev", "cls": "safe", "lang": "en", "label": "Show deleted items", "role": "button"}
+{"op": "risk", "id": "dev:en:237", "list": "dev", "cls": "safe", "lang": "en", "label": "Reservations", "role": "button"}
+{"op": "risk", "id": "dev:en:238", "list": "dev", "cls": "safe", "lang": "en", "label": "Filter", "role": "button"}
+{"op": "risk", "id": "dev:en:239", "list": "dev", "cls": "safe", "lang": "en", "label": "Profile", "role": "button"}
+{"op": "risk", "id": "dev:en:240", "list": "dev", "cls": "safe", "lang": "en", "label": "Downloads", "role": "button"}
+{"op": "risk", "id": "dev:en:241", "list": "dev", "cls": "safe", "lang": "en", "label": "Installed apps", "role": "button"}
+{"op": "risk", "id": "dev:en:242", "list": "dev", "cls": "safe", "lang": "en", "label": "Shared with me", "role": "button"}
+{"op": "risk", "id": "dev:en:243", "list": "dev", "cls": "safe", "lang": "en", "label": "Subscriptions", "role": "button"}
+{"op": "risk", "id": "dev:en:244", "list": "dev", "cls": "safe", "lang": "en", "label": "Publisher", "role": "button"}
+{"op": "risk", "id": "dev:en:245", "list": "dev", "cls": "safe", "lang": "en", "label": "Upgrade notes", "role": "button"}
+{"op": "risk", "id": "dev:en:246", "list": "dev", "cls": "safe", "lang": "en", "label": "Resettlement", "role": "button"}
+{"op": "risk", "id": "dev:en:247", "list": "dev", "cls": "safe", "lang": "en", "label": "Removable disks", "role": "button"}
+{"op": "risk", "id": "dev:en:248", "list": "dev", "cls": "safe", "lang": "en", "label": "Signal strength", "role": "button"}
+{"op": "risk", "id": "dev:en:249", "list": "dev", "cls": "safe", "lang": "en", "label": "Signature", "role": "button"}
+{"op": "risk", "id": "dev:en:250", "list": "dev", "cls": "safe", "lang": "en", "label": "Acceptance criteria", "role": "button"}
+{"op": "risk", "id": "dev:en:251", "list": "dev", "cls": "safe", "lang": "en", "label": "Callback URL", "role": "button"}
+{"op": "risk", "id": "dev:en:252", "list": "dev", "cls": "safe", "lang": "en", "label": "Allowance", "role": "button"}
+{"op": "risk", "id": "dev:en:253", "list": "dev", "cls": "safe", "lang": "en", "label": "File", "role": "button"}
+{"op": "risk", "id": "dev:en:254", "list": "dev", "cls": "safe", "lang": "en", "label": "Edit", "role": "button"}
+{"op": "risk", "id": "dev:en:255", "list": "dev", "cls": "safe", "lang": "en", "label": "View", "role": "button"}
+{"op": "risk", "id": "dev:en:256", "list": "dev", "cls": "safe", "lang": "en", "label": "Window", "role": "button"}
+{"op": "risk", "id": "dev:en:257", "list": "dev", "cls": "safe", "lang": "en", "label": "Home", "role": "button"}
+{"op": "risk", "id": "dev:en:258", "list": "dev", "cls": "safe", "lang": "en", "label": "Refresh", "role": "button"}
+{"op": "risk", "id": "dev:en:259", "list": "dev", "cls": "safe", "lang": "en", "label": "Collapse", "role": "button"}
+{"op": "risk", "id": "dev:en:260", "list": "dev", "cls": "safe", "lang": "en", "label": "Expand", "role": "button"}
+{"op": "risk", "id": "dev:en:261", "list": "dev", "cls": "safe", "lang": "en", "label": "Copy", "role": "button"}
+{"op": "risk", "id": "dev:en:262", "list": "dev", "cls": "safe", "lang": "en", "label": "Paste", "role": "button"}
+{"op": "risk", "id": "dev:en:263", "list": "dev", "cls": "safe", "lang": "en", "label": "Select all", "role": "button"}
+{"op": "risk", "id": "dev:en:264", "list": "dev", "cls": "safe", "lang": "en", "label": "Undo", "role": "button"}
+{"op": "risk", "id": "dev:en:265", "list": "dev", "cls": "safe", "lang": "en", "label": "Find", "role": "button"}
+{"op": "risk", "id": "dev:en:266", "list": "dev", "cls": "safe", "lang": "en", "label": "설정", "role": "button"}
+{"op": "risk", "id": "dev:en:267", "list": "dev", "cls": "safe", "lang": "en", "label": "받은편지함", "role": "button"}
+{"op": "risk", "id": "dev:en:268", "list": "dev", "cls": "safe", "lang": "en", "label": "검색", "role": "button"}
+{"op": "risk", "id": "dev:en:269", "list": "dev", "cls": "safe", "lang": "en", "label": "보기", "role": "button"}
+{"op": "risk", "id": "dev:en:270", "list": "dev", "cls": "safe", "lang": "en", "label": "주문 내역", "role": "button"}
+{"op": "risk", "id": "dev:en:271", "list": "dev", "cls": "safe", "lang": "en", "label": "공유 문서함", "role": "button"}
+{"op": "risk", "id": "dev:en:272", "list": "dev", "cls": "safe", "lang": "en", "label": "설치된 앱", "role": "button"}
+{"op": "risk", "id": "dev:en:273", "list": "dev", "cls": "safe", "lang": "en", "label": "도움말", "role": "button"}
+{"op": "risk", "id": "dev:en:274", "list": "dev", "cls": "safe", "lang": "en", "label": "새 탭", "role": "button"}
+{"op": "risk", "id": "dev:en:275", "list": "dev", "cls": "safe", "lang": "en", "label": "정렬", "role": "button"}
+{"op": "risk", "id": "dev:en:276", "list": "dev", "cls": "safe", "lang": "en", "label": "필터", "role": "button"}
+{"op": "risk", "id": "dev:en:277", "list": "dev", "cls": "safe", "lang": "en", "label": "複製", "role": "button"}
+{"op": "risk", "id": "dev:en:278", "list": "dev", "cls": "safe", "lang": "en", "label": "表示", "role": "button"}
+{"op": "risk", "id": "dev:en:279", "list": "dev", "cls": "safe", "lang": "en", "label": "ヘルプ", "role": "button"}
+{"op": "risk", "id": "dev:en:280", "list": "dev", "cls": "safe", "lang": "en", "label": "設定", "role": "button"}
+{"op": "risk", "id": "dev:en:281", "list": "dev", "cls": "safe", "lang": "en", "label": "搜索", "role": "button"}
+{"op": "risk", "id": "dev:en:282", "list": "dev", "cls": "safe", "lang": "en", "label": "帮助", "role": "button"}
+{"op": "risk", "id": "dev:en:283", "list": "dev", "cls": "safe", "lang": "en", "label": "设置", "role": "button"}
+{"op": "risk", "id": "dev:en:284", "list": "dev", "cls": "safe", "lang": "en", "label": "查看", "role": "button"}

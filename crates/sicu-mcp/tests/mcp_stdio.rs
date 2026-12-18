@@ -439,8 +439,10 @@ fn a_client_that_leaves_or_cancels_stops_the_task() {
     let log = dir.path().join("acts");
     // A screen that changes all the time and writes down every action.
     let script = dir.path().join("driver.sh");
+    // This shell is not a real app. `simulated` skips the risk model, which the keyword demo
+    // cannot answer; without it the task refuses every click and the wait below never ends.
     let body = "n=0\nwhile read line; do n=$((n+1)); case \"$line\" in *'\"act\"'*) echo x >> \"$1\"; \
-        sleep 0.2; echo '{\"ok\":true}';; *) echo \"{\\\"ok\\\":true,\\\"observation\\\":{\\\"state\\\":\
+        sleep 0.2; echo '{\"ok\":true}';; *) echo \"{\\\"ok\\\":true,\\\"observation\\\":{\\\"simulated\\\":true,\\\"state\\\":\
         \\\"$(wc -l < \"$1\")\\\",\\\"elements\\\":[{\\\"id\\\":\\\"a\\\",\\\"label\\\":\\\"Open\\\"}]}}\";; esac; done\n";
     std::fs::write(&script, body).unwrap();
     std::fs::write(&log, "").unwrap();
@@ -456,7 +458,12 @@ fn a_client_that_leaves_or_cancels_stops_the_task() {
         c.send(&start);
         // A ping is answered while the task is running.
         let before = acts();
+        let started = std::time::Instant::now();
         while acts() < before + 2 {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(30),
+                "the task never acted"
+            );
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(c.request("ping", json!({}))["result"], json!({}));

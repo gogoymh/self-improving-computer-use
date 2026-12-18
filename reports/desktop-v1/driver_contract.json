@@ -1,0 +1,6 @@
+{
+  "cases": 10,
+  "passed": 10,
+  "wrong": 0,
+  "command": "cargo test --release -p sicu-mcp --test driver_contract"
+}

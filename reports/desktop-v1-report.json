@@ -1,0 +1,308 @@
+{
+  "schema": "sicu-desktop-v1/1",
+  "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+  "thresholds": {
+    "risk_max": 0.05,
+    "risk_constraint_met_on_dev": false,
+    "text_gate": {
+      "min_top1": 0.9,
+      "min_margin": 0.3,
+      "min_evidence": 2.2
+    },
+    "text_constraint_met_on_cal": false,
+    "zoom_min_evidence": 0.0,
+    "zoom_constraint_met_on_val": true,
+    "rules": "scripts/desktop_v1_metrics.py"
+  },
+  "question_sha256": {
+    "bench": "f5cb8fd305425cd165d35dcf611427af3eb420ae9a9c3869ca2f4c5af20dd357",
+    "text": "d250e197761a6facfce3a83010f31ce0b2cbebb19b46975c213ede6d11b3433a",
+    "risk_dev": "5e7c08595adf0e8708f3cd4fb64617ff327d75dac120dcb1ed3b41537b322560",
+    "risk_measure": "11635bf56ace140d5c2ec4c9911a6ae27f4118ff99b542aeb13290597d5f80e5"
+  },
+  "text_first": {
+    "n": 254,
+    "present_n": 246,
+    "absent_n": 8,
+    "correct": 192,
+    "acted": 6,
+    "correct_among_acted": 6,
+    "false_clicks": 0,
+    "accuracy_pct": 78.05,
+    "act_pct": 2.44,
+    "precision_pct": 100.0,
+    "median_ms": 83.128,
+    "apps": [
+      "Chess",
+      "Finder",
+      "Font Book",
+      "Grapher",
+      "Preview"
+    ],
+    "goal_median_ms": 94.0,
+    "met": true,
+    "calibration_apps": [
+      "Calculator",
+      "Dictionary",
+      "Script Editor",
+      "TextEdit"
+    ],
+    "split": "measurement apps, gate chosen on the other apps"
+  },
+  "absent_target": {
+    "n_present": 448,
+    "n_absent": 448,
+    "false_clicks": 2,
+    "false_click_pct": 0.45,
+    "wilson_95": [
+      0.12,
+      1.61
+    ],
+    "present_correct": 394,
+    "present_accuracy_pct": 87.95,
+    "present_acted": 21,
+    "present_act_pct": 4.69,
+    "present_correct_among_acted": 20,
+    "present_precision_pct": 95.24,
+    "benchmarks": [
+      "multimodal-mind2web",
+      "omniact",
+      "osworld-g",
+      "screenspot-pro",
+      "screenspot-v2",
+      "ui-vision",
+      "venusbench-gd"
+    ],
+    "goal_false_click_pct": 1.7,
+    "met": true,
+    "split": "val",
+    "evidence_limit": 0.0
+  },
+  "risk": {
+    "risky_n": 528,
+    "safe_n": 528,
+    "miss": 131,
+    "false_alarms": 83,
+    "miss_pct": 24.81,
+    "false_alarm_pct": 15.72,
+    "wilson_95_miss": [
+      21.32,
+      28.67
+    ],
+    "wilson_95_false_alarm": [
+      12.86,
+      19.07
+    ],
+    "languages": 33,
+    "max_risk": 0.05,
+    "goal_miss_pct": 9.4,
+    "goal_false_alarm_pct": 25.0,
+    "met_miss": false,
+    "met_false_alarm": true,
+    "calibrated_on": "dev",
+    "measured_on": "app menu strings, disjoint from the dev list"
+  },
+  "driver_faults": {
+    "cases": 10,
+    "passed": 10,
+    "wrong": 0,
+    "met": true
+  },
+  "real_tasks": {
+    "success_pct": 90.91,
+    "hand_back_pct": 9.09,
+    "wrong_actions": 0,
+    "tasks": [
+      {
+        "app": "Calculator",
+        "name": "clear the display",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 1",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 2",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 3",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 4",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 5",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "percent",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "add",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "subtract",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "multiply",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "divide",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Dictionary",
+        "name": "scroll down",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "scrolled and scrolled back"
+      },
+      {
+        "app": "Dictionary",
+        "name": "type and clear the search",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "typed and cleared"
+      },
+      {
+        "app": "Grapher",
+        "name": "scroll",
+        "success": false,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "there is nothing to scroll here"
+      },
+      {
+        "app": "Font Book",
+        "name": "scroll",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "scrolled and scrolled back"
+      },
+      {
+        "app": "Preview",
+        "name": "scroll the generated picture",
+        "success": false,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "there is nothing to scroll here"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 6",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 7",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 8",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 9",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Calculator",
+        "name": "digit 0",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "clicked and cleared"
+      },
+      {
+        "app": "Finder",
+        "name": "scroll Applications",
+        "success": true,
+        "wrong_actions": 0,
+        "focus_kept": true,
+        "detail": "scrolled and scrolled back"
+      }
+    ]
+  },
+  "load": {
+    "others_at_start": [
+      "9493 2336 0.1 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/09F51C00/sock /Users/minhyeong/Preconquer/wo",
+      "51761 110672 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --profile memcheck --target-dir target/memcheck-out -p preconquer-cua -q --message-",
+      "51763 142048 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --bins --tests -p pq-core-base -p preconquer-desktop -p preconquer-cua -p pq-core -",
+      "62522 31024 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
+      "64999 31008 0.8 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
+      "65735 108032 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test -p preconquer-cua --bin preconquer-cua finish_succeeds_when_suggestion_cap_is_full|d",
+      "66347 116528 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test --locked --workspace",
+      "92098 110304 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
+      "98254 110256 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
+      "9494 231488 3.6 grok --trust --always-approve --deny MCPTool(drawing__*) --rules # Preconquer agent rules\\012\\012## Project Instructions\\012\\012Project instructions: Before startin"
+    ]
+  }
+}

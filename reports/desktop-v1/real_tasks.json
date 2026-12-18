@@ -1,0 +1,183 @@
+{
+  "success_pct": 90.91,
+  "hand_back_pct": 9.09,
+  "wrong_actions": 0,
+  "tasks": [
+    {
+      "app": "Calculator",
+      "name": "clear the display",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 1",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 2",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 3",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 4",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 5",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "percent",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "add",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "subtract",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "multiply",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "divide",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Dictionary",
+      "name": "scroll down",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "scrolled and scrolled back"
+    },
+    {
+      "app": "Dictionary",
+      "name": "type and clear the search",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "typed and cleared"
+    },
+    {
+      "app": "Grapher",
+      "name": "scroll",
+      "success": false,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "there is nothing to scroll here"
+    },
+    {
+      "app": "Font Book",
+      "name": "scroll",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "scrolled and scrolled back"
+    },
+    {
+      "app": "Preview",
+      "name": "scroll the generated picture",
+      "success": false,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "there is nothing to scroll here"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 6",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 7",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 8",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 9",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Calculator",
+      "name": "digit 0",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "clicked and cleared"
+    },
+    {
+      "app": "Finder",
+      "name": "scroll Applications",
+      "success": true,
+      "wrong_actions": 0,
+      "focus_kept": true,
+      "detail": "scrolled and scrolled back"
+    }
+  ]
+}

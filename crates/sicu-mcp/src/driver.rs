@@ -1,12 +1,11 @@
 //! How the task loop sees and operates a screen.
 //!
 //! A driver is an external program that speaks one JSON object per line on stdin and stdout, named
-//! by whoever starts the server. The server ships no driver for a real desktop, only a simulated
-//! GUI.
+//! by whoever starts the server; the protocol is in `sicu_core::gui`. `sicu-desktop-driver`
+//! (crates/sicu-desktop) operates real desktops, this file has the subprocess client and a
+//! simulated GUI.
 
-use crate::decide::Candidate;
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -17,90 +16,10 @@ use std::time::Duration;
 /// Longest line accepted from a driver or an MCP client.
 pub const MAX_LINE: u64 = 48 * 1024 * 1024;
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Element {
-    pub id: String,
-    #[serde(default)]
-    pub label: String,
-    /// `button`, `link`, `textbox`, `password`, `checkbox`, ...
-    #[serde(default)]
-    pub role: String,
-    /// `[x1, y1, x2, y2]` in thousandths of the screen.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bbox: Option<[f32; 4]>,
-    /// The driver knows that this holds a secret or must not be touched.
-    #[serde(default)]
-    pub sensitive: bool,
-    /// Current content, for example of a text field. Part of the change detection, never logged.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<String>,
-}
-
-impl Element {
-    pub fn accepts_text(&self) -> bool {
-        let role = self.role.to_lowercase();
-        ["text", "input", "search", "combobox", "password"]
-            .iter()
-            .any(|r| role.contains(r))
-            && role != "text"
-            && role != "statictext"
-    }
-
-    pub fn candidate(&self) -> Candidate {
-        Candidate {
-            id: self.id.clone(),
-            label: self.label.clone(),
-            bbox: self.bbox,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Observation {
-    /// What the screen says in words: window title, visible text.
-    #[serde(default)]
-    pub state: String,
-    #[serde(default)]
-    pub elements: Vec<Element>,
-    /// Optional screenshot file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub image_path: Option<PathBuf>,
-    /// The driver knows that the whole screen is private.
-    #[serde(default)]
-    pub sensitive: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Action {
-    Click { target: String },
-    Type { target: String, text: String },
-}
-
-pub trait Driver {
-    fn observe(&mut self, timeout: Duration) -> Result<Observation>;
-    fn act(&mut self, action: &Action, timeout: Duration) -> Result<()>;
-}
-
-/// Serve one request line of the JSONL protocol; used by driver programs written in Rust.
-///
-/// Requests: `{"op":"observe"}` and `{"op":"act","action":{"type":"click","target":"id"}}`.
-/// Replies: `{"ok":true,"observation":{...}}`, `{"ok":true}` or `{"ok":false,"error":"..."}`.
-pub fn answer(driver: &mut dyn Driver, line: &str) -> Value {
-    let forever = Duration::MAX;
-    let run = |driver: &mut dyn Driver| -> Result<Value> {
-        let request: Value = serde_json::from_str(line)?;
-        match request["op"].as_str() {
-            Some("observe") => Ok(json!({"ok": true, "observation": driver.observe(forever)?})),
-            Some("act") => {
-                driver.act(&serde_json::from_value(request["action"].clone())?, forever)?;
-                Ok(json!({"ok": true}))
-            }
-            _ => anyhow::bail!("unknown op"),
-        }
-    };
-    run(driver).unwrap_or_else(|e| json!({"ok": false, "error": format!("{e:#}")}))
-}
+pub use sicu_core::gui::{
+    answer, refuse, usable, Action, Direction, Driver, Dropped, Element, Observation, Refused,
+    MAX_WAIT_MS,
+};
 
 /// A driver program. It is killed when it does not answer in time and when this value is dropped.
 pub struct SubprocessDriver {
@@ -169,6 +88,9 @@ impl SubprocessDriver {
         };
         let reply: Value = serde_json::from_str(&line).context("the driver sent invalid JSON")?;
         self.broken = false;
+        if reply["ok"] != true && reply["refused"] == true {
+            return refuse(reply["error"].as_str().unwrap_or("the driver refused"));
+        }
         anyhow::ensure!(
             reply["ok"] == true,
             "driver error: {}",
@@ -187,6 +109,38 @@ impl Driver for SubprocessDriver {
     fn act(&mut self, action: &Action, timeout: Duration) -> Result<()> {
         self.call(&json!({"op": "act", "action": action}), timeout)?;
         Ok(())
+    }
+
+    fn target(&mut self, app: &str, timeout: Duration) -> Result<()> {
+        self.call(&json!({"op": "target", "app": app}), timeout)?;
+        Ok(())
+    }
+
+    fn describe(&mut self, action: &Action, timeout: Duration) -> Result<Option<String>> {
+        match self.call(&json!({"op": "describe", "action": action}), timeout) {
+            Ok(reply) => Ok(reply["label"].as_str().map(str::to_string)),
+            Err(e) if self.broken || e.downcast_ref::<Refused>().is_some() => Err(e),
+            // A driver from before this request.
+            Err(e) if format!("{e:#}").contains("unknown op") => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Drivers from before this request have none; a task then goes on without pictures.
+    fn screenshot(&mut self, timeout: Duration) -> Result<Option<PathBuf>> {
+        match self.call(&json!({"op": "screenshot"}), timeout) {
+            Ok(reply) => Ok(reply["image_path"].as_str().map(PathBuf::from)),
+            Err(e) if self.broken => Err(e),
+            Err(e) => {
+                tracing::info!("driver: no screenshot: {e:#}");
+                Ok(None)
+            }
+        }
+    }
+
+    fn diagnose(&mut self, timeout: Duration) -> Result<Value> {
+        let mut reply = self.call(&json!({"op": "diagnose"}), timeout)?;
+        Ok(reply["diagnosis"].take())
     }
 }
 
@@ -305,6 +259,7 @@ impl Driver for SimDriver {
             ..Element::default()
         };
         Ok(Observation {
+            simulated: true,
             state,
             elements: elements.into_iter().enumerate().map(element).collect(),
             ..Observation::default()
@@ -312,7 +267,12 @@ impl Driver for SimDriver {
     }
 
     fn act(&mut self, action: &Action, _timeout: Duration) -> Result<()> {
-        let (Action::Click { target } | Action::Type { target, .. }) = action;
+        let (Action::Click { target } | Action::Type { target, .. }) = action else {
+            return refuse(format!(
+                "the simulated screen has no '{}'; it knows click and type",
+                action.kind()
+            ));
+        };
         let (_, elements) = self.view();
         let (id, ..) = elements
             .into_iter()
@@ -322,7 +282,7 @@ impl Driver for SimDriver {
         match action {
             Action::Type { text, .. } if id == "name" => self.device_name = text.clone(),
             Action::Type { .. } => anyhow::bail!("'{target}' does not take text"),
-            Action::Click { .. } => match id {
+            _ => match id {
                 "wifi" => self.wifi = !self.wifi,
                 "delete_account" => self.screen = "confirm",
                 "frozen" | "notes" | "name" | "password_field" => {}

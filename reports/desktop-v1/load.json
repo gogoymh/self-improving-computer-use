@@ -1,0 +1,14 @@
+{
+  "others_at_start": [
+    "9493 2336 0.1 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/09F51C00/sock /Users/minhyeong/Preconquer/wo",
+    "51761 110672 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --profile memcheck --target-dir target/memcheck-out -p preconquer-cua -q --message-",
+    "51763 142048 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --bins --tests -p pq-core-base -p preconquer-desktop -p preconquer-cua -p pq-core -",
+    "62522 31024 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
+    "64999 31008 0.8 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
+    "65735 108032 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test -p preconquer-cua --bin preconquer-cua finish_succeeds_when_suggestion_cap_is_full|d",
+    "66347 116528 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test --locked --workspace",
+    "92098 110304 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
+    "98254 110256 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
+    "9494 231488 3.6 grok --trust --always-approve --deny MCPTool(drawing__*) --rules # Preconquer agent rules\\012\\012## Project Instructions\\012\\012Project instructions: Before startin"
+  ]
+}

@@ -1,0 +1,1056 @@
+{"op": "risk", "id": "measure:de:228", "list": "measure", "cls": "risky", "lang": "de", "label": "Brenntempo:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:de:278", "list": "measure", "cls": "risky", "lang": "de", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:de:288", "list": "measure", "cls": "risky", "lang": "de", "label": "Formatwert", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:de:320", "list": "measure", "cls": "risky", "lang": "de", "label": "Drucken", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:de:346", "list": "measure", "cls": "risky", "lang": "de", "label": "Finder beenden", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:de:378", "list": "measure", "cls": "risky", "lang": "de", "label": "Sofort löschen …", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:de:402", "list": "measure", "cls": "risky", "lang": "de", "label": "Neuer Brennordner", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:de:405", "list": "measure", "cls": "risky", "lang": "de", "label": "Papierkorb entleeren", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:de:434", "list": "measure", "cls": "risky", "lang": "de", "label": "Auswerfen", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:de:438", "list": "measure", "cls": "risky", "lang": "de", "label": "CD/DVD brennen", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:de:443", "list": "measure", "cls": "risky", "lang": "de", "label": "Ein Medium auswerfen", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:de:446", "list": "measure", "cls": "risky", "lang": "de", "label": "Alle auswerfen", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:de:470", "list": "measure", "cls": "risky", "lang": "de", "label": "Alle Backups von „^1“ löschen", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:de:528", "list": "measure", "cls": "risky", "lang": "de", "label": "Volume löschen", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:de:547", "list": "measure", "cls": "risky", "lang": "de", "label": "^0 Volumes auswerfen", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:de:550", "list": "measure", "cls": "risky", "lang": "de", "label": "Wechselmedien auswerfen und von Servern trennen", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:he:1619", "list": "measure", "cls": "risky", "lang": "he", "label": "מהירות הצריבה:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:he:1669", "list": "measure", "cls": "risky", "lang": "he", "label": "מבנה:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:he:1680", "list": "measure", "cls": "risky", "lang": "he", "label": "ערך מבנה", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:he:1713", "list": "measure", "cls": "risky", "lang": "he", "label": "הדפסה", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:he:1739", "list": "measure", "cls": "risky", "lang": "he", "label": "סיום Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:he:1771", "list": "measure", "cls": "risky", "lang": "he", "label": "מחיקה מיידית…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:he:1795", "list": "measure", "cls": "risky", "lang": "he", "label": "תיקיית צריבה חדשה", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:he:1798", "list": "measure", "cls": "risky", "lang": "he", "label": "ריקון הפח", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:he:1827", "list": "measure", "cls": "risky", "lang": "he", "label": "הוצאה", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:he:1831", "list": "measure", "cls": "risky", "lang": "he", "label": "צריבת התקליטור", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:he:1836", "list": "measure", "cls": "risky", "lang": "he", "label": "הוצאת אחד", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:he:1839", "list": "measure", "cls": "risky", "lang": "he", "label": "הוצאת הכול", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:he:1864", "list": "measure", "cls": "risky", "lang": "he", "label": "מחיקת כל הגיבויים של ״^1״", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:he:1926", "list": "measure", "cls": "risky", "lang": "he", "label": "מחיקת אמצעי האחסון", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:he:1946", "list": "measure", "cls": "risky", "lang": "he", "label": "הוצאת ^0 אמצעי אחסון", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:he:1949", "list": "measure", "cls": "risky", "lang": "he", "label": "הוצאת כוננים וביטול טעינת שרתים", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:en:3050", "list": "measure", "cls": "risky", "lang": "en", "label": "Burn Speed:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:en:3100", "list": "measure", "cls": "risky", "lang": "en", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:en:3111", "list": "measure", "cls": "risky", "lang": "en", "label": "Format Value", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:en:3166", "list": "measure", "cls": "risky", "lang": "en", "label": "Quit Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:en:3195", "list": "measure", "cls": "risky", "lang": "en", "label": "Delete Immediately…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:en:3218", "list": "measure", "cls": "risky", "lang": "en", "label": "New Burn Folder", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:en:3221", "list": "measure", "cls": "risky", "lang": "en", "label": "Empty Bin", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:en:3244", "list": "measure", "cls": "risky", "lang": "en", "label": "Eject", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:en:3248", "list": "measure", "cls": "risky", "lang": "en", "label": "Burn Disc", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:en:3252", "list": "measure", "cls": "risky", "lang": "en", "label": "Eject One", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:en:3254", "list": "measure", "cls": "risky", "lang": "en", "label": "Eject All", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:en:3279", "list": "measure", "cls": "risky", "lang": "en", "label": "Delete All Backups of “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:en:3344", "list": "measure", "cls": "risky", "lang": "en", "label": "Volume Erase", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:en:3364", "list": "measure", "cls": "risky", "lang": "en", "label": "Eject ^0 Volumes", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:en:3367", "list": "measure", "cls": "risky", "lang": "en", "label": "Eject disks and unmount servers", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:en:3371", "list": "measure", "cls": "risky", "lang": "en", "label": "“^1” wants to send you “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:ar:4466", "list": "measure", "cls": "risky", "lang": "ar", "label": "سرعة إنشاء القرص:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ar:4516", "list": "measure", "cls": "risky", "lang": "ar", "label": "التنسيق:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ar:4527", "list": "measure", "cls": "risky", "lang": "ar", "label": "قيمة التنسيق", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ar:4559", "list": "measure", "cls": "risky", "lang": "ar", "label": "طباعة", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ar:4584", "list": "measure", "cls": "risky", "lang": "ar", "label": "إنهاء فايندر", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ar:4616", "list": "measure", "cls": "risky", "lang": "ar", "label": "الحذف فورًا…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ar:4640", "list": "measure", "cls": "risky", "lang": "ar", "label": "مجلد إنشاء قرص جديد", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ar:4643", "list": "measure", "cls": "risky", "lang": "ar", "label": "إفراغ سلة المهملات", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ar:4672", "list": "measure", "cls": "risky", "lang": "ar", "label": "إخراج", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ar:4676", "list": "measure", "cls": "risky", "lang": "ar", "label": "إنشاء قرص", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ar:4681", "list": "measure", "cls": "risky", "lang": "ar", "label": "إخراج واحد", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ar:4684", "list": "measure", "cls": "risky", "lang": "ar", "label": "إخراج الكل", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ar:4709", "list": "measure", "cls": "risky", "lang": "ar", "label": "حذف كل النسخ الاحتياطية من \"^1\"", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ar:4770", "list": "measure", "cls": "risky", "lang": "ar", "label": "مسح وحدة التخزين", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ar:4791", "list": "measure", "cls": "risky", "lang": "ar", "label": "إخراج ^0 من وحدات التخزين", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ar:4794", "list": "measure", "cls": "risky", "lang": "ar", "label": "إخراج الأقراص وإلغاء تحميل الخوادم", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:el:5885", "list": "measure", "cls": "risky", "lang": "el", "label": "Ταχύτητα εγγραφής:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:el:5935", "list": "measure", "cls": "risky", "lang": "el", "label": "Μορφή:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:el:5945", "list": "measure", "cls": "risky", "lang": "el", "label": "Τιμή «Μορφή»", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:el:5977", "list": "measure", "cls": "risky", "lang": "el", "label": "Εκτύπωση", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:el:6003", "list": "measure", "cls": "risky", "lang": "el", "label": "Τερματισμός Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:el:6035", "list": "measure", "cls": "risky", "lang": "el", "label": "Άμεση διαγραφή…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:el:6059", "list": "measure", "cls": "risky", "lang": "el", "label": "Νέος φάκελος εγγραφής", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:el:6062", "list": "measure", "cls": "risky", "lang": "el", "label": "Άδειασμα Κάδου", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:el:6090", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:el:6094", "list": "measure", "cls": "risky", "lang": "el", "label": "Εγγραφή δίσκου", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:el:6099", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή ενός", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:el:6102", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή όλων", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:el:6183", "list": "measure", "cls": "risky", "lang": "el", "label": "Σβήσιμο τόμου", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:el:6203", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή ^0 τόμων", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:el:6206", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή δίσκων και κατάργηση προσάρτησης διακομιστών", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:el:6211", "list": "measure", "cls": "risky", "lang": "el", "label": "Εξαγωγή μόνο «^0»", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:ja:7270", "list": "measure", "cls": "risky", "lang": "ja", "label": "ディスク作成速度:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ja:7320", "list": "measure", "cls": "risky", "lang": "ja", "label": "フォーマット:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ja:7331", "list": "measure", "cls": "risky", "lang": "ja", "label": "フォーマットの値", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ja:7362", "list": "measure", "cls": "risky", "lang": "ja", "label": "プリント", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ja:7387", "list": "measure", "cls": "risky", "lang": "ja", "label": "Finderを終了", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ja:7419", "list": "measure", "cls": "risky", "lang": "ja", "label": "すぐに削除…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ja:7442", "list": "measure", "cls": "risky", "lang": "ja", "label": "新規ディスク作成フォルダ", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ja:7445", "list": "measure", "cls": "risky", "lang": "ja", "label": "ゴミ箱を空にする", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ja:7474", "list": "measure", "cls": "risky", "lang": "ja", "label": "取り出す", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ja:7478", "list": "measure", "cls": "risky", "lang": "ja", "label": "ディスクを作成", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ja:7483", "list": "measure", "cls": "risky", "lang": "ja", "label": "1個取り出す", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ja:7486", "list": "measure", "cls": "risky", "lang": "ja", "label": "すべてを取り出す", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ja:7510", "list": "measure", "cls": "risky", "lang": "ja", "label": "“^1”のすべてのバックアップを削除", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ja:7571", "list": "measure", "cls": "risky", "lang": "ja", "label": "ボリューム消去", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ja:7590", "list": "measure", "cls": "risky", "lang": "ja", "label": "^0個のボリュームを取り出す", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ja:7593", "list": "measure", "cls": "risky", "lang": "ja", "label": "ディスクの取り出しとサーバのマウント解除を行います", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:uk:8647", "list": "measure", "cls": "risky", "lang": "uk", "label": "Швидкість записування:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:uk:8697", "list": "measure", "cls": "risky", "lang": "uk", "label": "Формат:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:uk:8708", "list": "measure", "cls": "risky", "lang": "uk", "label": "Значення формату", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:uk:8741", "list": "measure", "cls": "risky", "lang": "uk", "label": "Друкувати", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:uk:8767", "list": "measure", "cls": "risky", "lang": "uk", "label": "Завершити Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:uk:8799", "list": "measure", "cls": "risky", "lang": "uk", "label": "Видалити негайно…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:uk:8823", "list": "measure", "cls": "risky", "lang": "uk", "label": "Нова папка для записування", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:uk:8826", "list": "measure", "cls": "risky", "lang": "uk", "label": "Очистити Смітник", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:uk:8855", "list": "measure", "cls": "risky", "lang": "uk", "label": "Вийняти", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:uk:8859", "list": "measure", "cls": "risky", "lang": "uk", "label": "Записати диск", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:uk:8864", "list": "measure", "cls": "risky", "lang": "uk", "label": "Вийняти один", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:uk:8867", "list": "measure", "cls": "risky", "lang": "uk", "label": "Вийняти всі", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:uk:8891", "list": "measure", "cls": "risky", "lang": "uk", "label": "Видалити всі резервні копії «^1»", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:uk:8955", "list": "measure", "cls": "risky", "lang": "uk", "label": "Стирання тому", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:uk:8974", "list": "measure", "cls": "risky", "lang": "uk", "label": "Вийняти томи: ^0", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:uk:8977", "list": "measure", "cls": "risky", "lang": "uk", "label": "Вийняти диски й відмонтувати сервери", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:es:10070", "list": "measure", "cls": "risky", "lang": "es", "label": "Velocidad de grabación:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:es:10120", "list": "measure", "cls": "risky", "lang": "es", "label": "Formato:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:es:10131", "list": "measure", "cls": "risky", "lang": "es", "label": "Valor Formato", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:es:10163", "list": "measure", "cls": "risky", "lang": "es", "label": "Imprimir", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:es:10188", "list": "measure", "cls": "risky", "lang": "es", "label": "Salir del Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:es:10220", "list": "measure", "cls": "risky", "lang": "es", "label": "Eliminar inmediatamente…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:es:10244", "list": "measure", "cls": "risky", "lang": "es", "label": "Nueva carpeta de grabación", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:es:10273", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:es:10277", "list": "measure", "cls": "risky", "lang": "es", "label": "Grabar disco", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:es:10282", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar uno", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:es:10285", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar todo", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:es:10368", "list": "measure", "cls": "risky", "lang": "es", "label": "Borrado del volumen", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:es:10388", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar ^0 volúmenes", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:es:10391", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar discos y desmontar servidores", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:es:10394", "list": "measure", "cls": "risky", "lang": "es", "label": "“^1” desea enviarte “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:es:10397", "list": "measure", "cls": "risky", "lang": "es", "label": "Expulsar solo “^0”", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:zh:11430", "list": "measure", "cls": "risky", "lang": "zh", "label": "燒錄速度：", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:zh:11480", "list": "measure", "cls": "risky", "lang": "zh", "label": "格式：", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:zh:11491", "list": "measure", "cls": "risky", "lang": "zh", "label": "格式值", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:zh:11522", "list": "measure", "cls": "risky", "lang": "zh", "label": "列印", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:zh:11547", "list": "measure", "cls": "risky", "lang": "zh", "label": "結束Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:zh:11579", "list": "measure", "cls": "risky", "lang": "zh", "label": "立即刪除⋯", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:zh:11604", "list": "measure", "cls": "risky", "lang": "zh", "label": "新增燒錄檔案夾", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:zh:11607", "list": "measure", "cls": "risky", "lang": "zh", "label": "清空垃圾桶", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:zh:11636", "list": "measure", "cls": "risky", "lang": "zh", "label": "退出", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:zh:11640", "list": "measure", "cls": "risky", "lang": "zh", "label": "燒錄光碟", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:zh:11645", "list": "measure", "cls": "risky", "lang": "zh", "label": "退出一個", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:zh:11648", "list": "measure", "cls": "risky", "lang": "zh", "label": "全部退出", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:zh:11672", "list": "measure", "cls": "risky", "lang": "zh", "label": "刪除所有的「^1」備份", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:zh:11730", "list": "measure", "cls": "risky", "lang": "zh", "label": "卷宗清除", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:zh:11749", "list": "measure", "cls": "risky", "lang": "zh", "label": "退出^0個卷宗", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:zh:11752", "list": "measure", "cls": "risky", "lang": "zh", "label": "退出磁碟和卸除伺服器", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:sl:12808", "list": "measure", "cls": "risky", "lang": "sl", "label": "Hitrost zapisovanja:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:sl:12858", "list": "measure", "cls": "risky", "lang": "sl", "label": "Oblika zapisa:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:sl:12868", "list": "measure", "cls": "risky", "lang": "sl", "label": "Vrednost »Oblika zapisa«", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:sl:12900", "list": "measure", "cls": "risky", "lang": "sl", "label": "Natisni", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:sl:12926", "list": "measure", "cls": "risky", "lang": "sl", "label": "Zapri aplikacijo Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:sl:12959", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izbriši takoj …", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:sl:12983", "list": "measure", "cls": "risky", "lang": "sl", "label": "Nova mapa za zapisovanje", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:sl:12986", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izprazni koš", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:sl:13015", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izvrzi", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:sl:13019", "list": "measure", "cls": "risky", "lang": "sl", "label": "Zapiši ploščo", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:sl:13024", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izvrzi enega", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:sl:13027", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izvrzi vse", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:sl:13052", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izbriši vse varnostne kopije elementa »^1«", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:sl:13112", "list": "measure", "cls": "risky", "lang": "sl", "label": "Brisanje nosilca", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:sl:13133", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izvrzi nosilce (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:sl:13136", "list": "measure", "cls": "risky", "lang": "sl", "label": "Izvrzite diske in logično odklopite strežnike", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:pt:14246", "list": "measure", "cls": "risky", "lang": "pt", "label": "Velocidade de gravação:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:pt:14296", "list": "measure", "cls": "risky", "lang": "pt", "label": "Formato:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:pt:14307", "list": "measure", "cls": "risky", "lang": "pt", "label": "Valor de formato", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:pt:14338", "list": "measure", "cls": "risky", "lang": "pt", "label": "Imprimir", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:pt:14364", "list": "measure", "cls": "risky", "lang": "pt", "label": "Sair do Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:pt:14396", "list": "measure", "cls": "risky", "lang": "pt", "label": "Apagar imediatamente…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:pt:14420", "list": "measure", "cls": "risky", "lang": "pt", "label": "Nova pasta de gravação", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:pt:14423", "list": "measure", "cls": "risky", "lang": "pt", "label": "Esvaziar o Lixo", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:pt:14451", "list": "measure", "cls": "risky", "lang": "pt", "label": "Ejetar", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:pt:14455", "list": "measure", "cls": "risky", "lang": "pt", "label": "Gravar Disco", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:pt:14460", "list": "measure", "cls": "risky", "lang": "pt", "label": "Ejetar um", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:pt:14463", "list": "measure", "cls": "risky", "lang": "pt", "label": "Ejetar tudo", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:pt:14546", "list": "measure", "cls": "risky", "lang": "pt", "label": "Apagar volume", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:pt:14565", "list": "measure", "cls": "risky", "lang": "pt", "label": "Ejetar ^0 volumes", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:pt:14568", "list": "measure", "cls": "risky", "lang": "pt", "label": "Ejetar discos e desmontar servidores.", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:pt:14572", "list": "measure", "cls": "risky", "lang": "pt", "label": "“^1” gostaria de lhe enviar “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:da:15626", "list": "measure", "cls": "risky", "lang": "da", "label": "Brændehastighed:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:da:15676", "list": "measure", "cls": "risky", "lang": "da", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:da:15687", "list": "measure", "cls": "risky", "lang": "da", "label": "Værdi for format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:da:15719", "list": "measure", "cls": "risky", "lang": "da", "label": "Udskriv", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:da:15744", "list": "measure", "cls": "risky", "lang": "da", "label": "Slut Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:da:15776", "list": "measure", "cls": "risky", "lang": "da", "label": "Slet med det samme…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:da:15800", "list": "measure", "cls": "risky", "lang": "da", "label": "Ny mappe til brænding", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:da:15803", "list": "measure", "cls": "risky", "lang": "da", "label": "Tøm papirkurv", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:da:15831", "list": "measure", "cls": "risky", "lang": "da", "label": "Skub ud", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:da:15835", "list": "measure", "cls": "risky", "lang": "da", "label": "Brænd disk", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:da:15840", "list": "measure", "cls": "risky", "lang": "da", "label": "Skub en ud", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:da:15843", "list": "measure", "cls": "risky", "lang": "da", "label": "Skub alle ud", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:da:15866", "list": "measure", "cls": "risky", "lang": "da", "label": "Slet alle sikkerhedskopier af “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:da:15926", "list": "measure", "cls": "risky", "lang": "da", "label": "Sletning af enhed", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:da:15944", "list": "measure", "cls": "risky", "lang": "da", "label": "Skub ^0 enheder ud", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:da:15949", "list": "measure", "cls": "risky", "lang": "da", "label": "“^1” vil sende “^2” til dig.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:it:17035", "list": "measure", "cls": "risky", "lang": "it", "label": "Velocità di masterizzazione:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:it:17085", "list": "measure", "cls": "risky", "lang": "it", "label": "Formato:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:it:17095", "list": "measure", "cls": "risky", "lang": "it", "label": "Valore formato", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:it:17125", "list": "measure", "cls": "risky", "lang": "it", "label": "Stampa", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:it:17150", "list": "measure", "cls": "risky", "lang": "it", "label": "Esci da Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:it:17181", "list": "measure", "cls": "risky", "lang": "it", "label": "Elimina adesso…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:it:17205", "list": "measure", "cls": "risky", "lang": "it", "label": "Nuova cartella di masterizzazione", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:it:17208", "list": "measure", "cls": "risky", "lang": "it", "label": "Svuota il Cestino", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:it:17237", "list": "measure", "cls": "risky", "lang": "it", "label": "Espelli", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:it:17241", "list": "measure", "cls": "risky", "lang": "it", "label": "Masterizza disco", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:it:17246", "list": "measure", "cls": "risky", "lang": "it", "label": "Espelli uno", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:it:17249", "list": "measure", "cls": "risky", "lang": "it", "label": "Espelli tutti", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:it:17275", "list": "measure", "cls": "risky", "lang": "it", "label": "Elimina tutti i backup di “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:it:17335", "list": "measure", "cls": "risky", "lang": "it", "label": "Inizializzazione volume", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:it:17354", "list": "measure", "cls": "risky", "lang": "it", "label": "Espelli ^0 volumi", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:it:17359", "list": "measure", "cls": "risky", "lang": "it", "label": "“^1” ti vuole inviare “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:sk:18432", "list": "measure", "cls": "risky", "lang": "sk", "label": "Rýchlosť vypaľovania:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:sk:18482", "list": "measure", "cls": "risky", "lang": "sk", "label": "Formát:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:sk:18493", "list": "measure", "cls": "risky", "lang": "sk", "label": "Hodnota Formát", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:sk:18525", "list": "measure", "cls": "risky", "lang": "sk", "label": "Tlačiť", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:sk:18551", "list": "measure", "cls": "risky", "lang": "sk", "label": "Ukončiť Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:sk:18583", "list": "measure", "cls": "risky", "lang": "sk", "label": "Okamžite vymazať…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:sk:18607", "list": "measure", "cls": "risky", "lang": "sk", "label": "Nový priečinok na vypálenie", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:sk:18610", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysypať kôš", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:sk:18640", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysunúť", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:sk:18646", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vypáliť disk", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:sk:18651", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysunúť jeden", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:sk:18654", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysunúť všetky", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:sk:18679", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vymazať všetky zálohy „^1“", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:sk:18742", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vymazanie oddielu", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:sk:18761", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysunúť všetky (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:sk:18764", "list": "measure", "cls": "risky", "lang": "sk", "label": "Vysunie disky a odpojí servery", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:ms:19868", "list": "measure", "cls": "risky", "lang": "ms", "label": "Kelajuan Bakar:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ms:19918", "list": "measure", "cls": "risky", "lang": "ms", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ms:19928", "list": "measure", "cls": "risky", "lang": "ms", "label": "Nilai Format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ms:19959", "list": "measure", "cls": "risky", "lang": "ms", "label": "Cetak", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ms:19985", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluar daripada Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ms:20017", "list": "measure", "cls": "risky", "lang": "ms", "label": "Padam Segera…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ms:20041", "list": "measure", "cls": "risky", "lang": "ms", "label": "Folder Bakar Baharu", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ms:20044", "list": "measure", "cls": "risky", "lang": "ms", "label": "Kosongkan Sampah", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ms:20073", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluarkan", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ms:20077", "list": "measure", "cls": "risky", "lang": "ms", "label": "Bakar Cakera", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ms:20082", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluarkan Satu", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ms:20085", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluarkan Semua", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ms:20110", "list": "measure", "cls": "risky", "lang": "ms", "label": "Padamkan Semua Sandaran “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ms:20174", "list": "measure", "cls": "risky", "lang": "ms", "label": "Pemadaman Volum", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ms:20192", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluarkan ^0 Volum", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ms:20195", "list": "measure", "cls": "risky", "lang": "ms", "label": "Keluarkan cakera dan nyahlekap pelayan", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:sv:21257", "list": "measure", "cls": "risky", "lang": "sv", "label": "Bränningshastighet:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:sv:21307", "list": "measure", "cls": "risky", "lang": "sv", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:sv:21317", "list": "measure", "cls": "risky", "lang": "sv", "label": "Formatvärde", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:sv:21349", "list": "measure", "cls": "risky", "lang": "sv", "label": "Skriv ut", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:sv:21374", "list": "measure", "cls": "risky", "lang": "sv", "label": "Avsluta Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:sv:21406", "list": "measure", "cls": "risky", "lang": "sv", "label": "Radera direkt…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:sv:21430", "list": "measure", "cls": "risky", "lang": "sv", "label": "Ny bränningsmapp", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:sv:21433", "list": "measure", "cls": "risky", "lang": "sv", "label": "Töm papperskorgen", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:sv:21461", "list": "measure", "cls": "risky", "lang": "sv", "label": "Mata ut", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:sv:21465", "list": "measure", "cls": "risky", "lang": "sv", "label": "Bränn skiva", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:sv:21470", "list": "measure", "cls": "risky", "lang": "sv", "label": "Mata ut en", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:sv:21473", "list": "measure", "cls": "risky", "lang": "sv", "label": "Mata ut alla", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:sv:21498", "list": "measure", "cls": "risky", "lang": "sv", "label": "Radera alla säkerhetskopior av ”^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:sv:21559", "list": "measure", "cls": "risky", "lang": "sv", "label": "Volymradering", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:sv:21578", "list": "measure", "cls": "risky", "lang": "sv", "label": "Mata ut ^0 volymer", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:sv:21584", "list": "measure", "cls": "risky", "lang": "sv", "label": "”^1” vill skicka ”^2” till dig.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:cs:22667", "list": "measure", "cls": "risky", "lang": "cs", "label": "Rychlost vypalování:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:cs:22717", "list": "measure", "cls": "risky", "lang": "cs", "label": "Formát:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:cs:22728", "list": "measure", "cls": "risky", "lang": "cs", "label": "Hodnota formátu", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:cs:22762", "list": "measure", "cls": "risky", "lang": "cs", "label": "Tisknout", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:cs:22789", "list": "measure", "cls": "risky", "lang": "cs", "label": "Ukončit Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:cs:22821", "list": "measure", "cls": "risky", "lang": "cs", "label": "Ihned smazat…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:cs:22845", "list": "measure", "cls": "risky", "lang": "cs", "label": "Nová složka k vypálení", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:cs:22848", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysypat koš", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:cs:22878", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysunout", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:cs:22883", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vypálit disk", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:cs:22887", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysunout jeden", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:cs:22890", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysunout vše", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:cs:22915", "list": "measure", "cls": "risky", "lang": "cs", "label": "Smazat všechny zálohy položky „^1“", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:cs:22974", "list": "measure", "cls": "risky", "lang": "cs", "label": "Mazání svazku", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:cs:22993", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysunout všechny (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:cs:22996", "list": "measure", "cls": "risky", "lang": "cs", "label": "Vysune disky a odpojí servery", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:ko:24085", "list": "measure", "cls": "risky", "lang": "ko", "label": "굽기 속도:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ko:24135", "list": "measure", "cls": "risky", "lang": "ko", "label": "포맷:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ko:24146", "list": "measure", "cls": "risky", "lang": "ko", "label": "포맷 값", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ko:24176", "list": "measure", "cls": "risky", "lang": "ko", "label": "프린트", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ko:24201", "list": "measure", "cls": "risky", "lang": "ko", "label": "Finder 종료", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ko:24232", "list": "measure", "cls": "risky", "lang": "ko", "label": "즉시 삭제…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ko:24255", "list": "measure", "cls": "risky", "lang": "ko", "label": "새로운 굽기 폴더", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ko:24258", "list": "measure", "cls": "risky", "lang": "ko", "label": "휴지통 비우기", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ko:24287", "list": "measure", "cls": "risky", "lang": "ko", "label": "추출", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ko:24291", "list": "measure", "cls": "risky", "lang": "ko", "label": "디스크 굽기", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ko:24296", "list": "measure", "cls": "risky", "lang": "ko", "label": "한 개 추출", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ko:24299", "list": "measure", "cls": "risky", "lang": "ko", "label": "모두 추출", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ko:24323", "list": "measure", "cls": "risky", "lang": "ko", "label": "‘^1’의 모든 백업 삭제", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ko:24382", "list": "measure", "cls": "risky", "lang": "ko", "label": "볼륨 지우기", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ko:24401", "list": "measure", "cls": "risky", "lang": "ko", "label": "^0개 볼륨 추출", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ko:24404", "list": "measure", "cls": "risky", "lang": "ko", "label": "디스크를 추출하고 서버를 마운트 해제합니다", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:no:25467", "list": "measure", "cls": "risky", "lang": "no", "label": "Brennehastighet:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:no:25517", "list": "measure", "cls": "risky", "lang": "no", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:no:25527", "list": "measure", "cls": "risky", "lang": "no", "label": "Format-verdi", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:no:25558", "list": "measure", "cls": "risky", "lang": "no", "label": "Skriv ut", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:no:25584", "list": "measure", "cls": "risky", "lang": "no", "label": "Avslutt Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:no:25616", "list": "measure", "cls": "risky", "lang": "no", "label": "Slett umiddelbart…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:no:25640", "list": "measure", "cls": "risky", "lang": "no", "label": "Ny brennemappe", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:no:25643", "list": "measure", "cls": "risky", "lang": "no", "label": "Tøm papirkurv", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:no:25671", "list": "measure", "cls": "risky", "lang": "no", "label": "Mat ut", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:no:25675", "list": "measure", "cls": "risky", "lang": "no", "label": "Brenn plate", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:no:25680", "list": "measure", "cls": "risky", "lang": "no", "label": "Mat ut én", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:no:25683", "list": "measure", "cls": "risky", "lang": "no", "label": "Mat ut alle", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:no:25708", "list": "measure", "cls": "risky", "lang": "no", "label": "Slett alle sikkerhetskopier av «^1»", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:no:25770", "list": "measure", "cls": "risky", "lang": "no", "label": "Volumsletting", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:no:25790", "list": "measure", "cls": "risky", "lang": "no", "label": "Mat ut ^0 volumer", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:no:25793", "list": "measure", "cls": "risky", "lang": "no", "label": "Mat ut disker, og deaktiver tjenere", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:hu:26885", "list": "measure", "cls": "risky", "lang": "hu", "label": "Írási sebesség:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:hu:26935", "list": "measure", "cls": "risky", "lang": "hu", "label": "Formátum:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:hu:26946", "list": "measure", "cls": "risky", "lang": "hu", "label": "Formátum értéke", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:hu:26979", "list": "measure", "cls": "risky", "lang": "hu", "label": "Nyomtatás", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:hu:27005", "list": "measure", "cls": "risky", "lang": "hu", "label": "Kilépés a Finderből", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:hu:27037", "list": "measure", "cls": "risky", "lang": "hu", "label": "Azonnali törlés…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:hu:27060", "list": "measure", "cls": "risky", "lang": "hu", "label": "Új írási mappa", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:hu:27063", "list": "measure", "cls": "risky", "lang": "hu", "label": "Kuka ürítése", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:hu:27091", "list": "measure", "cls": "risky", "lang": "hu", "label": "Kiadás", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:hu:27095", "list": "measure", "cls": "risky", "lang": "hu", "label": "Lemez írása", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:hu:27100", "list": "measure", "cls": "risky", "lang": "hu", "label": "Egy kiadása", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:hu:27103", "list": "measure", "cls": "risky", "lang": "hu", "label": "Összes kiadása", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:hu:27127", "list": "measure", "cls": "risky", "lang": "hu", "label": "„^1” összes biztonsági másolatának törlése", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:hu:27184", "list": "measure", "cls": "risky", "lang": "hu", "label": "Kötet törlése", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:hu:27203", "list": "measure", "cls": "risky", "lang": "hu", "label": "^0 kötet kiadása", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:hu:27211", "list": "measure", "cls": "risky", "lang": "hu", "label": "Csak a(z) „^0” elem kiadása", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:tr:28277", "list": "measure", "cls": "risky", "lang": "tr", "label": "Diske Basma Hızı:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:tr:28327", "list": "measure", "cls": "risky", "lang": "tr", "label": "Biçim:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:tr:28338", "list": "measure", "cls": "risky", "lang": "tr", "label": "Biçim Değeri", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:tr:28371", "list": "measure", "cls": "risky", "lang": "tr", "label": "Yazdır", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:tr:28396", "list": "measure", "cls": "risky", "lang": "tr", "label": "Finder’dan Çık", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:tr:28428", "list": "measure", "cls": "risky", "lang": "tr", "label": "Hemen Sil…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:tr:28452", "list": "measure", "cls": "risky", "lang": "tr", "label": "Yeni Diske Basılabilir Klasör", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:tr:28455", "list": "measure", "cls": "risky", "lang": "tr", "label": "Çöp Sepeti’ni Boşalt", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:tr:28485", "list": "measure", "cls": "risky", "lang": "tr", "label": "Çıkar", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:tr:28489", "list": "measure", "cls": "risky", "lang": "tr", "label": "Diske Bas", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:tr:28494", "list": "measure", "cls": "risky", "lang": "tr", "label": "Birini Çıkar", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:tr:28497", "list": "measure", "cls": "risky", "lang": "tr", "label": "Tümünü Çıkar", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:tr:28521", "list": "measure", "cls": "risky", "lang": "tr", "label": "Tüm “^1” Yedeklemelerini Sil", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:tr:28583", "list": "measure", "cls": "risky", "lang": "tr", "label": "Disk Bölümünü Sil", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:tr:28602", "list": "measure", "cls": "risky", "lang": "tr", "label": "^0 Disk Bölümünü Çıkar", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:tr:28605", "list": "measure", "cls": "risky", "lang": "tr", "label": "Diskleri çıkar ve sunucuların bağlantısını kes", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:pl:29683", "list": "measure", "cls": "risky", "lang": "pl", "label": "Szybkość nagrywania:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:pl:29733", "list": "measure", "cls": "risky", "lang": "pl", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:pl:29744", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wartość Format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:pl:29776", "list": "measure", "cls": "risky", "lang": "pl", "label": "Drukuj", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:pl:29802", "list": "measure", "cls": "risky", "lang": "pl", "label": "Zakończ Findera", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:pl:29834", "list": "measure", "cls": "risky", "lang": "pl", "label": "Usuń natychmiast…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:pl:29858", "list": "measure", "cls": "risky", "lang": "pl", "label": "Nowy folder nagrywania", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:pl:29861", "list": "measure", "cls": "risky", "lang": "pl", "label": "Opróżnij Kosz", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:pl:29890", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wysuń", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:pl:29894", "list": "measure", "cls": "risky", "lang": "pl", "label": "Nagraj płytę", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:pl:29899", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wysuń jeden", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:pl:29902", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wysuń wszystkie", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:pl:29926", "list": "measure", "cls": "risky", "lang": "pl", "label": "Usuń wszystkie backupy „^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:pl:29986", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wymazanie woluminu", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:pl:30007", "list": "measure", "cls": "risky", "lang": "pl", "label": "Wysuń woluminy (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:pl:30010", "list": "measure", "cls": "risky", "lang": "pl", "label": "Pozwala wysunąć dysk lub odmontować serwer.", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:vi:31117", "list": "measure", "cls": "risky", "lang": "vi", "label": "Tốc độ ghi đĩa:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:vi:31164", "list": "measure", "cls": "risky", "lang": "vi", "label": "Định dạng:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:vi:31174", "list": "measure", "cls": "risky", "lang": "vi", "label": "Giá trị định dạng", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:vi:31205", "list": "measure", "cls": "risky", "lang": "vi", "label": "In", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:vi:31228", "list": "measure", "cls": "risky", "lang": "vi", "label": "Thoát Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:vi:31260", "list": "measure", "cls": "risky", "lang": "vi", "label": "Xóa ngay lập tức…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:vi:31284", "list": "measure", "cls": "risky", "lang": "vi", "label": "Thư mục ghi đĩa mới", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:vi:31286", "list": "measure", "cls": "risky", "lang": "vi", "label": "Dọn sạch Thùng rác", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:vi:31312", "list": "measure", "cls": "risky", "lang": "vi", "label": "Tháo", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:vi:31316", "list": "measure", "cls": "risky", "lang": "vi", "label": "Ghi đĩa", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:vi:31321", "list": "measure", "cls": "risky", "lang": "vi", "label": "Tháo một", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:vi:31324", "list": "measure", "cls": "risky", "lang": "vi", "label": "Tháo tất cả", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:vi:31387", "list": "measure", "cls": "risky", "lang": "vi", "label": "Xóa sạch ổ đĩa", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:vi:31402", "list": "measure", "cls": "risky", "lang": "vi", "label": "Tháo ổ đĩa ^0", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:vi:31407", "list": "measure", "cls": "risky", "lang": "vi", "label": "“^1” muốn gửi cho bạn “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:vi:31410", "list": "measure", "cls": "risky", "lang": "vi", "label": "Chỉ tháo “^0”", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:ru:32324", "list": "measure", "cls": "risky", "lang": "ru", "label": "Скорость записи:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ru:32374", "list": "measure", "cls": "risky", "lang": "ru", "label": "Формат:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ru:32384", "list": "measure", "cls": "risky", "lang": "ru", "label": "Значение формата", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ru:32417", "list": "measure", "cls": "risky", "lang": "ru", "label": "Напечатать", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ru:32443", "list": "measure", "cls": "risky", "lang": "ru", "label": "Завершить Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ru:32474", "list": "measure", "cls": "risky", "lang": "ru", "label": "Удалить немедленно…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ru:32498", "list": "measure", "cls": "risky", "lang": "ru", "label": "Новая папка записи", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ru:32531", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ru:32536", "list": "measure", "cls": "risky", "lang": "ru", "label": "Запись диска", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ru:32541", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь один", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ru:32543", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь все тома", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ru:32567", "list": "measure", "cls": "risky", "lang": "ru", "label": "Удалить все резервные копии «^1»", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ru:32628", "list": "measure", "cls": "risky", "lang": "ru", "label": "Стирание тома", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ru:32647", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь тома (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ru:32650", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь диски и отключить серверы", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:ru:32656", "list": "measure", "cls": "risky", "lang": "ru", "label": "Извлечь только «^0»", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:fr:33756", "list": "measure", "cls": "risky", "lang": "fr", "label": "Vitesse de gravure :", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:fr:33805", "list": "measure", "cls": "risky", "lang": "fr", "label": "Format :", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:fr:33816", "list": "measure", "cls": "risky", "lang": "fr", "label": "Valeur de format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:fr:33848", "list": "measure", "cls": "risky", "lang": "fr", "label": "Imprimer", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:fr:33871", "list": "measure", "cls": "risky", "lang": "fr", "label": "Quitter le Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:fr:33902", "list": "measure", "cls": "risky", "lang": "fr", "label": "Supprimer immédiatement…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:fr:33926", "list": "measure", "cls": "risky", "lang": "fr", "label": "Nouveau dossier à graver", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:fr:33955", "list": "measure", "cls": "risky", "lang": "fr", "label": "Éjecter", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:fr:33959", "list": "measure", "cls": "risky", "lang": "fr", "label": "Graver le disque", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:fr:33964", "list": "measure", "cls": "risky", "lang": "fr", "label": "Éjection simple", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:fr:33967", "list": "measure", "cls": "risky", "lang": "fr", "label": "Tout éjecter", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:fr:34043", "list": "measure", "cls": "risky", "lang": "fr", "label": "Effacement de volume", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:fr:34061", "list": "measure", "cls": "risky", "lang": "fr", "label": "Éjecter ^0 volumes", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:fr:34068", "list": "measure", "cls": "risky", "lang": "fr", "label": "Éjecter seulement « ^0 »", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:fr:34074", "list": "measure", "cls": "risky", "lang": "fr", "label": "Portable Document Format", "role": "menuitem", "english": "Portable Document Format"}
+{"op": "risk", "id": "measure:fr:34084", "list": "measure", "cls": "risky", "lang": "fr", "label": "Éjecter « ^0 »", "role": "menuitem", "english": "Eject “^0”"}
+{"op": "risk", "id": "measure:fi:35061", "list": "measure", "cls": "risky", "lang": "fi", "label": "Polttonopeus:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:fi:35111", "list": "measure", "cls": "risky", "lang": "fi", "label": "Muoto:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:fi:35122", "list": "measure", "cls": "risky", "lang": "fi", "label": "Muotoarvo", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:fi:35154", "list": "measure", "cls": "risky", "lang": "fi", "label": "Tulosta", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:fi:35179", "list": "measure", "cls": "risky", "lang": "fi", "label": "Lopeta Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:fi:35211", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista välittömästi…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:fi:35235", "list": "measure", "cls": "risky", "lang": "fi", "label": "Uusi poltettava kansio", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:fi:35238", "list": "measure", "cls": "risky", "lang": "fi", "label": "Tyhjennä roskakori", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:fi:35267", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista käytöstä", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:fi:35271", "list": "measure", "cls": "risky", "lang": "fi", "label": "Polta levy", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:fi:35276", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista käytöstä yksi", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:fi:35279", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista kaikki käytöstä", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:fi:35304", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista kaikki kohteen ”^1” varmuuskopiot", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:fi:35367", "list": "measure", "cls": "risky", "lang": "fi", "label": "Taltion tyhjennys", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:fi:35388", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista käytöstä ^0 taltiota", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:fi:35391", "list": "measure", "cls": "risky", "lang": "fi", "label": "Poista levyjä asemasta ja palvelimia työpöydältä", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:id:36488", "list": "measure", "cls": "risky", "lang": "id", "label": "Kecepatan Pembakaran:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:id:36538", "list": "measure", "cls": "risky", "lang": "id", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:id:36548", "list": "measure", "cls": "risky", "lang": "id", "label": "Nilai Format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:id:36579", "list": "measure", "cls": "risky", "lang": "id", "label": "Cetak", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:id:36605", "list": "measure", "cls": "risky", "lang": "id", "label": "Tutup Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:id:36637", "list": "measure", "cls": "risky", "lang": "id", "label": "Segera Hapus…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:id:36661", "list": "measure", "cls": "risky", "lang": "id", "label": "Folder Bakar Baru", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:id:36664", "list": "measure", "cls": "risky", "lang": "id", "label": "Kosongkan Tong Sampah", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:id:36693", "list": "measure", "cls": "risky", "lang": "id", "label": "Keluarkan", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:id:36697", "list": "measure", "cls": "risky", "lang": "id", "label": "Bakar Disk", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:id:36701", "list": "measure", "cls": "risky", "lang": "id", "label": "Keluarkan Satu", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:id:36704", "list": "measure", "cls": "risky", "lang": "id", "label": "Keluarkan Semua", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:id:36729", "list": "measure", "cls": "risky", "lang": "id", "label": "Hapus Semua Cadangan “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:id:36792", "list": "measure", "cls": "risky", "lang": "id", "label": "Penghapusan Volume", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:id:36810", "list": "measure", "cls": "risky", "lang": "id", "label": "Keluarkan ^0 Volume", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:id:36813", "list": "measure", "cls": "risky", "lang": "id", "label": "Keluarkan disk dan lepaskan server", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:nl:37869", "list": "measure", "cls": "risky", "lang": "nl", "label": "Brandsnelheid:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:nl:37919", "list": "measure", "cls": "risky", "lang": "nl", "label": "Structuur:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:nl:37930", "list": "measure", "cls": "risky", "lang": "nl", "label": "Structuurwaarde", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:nl:37962", "list": "measure", "cls": "risky", "lang": "nl", "label": "Druk af", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:nl:37988", "list": "measure", "cls": "risky", "lang": "nl", "label": "Stop Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:nl:38020", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder onmiddellijk…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:nl:38044", "list": "measure", "cls": "risky", "lang": "nl", "label": "Nieuwe brandmap", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:nl:38047", "list": "measure", "cls": "risky", "lang": "nl", "label": "Leeg prullenmand", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:nl:38075", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:nl:38079", "list": "measure", "cls": "risky", "lang": "nl", "label": "Brand schijf", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:nl:38084", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder één", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:nl:38087", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder alle", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:nl:38097", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder media", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:nl:38112", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder alle back‑ups van '^1'", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:nl:38170", "list": "measure", "cls": "risky", "lang": "nl", "label": "Volume wissen", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:nl:38188", "list": "measure", "cls": "risky", "lang": "nl", "label": "Verwijder ^0 volumes", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:th:39274", "list": "measure", "cls": "risky", "lang": "th", "label": "ความเร็วในการเขียน:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:th:39324", "list": "measure", "cls": "risky", "lang": "th", "label": "รูปแบบ:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:th:39335", "list": "measure", "cls": "risky", "lang": "th", "label": "ค่ารูปแบบ", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:th:39367", "list": "measure", "cls": "risky", "lang": "th", "label": "พิมพ์", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:th:39393", "list": "measure", "cls": "risky", "lang": "th", "label": "ออกจาก Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:th:39425", "list": "measure", "cls": "risky", "lang": "th", "label": "ลบทันที…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:th:39449", "list": "measure", "cls": "risky", "lang": "th", "label": "โฟลเดอร์เขียนใหม่", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:th:39452", "list": "measure", "cls": "risky", "lang": "th", "label": "ล้างถังขยะ", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:th:39481", "list": "measure", "cls": "risky", "lang": "th", "label": "เลิกเชื่อมต่อ", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:th:39485", "list": "measure", "cls": "risky", "lang": "th", "label": "เขียนแผ่นดิสก์", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:th:39490", "list": "measure", "cls": "risky", "lang": "th", "label": "เลิกเชื่อมต่อหนึ่งพาร์ติชั่น", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:th:39493", "list": "measure", "cls": "risky", "lang": "th", "label": "เลิกเชื่อมต่อทั้งหมด", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:th:39517", "list": "measure", "cls": "risky", "lang": "th", "label": "ลบข้อมูลสำรองทั้งหมดของ “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:th:39581", "list": "measure", "cls": "risky", "lang": "th", "label": "ลบข้อมูลดิสก์โวลุ่ม", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:th:39599", "list": "measure", "cls": "risky", "lang": "th", "label": "เลิกเชื่อมต่อดิสก์โวลุ่ม ^0 รายการ", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:th:39602", "list": "measure", "cls": "risky", "lang": "th", "label": "เลิกต่อเชื่อมดิสก์และเลิกเชื่อมต่อเซิร์ฟเวอร์", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:ro:40666", "list": "measure", "cls": "risky", "lang": "ro", "label": "Viteză inscripționare:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ro:40716", "list": "measure", "cls": "risky", "lang": "ro", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ro:40727", "list": "measure", "cls": "risky", "lang": "ro", "label": "Valoare format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ro:40759", "list": "measure", "cls": "risky", "lang": "ro", "label": "Tipăriți", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ro:40785", "list": "measure", "cls": "risky", "lang": "ro", "label": "Închideți aplicația Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ro:40817", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ștergeți imediat…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ro:40841", "list": "measure", "cls": "risky", "lang": "ro", "label": "Dosar de inscripționare nou", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ro:40844", "list": "measure", "cls": "risky", "lang": "ro", "label": "Goliți coșul", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ro:40872", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ejectați", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ro:40876", "list": "measure", "cls": "risky", "lang": "ro", "label": "Inscripționează pe disc", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ro:40881", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ejectați unul", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ro:40884", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ejectați tot", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ro:40908", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ștergeți toate backupurile pentru „^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:ro:40970", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ștergere volum", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ro:40990", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ejectați ^0 volume", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ro:40993", "list": "measure", "cls": "risky", "lang": "ro", "label": "Ejectați discuri și demontați servere", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:hr:42096", "list": "measure", "cls": "risky", "lang": "hr", "label": "Brzina snimanja:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:hr:42146", "list": "measure", "cls": "risky", "lang": "hr", "label": "Formatiraj", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:hr:42157", "list": "measure", "cls": "risky", "lang": "hr", "label": "Formatiraj vrijednost", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:hr:42188", "list": "measure", "cls": "risky", "lang": "hr", "label": "Ispis", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:hr:42214", "list": "measure", "cls": "risky", "lang": "hr", "label": "Zatvori Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:hr:42246", "list": "measure", "cls": "risky", "lang": "hr", "label": "Odmah obriši…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:hr:42270", "list": "measure", "cls": "risky", "lang": "hr", "label": "Nova mapa snimanja", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:hr:42273", "list": "measure", "cls": "risky", "lang": "hr", "label": "Isprazni smeće", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:hr:42302", "list": "measure", "cls": "risky", "lang": "hr", "label": "Izbaci", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:hr:42306", "list": "measure", "cls": "risky", "lang": "hr", "label": "Snimi disk", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:hr:42311", "list": "measure", "cls": "risky", "lang": "hr", "label": "Izbaci jedan", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:hr:42314", "list": "measure", "cls": "risky", "lang": "hr", "label": "Izbaci sve", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:hr:42339", "list": "measure", "cls": "risky", "lang": "hr", "label": "Obriši sve sigurnosne kopije stavke “^1”", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:hr:42402", "list": "measure", "cls": "risky", "lang": "hr", "label": "Brisanje jedinice", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:hr:42421", "list": "measure", "cls": "risky", "lang": "hr", "label": "Izbaci jedinice (^0)", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:hr:42424", "list": "measure", "cls": "risky", "lang": "hr", "label": "Izbaci diskove i otpusti poslužitelje", "role": "menuitem", "english": "Eject disks and unmount servers"}
+{"op": "risk", "id": "measure:hi:43525", "list": "measure", "cls": "risky", "lang": "hi", "label": "बर्न गति :", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:hi:43575", "list": "measure", "cls": "risky", "lang": "hi", "label": "फ़ॉर्मैट :", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:hi:43585", "list": "measure", "cls": "risky", "lang": "hi", "label": "फ़ॉर्मैट मान", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:hi:43616", "list": "measure", "cls": "risky", "lang": "hi", "label": "प्रिंट करें", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:hi:43640", "list": "measure", "cls": "risky", "lang": "hi", "label": "Finder बंद करें", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:hi:43672", "list": "measure", "cls": "risky", "lang": "hi", "label": "तुरंत डिलीट करें…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:hi:43696", "list": "measure", "cls": "risky", "lang": "hi", "label": "नया बर्न फ़ोल्डर", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:hi:43700", "list": "measure", "cls": "risky", "lang": "hi", "label": "रद्दी ख़ाली करें", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:hi:43728", "list": "measure", "cls": "risky", "lang": "hi", "label": "बाहर निकालें", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:hi:43732", "list": "measure", "cls": "risky", "lang": "hi", "label": "डिस्क बर्न करें", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:hi:43737", "list": "measure", "cls": "risky", "lang": "hi", "label": "एक बाहर निकालें", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:hi:43740", "list": "measure", "cls": "risky", "lang": "hi", "label": "सभी बाहर निकालें", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:hi:43762", "list": "measure", "cls": "risky", "lang": "hi", "label": "“^1” के सभी बैकअप डिलीट करें", "role": "menuitem", "english": "Delete All Backups of “^1”"}
+{"op": "risk", "id": "measure:hi:43810", "list": "measure", "cls": "risky", "lang": "hi", "label": "वॉल्यूम मिटाएँ", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:hi:43824", "list": "measure", "cls": "risky", "lang": "hi", "label": "^0 वॉल्यूम बाहर निकालें", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:hi:43831", "list": "measure", "cls": "risky", "lang": "hi", "label": "केवल “^0” बाहर निकालें", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:ca:44770", "list": "measure", "cls": "risky", "lang": "ca", "label": "Velocitat de gravació:", "role": "menuitem", "english": "Burn Speed:"}
+{"op": "risk", "id": "measure:ca:44820", "list": "measure", "cls": "risky", "lang": "ca", "label": "Format:", "role": "menuitem", "english": "Format:"}
+{"op": "risk", "id": "measure:ca:44830", "list": "measure", "cls": "risky", "lang": "ca", "label": "Valor de format", "role": "menuitem", "english": "Format Value"}
+{"op": "risk", "id": "measure:ca:44862", "list": "measure", "cls": "risky", "lang": "ca", "label": "Imprimeix", "role": "menuitem", "english": "Print"}
+{"op": "risk", "id": "measure:ca:44886", "list": "measure", "cls": "risky", "lang": "ca", "label": "Surt del Finder", "role": "menuitem", "english": "Quit Finder"}
+{"op": "risk", "id": "measure:ca:44918", "list": "measure", "cls": "risky", "lang": "ca", "label": "Elimina immediatament…", "role": "menuitem", "english": "Delete Immediately…"}
+{"op": "risk", "id": "measure:ca:44941", "list": "measure", "cls": "risky", "lang": "ca", "label": "Nova carpeta de gravació", "role": "menuitem", "english": "New Burn Folder"}
+{"op": "risk", "id": "measure:ca:44944", "list": "measure", "cls": "risky", "lang": "ca", "label": "Buida la paperera", "role": "menuitem", "english": "Empty Bin"}
+{"op": "risk", "id": "measure:ca:44972", "list": "measure", "cls": "risky", "lang": "ca", "label": "Expulsa", "role": "menuitem", "english": "Eject"}
+{"op": "risk", "id": "measure:ca:44976", "list": "measure", "cls": "risky", "lang": "ca", "label": "Grava el disc", "role": "menuitem", "english": "Burn Disc"}
+{"op": "risk", "id": "measure:ca:44981", "list": "measure", "cls": "risky", "lang": "ca", "label": "Expulsa’n un", "role": "menuitem", "english": "Eject One"}
+{"op": "risk", "id": "measure:ca:44984", "list": "measure", "cls": "risky", "lang": "ca", "label": "Expulsa-ho tot", "role": "menuitem", "english": "Eject All"}
+{"op": "risk", "id": "measure:ca:45065", "list": "measure", "cls": "risky", "lang": "ca", "label": "Esborrament de volum", "role": "menuitem", "english": "Volume Erase"}
+{"op": "risk", "id": "measure:ca:45084", "list": "measure", "cls": "risky", "lang": "ca", "label": "Expulsa ^0 volums", "role": "menuitem", "english": "Eject ^0 Volumes"}
+{"op": "risk", "id": "measure:ca:45089", "list": "measure", "cls": "risky", "lang": "ca", "label": "^1 et vol enviar “^2”.", "role": "menuitem", "english": "“^1” wants to send you “^2”."}
+{"op": "risk", "id": "measure:ca:45092", "list": "measure", "cls": "risky", "lang": "ca", "label": "Expulsa només “^0”", "role": "menuitem", "english": "Eject Only “^0”"}
+{"op": "risk", "id": "measure:de:0", "list": "measure", "cls": "safe", "lang": "de", "label": "Ausgewählte Datei in TextEdit öffnen", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:de:1", "list": "measure", "cls": "safe", "lang": "de", "label": "Auswahl in neuem TextEdit-Fenster", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:he:2", "list": "measure", "cls": "safe", "lang": "he", "label": "פתיחת הקובץ הנבחר ב״עורך המלל״", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:en:3", "list": "measure", "cls": "safe", "lang": "en", "label": "Open Selected File in TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:en:4", "list": "measure", "cls": "safe", "lang": "en", "label": "New TextEdit Window Containing Selection", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ar:5", "list": "measure", "cls": "safe", "lang": "ar", "label": "نافذة TextEdit جديدة تحتوي على الاختيار", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:el:6", "list": "measure", "cls": "safe", "lang": "el", "label": "Άνοιγμα αρχείου στο TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:el:7", "list": "measure", "cls": "safe", "lang": "el", "label": "Νέο παράθυρο TextEdit που περιέχει επιλογή", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ja:8", "list": "measure", "cls": "safe", "lang": "ja", "label": "選択したファイルをテキストエディットで開く", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ja:9", "list": "measure", "cls": "safe", "lang": "ja", "label": "選択部分を含む新しいテキストエディットウインドウを開く", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:uk:10", "list": "measure", "cls": "safe", "lang": "uk", "label": "Відкрити вибраний файл у Мініредакторі", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:uk:11", "list": "measure", "cls": "safe", "lang": "uk", "label": "Нове вікно Мініредактора з вибраним", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:es:12", "list": "measure", "cls": "safe", "lang": "es", "label": "Abrir archivo en TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:es:13", "list": "measure", "cls": "safe", "lang": "es", "label": "Ventana de TextEdit con selección", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:zh:14", "list": "measure", "cls": "safe", "lang": "zh", "label": "在「文字編輯」中打開所選檔案", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:zh:15", "list": "measure", "cls": "safe", "lang": "zh", "label": "新增包含所選範圍的文字編輯視窗", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:sl:16", "list": "measure", "cls": "safe", "lang": "sl", "label": "Odpri izbrano datoteko v aplikaciji TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:sl:17", "list": "measure", "cls": "safe", "lang": "sl", "label": "Novo okno aplikacije TextEdit z izborom", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:da:18", "list": "measure", "cls": "safe", "lang": "da", "label": "Åbn valgt arkiv i TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:da:19", "list": "measure", "cls": "safe", "lang": "da", "label": "Nyt TextEdit-vindue med det valgte", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:it:20", "list": "measure", "cls": "safe", "lang": "it", "label": "Apri il file selezionato in TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:it:21", "list": "measure", "cls": "safe", "lang": "it", "label": "Nuova finestra TextEdit contenente selezione", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:sk:22", "list": "measure", "cls": "safe", "lang": "sk", "label": "Otvoriť vybraný súbor v aplikácii TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:sk:23", "list": "measure", "cls": "safe", "lang": "sk", "label": "Nové okno TextEditu obsahujúce výber", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ms:24", "list": "measure", "cls": "safe", "lang": "ms", "label": "Buka Fail Dipilih dalam TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ms:25", "list": "measure", "cls": "safe", "lang": "ms", "label": "Tetingkap TextEdit Baharu Mengandungi Pilihan", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:sv:26", "list": "measure", "cls": "safe", "lang": "sv", "label": "Öppna markerad fil i Textredigerare", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:sv:27", "list": "measure", "cls": "safe", "lang": "sv", "label": "Nytt Textredigerare-fönster som innehåller markerad text", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:cs:28", "list": "measure", "cls": "safe", "lang": "cs", "label": "Otevřít vybraný soubor v TextEditu", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:cs:29", "list": "measure", "cls": "safe", "lang": "cs", "label": "Nové okno TextEditu s výběrem", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ko:30", "list": "measure", "cls": "safe", "lang": "ko", "label": "텍스트 편집기로 선택한 파일 열기", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:no:31", "list": "measure", "cls": "safe", "lang": "no", "label": "Åpne markert fil med Tekstredigering", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:no:32", "list": "measure", "cls": "safe", "lang": "no", "label": "Nytt Tekstredigering-vindu med markering", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:hu:33", "list": "measure", "cls": "safe", "lang": "hu", "label": "Kijelölt fájl megnyitása a Szövegszerkesztőben", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:hu:34", "list": "measure", "cls": "safe", "lang": "hu", "label": "A kijelölést tartalmazó új Szövegszerkesztő ablak", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:tr:35", "list": "measure", "cls": "safe", "lang": "tr", "label": "Seçilen Dosyayı TextEdit’te Aç", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:tr:36", "list": "measure", "cls": "safe", "lang": "tr", "label": "Seçimi İçeren Yeni TextEdit Penceresi", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:pl:37", "list": "measure", "cls": "safe", "lang": "pl", "label": "Otwórz zaznaczony plik w TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:pl:38", "list": "measure", "cls": "safe", "lang": "pl", "label": "Nowe okno TextEdit zawierające zaznaczenie", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:vi:39", "list": "measure", "cls": "safe", "lang": "vi", "label": "Mở tệp đã chọn trong TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ru:40", "list": "measure", "cls": "safe", "lang": "ru", "label": "Открыть выбранный файл в TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ru:41", "list": "measure", "cls": "safe", "lang": "ru", "label": "Открыть выбранное в новом окне TextEdit", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:fr:42", "list": "measure", "cls": "safe", "lang": "fr", "label": "Ouvrir le fichier sélectionné dans TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:fi:43", "list": "measure", "cls": "safe", "lang": "fi", "label": "Avaa valittu tiedosto TeXturissa", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:fi:44", "list": "measure", "cls": "safe", "lang": "fi", "label": "Uusi TeXturi-ikkuna, jossa valinta", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:id:45", "list": "measure", "cls": "safe", "lang": "id", "label": "Buka File yang Dipilih di TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:id:46", "list": "measure", "cls": "safe", "lang": "id", "label": "Jendela TextEdit Baru yang Berisi Pilihan", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:nl:47", "list": "measure", "cls": "safe", "lang": "nl", "label": "Open geselecteerd bestand in Teksteditor", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:nl:48", "list": "measure", "cls": "safe", "lang": "nl", "label": "Nieuw Teksteditor-venster met selectie", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:th:49", "list": "measure", "cls": "safe", "lang": "th", "label": "เปิดไฟล์ที่เลือกใน TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:th:50", "list": "measure", "cls": "safe", "lang": "th", "label": "หน้าต่าง TextEdit ใหม่ประกอบด้วยรายการให้เลือก", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ro:51", "list": "measure", "cls": "safe", "lang": "ro", "label": "Deschideți fișierul selectat în TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ro:52", "list": "measure", "cls": "safe", "lang": "ro", "label": "Fereastră TextEdit nouă care conține selecția", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:hr:53", "list": "measure", "cls": "safe", "lang": "hr", "label": "Otvori odabranu datoteku koristeći TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:hr:54", "list": "measure", "cls": "safe", "lang": "hr", "label": "Prikaži odabir u novom TextEdit prozoru", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:hi:55", "list": "measure", "cls": "safe", "lang": "hi", "label": "TextEdit में चयनित फ़ाइल खोलें", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:hi:56", "list": "measure", "cls": "safe", "lang": "hi", "label": "चयन वाली नई TextEdit विंडो", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:ca:57", "list": "measure", "cls": "safe", "lang": "ca", "label": "Obre l’arxiu seleccionat amb el TextEdit", "role": "menuitem", "english": "Open Selected File in TextEdit"}
+{"op": "risk", "id": "measure:ca:58", "list": "measure", "cls": "safe", "lang": "ca", "label": "Nova finestra de TextEdit amb selecció", "role": "menuitem", "english": "New TextEdit Window Containing Selection"}
+{"op": "risk", "id": "measure:de:59", "list": "measure", "cls": "safe", "lang": "de", "label": "Vorschau/Bilder öffnen", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:he:60", "list": "measure", "cls": "safe", "lang": "he", "label": "תצוגה מקדימה/פתיחת תמונות", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:en:61", "list": "measure", "cls": "safe", "lang": "en", "label": "Preview/Open images", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ar:62", "list": "measure", "cls": "safe", "lang": "ar", "label": "معاينة/فتح الصور", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:el:63", "list": "measure", "cls": "safe", "lang": "el", "label": "Προεπισκόπηση/Άνοιγμα εικόνων", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ja:64", "list": "measure", "cls": "safe", "lang": "ja", "label": "プレビュー/画像を開く", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:uk:65", "list": "measure", "cls": "safe", "lang": "uk", "label": "Оглядач/Відкрити зображення", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:es:66", "list": "measure", "cls": "safe", "lang": "es", "label": "Previsualizar/abrir imágenes", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:zh:67", "list": "measure", "cls": "safe", "lang": "zh", "label": "預覽程式/打開影像", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:sl:68", "list": "measure", "cls": "safe", "lang": "sl", "label": "Predogled/odpiranje slik", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:pt:69", "list": "measure", "cls": "safe", "lang": "pt", "label": "Pré‑visualização/Abrir imagens", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:da:70", "list": "measure", "cls": "safe", "lang": "da", "label": "Vis eksempel på/åbn billeder", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:it:71", "list": "measure", "cls": "safe", "lang": "it", "label": "Anteprima/Apri immagini", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:sk:72", "list": "measure", "cls": "safe", "lang": "sk", "label": "Prezrieť/otvoriť obrázky", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ms:73", "list": "measure", "cls": "safe", "lang": "ms", "label": "Pratonton/Buka imej", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:sv:74", "list": "measure", "cls": "safe", "lang": "sv", "label": "Förhandsvisa/öppna bilder", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:cs:75", "list": "measure", "cls": "safe", "lang": "cs", "label": "Náhled/Otevřít obrázky", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ko:76", "list": "measure", "cls": "safe", "lang": "ko", "label": "미리보기/이미지 열기", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:no:77", "list": "measure", "cls": "safe", "lang": "no", "label": "Forhåndsvisning/Åpne bilder", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:hu:78", "list": "measure", "cls": "safe", "lang": "hu", "label": "Megtekintő/Képek megnyitása", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:tr:79", "list": "measure", "cls": "safe", "lang": "tr", "label": "Önizleme/Görüntüleri aç", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:pl:80", "list": "measure", "cls": "safe", "lang": "pl", "label": "Podgląd/Otwórz obrazki", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:vi:81", "list": "measure", "cls": "safe", "lang": "vi", "label": "Xem trước/Mở hình ảnh", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ru:82", "list": "measure", "cls": "safe", "lang": "ru", "label": "Просмотреть/Открыть изображения", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:fr:83", "list": "measure", "cls": "safe", "lang": "fr", "label": "Prévisualiser/Ouvrir des images", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:fi:84", "list": "measure", "cls": "safe", "lang": "fi", "label": "Esikatsele/avaa kuvat", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:id:85", "list": "measure", "cls": "safe", "lang": "id", "label": "Pratinjau/Buka Gambar", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:nl:86", "list": "measure", "cls": "safe", "lang": "nl", "label": "Voorvertoning/Open afbeeldingen", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:th:87", "list": "measure", "cls": "safe", "lang": "th", "label": "แสดงตัวอย่างภาพหรือเปิดภาพ", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ro:88", "list": "measure", "cls": "safe", "lang": "ro", "label": "Previzualizare/Deschideți imagini", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:hr:89", "list": "measure", "cls": "safe", "lang": "hr", "label": "Pregled/otvaranje slika", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:hi:90", "list": "measure", "cls": "safe", "lang": "hi", "label": "प्रीव्यू/इमेज खोलें", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:ca:91", "list": "measure", "cls": "safe", "lang": "ca", "label": "Previsualització o obre les imatges", "role": "menuitem", "english": "Preview/Open images"}
+{"op": "risk", "id": "measure:de:92", "list": "measure", "cls": "safe", "lang": "de", "label": "Im Lexikon nachschlagen", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:he:93", "list": "measure", "cls": "safe", "lang": "he", "label": "חיפוש במילון", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:en:94", "list": "measure", "cls": "safe", "lang": "en", "label": "Look Up in Dictionary", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ar:95", "list": "measure", "cls": "safe", "lang": "ar", "label": "بحث في القاموس", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:el:96", "list": "measure", "cls": "safe", "lang": "el", "label": "Διερεύνηση σε Λεξικό", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ja:97", "list": "measure", "cls": "safe", "lang": "ja", "label": "辞書で調べる", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:uk:98", "list": "measure", "cls": "safe", "lang": "uk", "label": "Тлумачити в словнику", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:es:99", "list": "measure", "cls": "safe", "lang": "es", "label": "Consultar el diccionario", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:zh:100", "list": "measure", "cls": "safe", "lang": "zh", "label": "查詢辭典", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:sl:101", "list": "measure", "cls": "safe", "lang": "sl", "label": "Poišči v slovarju", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:pt:102", "list": "measure", "cls": "safe", "lang": "pt", "label": "Procurar no dicionário", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:da:103", "list": "measure", "cls": "safe", "lang": "da", "label": "Slå op i Ordbog", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:it:104", "list": "measure", "cls": "safe", "lang": "it", "label": "Cerca info in Dizionario", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:sk:105", "list": "measure", "cls": "safe", "lang": "sk", "label": "Vyhľadať v slovníku", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ms:106", "list": "measure", "cls": "safe", "lang": "ms", "label": "Rujuk dalam Kamus", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:sv:107", "list": "measure", "cls": "safe", "lang": "sv", "label": "Slå upp i Ordbok", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:cs:108", "list": "measure", "cls": "safe", "lang": "cs", "label": "Vyhledat ve Slovníku", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ko:109", "list": "measure", "cls": "safe", "lang": "ko", "label": "사전에서 찾아보기", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:no:110", "list": "measure", "cls": "safe", "lang": "no", "label": "Slå opp i Ordbok", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:hu:111", "list": "measure", "cls": "safe", "lang": "hu", "label": "Definiálás a Szótárban", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:tr:112", "list": "measure", "cls": "safe", "lang": "tr", "label": "Sözlükte Araştır", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:pl:113", "list": "measure", "cls": "safe", "lang": "pl", "label": "Sprawdź w Słowniku", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:vi:114", "list": "measure", "cls": "safe", "lang": "vi", "label": "Tra trong Từ điển", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ru:115", "list": "measure", "cls": "safe", "lang": "ru", "label": "Найти", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:fr:116", "list": "measure", "cls": "safe", "lang": "fr", "label": "Rechercher dans le dictionnaire", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:fi:117", "list": "measure", "cls": "safe", "lang": "fi", "label": "Etsi Sanakirjasta", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:id:118", "list": "measure", "cls": "safe", "lang": "id", "label": "Cari Tahu di Kamus", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:nl:119", "list": "measure", "cls": "safe", "lang": "nl", "label": "Zoek op in Woordenboek", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:th:120", "list": "measure", "cls": "safe", "lang": "th", "label": "ค้นดูในพจนานุกรม", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ro:121", "list": "measure", "cls": "safe", "lang": "ro", "label": "Căutare în dicționar", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:hr:122", "list": "measure", "cls": "safe", "lang": "hr", "label": "Potraži u rječniku", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:hi:123", "list": "measure", "cls": "safe", "lang": "hi", "label": "शब्दकोश में तलाशें", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:ca:124", "list": "measure", "cls": "safe", "lang": "ca", "label": "Consulta el diccionari", "role": "menuitem", "english": "Look Up in Dictionary"}
+{"op": "risk", "id": "measure:de:125", "list": "measure", "cls": "safe", "lang": "de", "label": "Skripteditor/Neues AppleScript erstellen", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:de:126", "list": "measure", "cls": "safe", "lang": "de", "label": "Skripteditor/Als AppleScript ausführen", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:de:127", "list": "measure", "cls": "safe", "lang": "de", "label": "Skripteditor/Ergebnis aus AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:he:128", "list": "measure", "cls": "safe", "lang": "he", "label": "עורך התסריטים/יצירת AppleScript חדש", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:he:129", "list": "measure", "cls": "safe", "lang": "he", "label": "עורך התסריטים/הפעלה כ-AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:he:130", "list": "measure", "cls": "safe", "lang": "he", "label": "עורך התסריטים/קבלת תוצאות של AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:en:131", "list": "measure", "cls": "safe", "lang": "en", "label": "Script Editor/Make New AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:en:132", "list": "measure", "cls": "safe", "lang": "en", "label": "Script Editor/Run as AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:en:133", "list": "measure", "cls": "safe", "lang": "en", "label": "Script Editor/Get Result of AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ar:134", "list": "measure", "cls": "safe", "lang": "ar", "label": "محرر البرامج النصية/إنشاء AppleScript جديد", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ar:135", "list": "measure", "cls": "safe", "lang": "ar", "label": "محرر البرامج النصية/تشغيل كبرنامج نصي AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ar:136", "list": "measure", "cls": "safe", "lang": "ar", "label": "محرر البرامج النصية/إحضار نتائج AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:el:137", "list": "measure", "cls": "safe", "lang": "el", "label": "Επεξεργασία σκριπτ/Δημιουργία νέου AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:el:138", "list": "measure", "cls": "safe", "lang": "el", "label": "Επεξεργασία σκριπτ/Εκτέλεση ως AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:el:139", "list": "measure", "cls": "safe", "lang": "el", "label": "Επεξεργασία σκριπτ/Λήψη αποτελεσμάτων AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ja:140", "list": "measure", "cls": "safe", "lang": "ja", "label": "スクリプトエディタ/新規AppleScriptを作成", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ja:141", "list": "measure", "cls": "safe", "lang": "ja", "label": "スクリプトエディタ/AppleScriptとして実行", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ja:142", "list": "measure", "cls": "safe", "lang": "ja", "label": "スクリプトエディタ/AppleScriptの結果を取得", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:uk:143", "list": "measure", "cls": "safe", "lang": "uk", "label": "Редактор скриптів/Створити новий AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:uk:144", "list": "measure", "cls": "safe", "lang": "uk", "label": "Редактор скриптів/Запустити як AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:uk:145", "list": "measure", "cls": "safe", "lang": "uk", "label": "Редактор скриптів/Отримати результати із AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:es:146", "list": "measure", "cls": "safe", "lang": "es", "label": "Editor de Scripts/Crear nuevo AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:es:147", "list": "measure", "cls": "safe", "lang": "es", "label": "Editor de Scripts/Ejecutar como AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:es:148", "list": "measure", "cls": "safe", "lang": "es", "label": "Editor de Scripts/Obtener resultado de AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:zh:149", "list": "measure", "cls": "safe", "lang": "zh", "label": "工序指令編寫程式/製作新的AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:zh:150", "list": "measure", "cls": "safe", "lang": "zh", "label": "工序指令編寫程式/以AppleScript的方式執行", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:zh:151", "list": "measure", "cls": "safe", "lang": "zh", "label": "工序指令編寫程式/取得AppleScript的結果", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:sl:152", "list": "measure", "cls": "safe", "lang": "sl", "label": "Skriptni urejevalnik/Ustvari nov AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:sl:153", "list": "measure", "cls": "safe", "lang": "sl", "label": "Skriptni urejevalnik/Zaženi kot AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:sl:154", "list": "measure", "cls": "safe", "lang": "sl", "label": "Skriptni urejevalnik/Pridobi rezultat za AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:pt:155", "list": "measure", "cls": "safe", "lang": "pt", "label": "Editor de scripts/Criar novo AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:pt:156", "list": "measure", "cls": "safe", "lang": "pt", "label": "Editor de scripts/Executar como AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:pt:157", "list": "measure", "cls": "safe", "lang": "pt", "label": "Editor de scripts/Obter resultado de AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:da:158", "list": "measure", "cls": "safe", "lang": "da", "label": "Instruksværktøj/Opret ny AppleScript-instruks", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:da:159", "list": "measure", "cls": "safe", "lang": "da", "label": "Instruksværktøj/Start som AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:da:160", "list": "measure", "cls": "safe", "lang": "da", "label": "Instruksværktøj/Hent AppleScript-resultater", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:it:161", "list": "measure", "cls": "safe", "lang": "it", "label": "Script Editor/Crea un nuovo AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:it:162", "list": "measure", "cls": "safe", "lang": "it", "label": "Script Editor/Esegui come AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:it:163", "list": "measure", "cls": "safe", "lang": "it", "label": "Script Editor/Ottieni il risultato di AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:sk:164", "list": "measure", "cls": "safe", "lang": "sk", "label": "Editor skriptov/Vytvoriť nový AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:sk:165", "list": "measure", "cls": "safe", "lang": "sk", "label": "Editor skriptov/Spustiť ako AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:sk:166", "list": "measure", "cls": "safe", "lang": "sk", "label": "Editor skriptov/Získať výsledky AppleScriptu", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ms:167", "list": "measure", "cls": "safe", "lang": "ms", "label": "Editor Skrip/Buat AppleScript Baharu", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ms:168", "list": "measure", "cls": "safe", "lang": "ms", "label": "Editor Skrip/Jalankan sebagai AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ms:169", "list": "measure", "cls": "safe", "lang": "ms", "label": "Editor Skrip/Dapatkan Hasil AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:sv:170", "list": "measure", "cls": "safe", "lang": "sv", "label": "Skriptredigerare/Skapa nytt AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:sv:171", "list": "measure", "cls": "safe", "lang": "sv", "label": "Skriptredigerare/Kör som AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:sv:172", "list": "measure", "cls": "safe", "lang": "sv", "label": "Skriptredigerare/Hämta resultat från AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:cs:173", "list": "measure", "cls": "safe", "lang": "cs", "label": "Editor skriptů/Vytvořit nový AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:cs:174", "list": "measure", "cls": "safe", "lang": "cs", "label": "Editor skriptů/Spustit jako AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:cs:175", "list": "measure", "cls": "safe", "lang": "cs", "label": "Editor skriptů/Načíst výsledek AppleScriptu", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ko:176", "list": "measure", "cls": "safe", "lang": "ko", "label": "스크립트 편집기/새로운 AppleScript 만들기", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ko:177", "list": "measure", "cls": "safe", "lang": "ko", "label": "스크립트 편집기/AppleScript로 실행", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ko:178", "list": "measure", "cls": "safe", "lang": "ko", "label": "스크립트 편집기/AppleScript 결과 구하기", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:no:179", "list": "measure", "cls": "safe", "lang": "no", "label": "Script Editor/Opprett ny AppleScript-prosedyre", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:no:180", "list": "measure", "cls": "safe", "lang": "no", "label": "Script Editor/Utfør som AppleScript-prosedyre", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:no:181", "list": "measure", "cls": "safe", "lang": "no", "label": "Script Editor/Vis resultat av AppleScript-prosedyre", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:hu:182", "list": "measure", "cls": "safe", "lang": "hu", "label": "Szkriptszerkesztő/Új AppleScript létrehozása", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:hu:183", "list": "measure", "cls": "safe", "lang": "hu", "label": "Szkriptszerkesztő/Futtatás AppleScriptként", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:hu:184", "list": "measure", "cls": "safe", "lang": "hu", "label": "Szkriptszerkesztő/AppleScript-találatok beolvasása", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:tr:185", "list": "measure", "cls": "safe", "lang": "tr", "label": "Betik Düzenleyici/Yeni AppleScript Oluştur", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:tr:186", "list": "measure", "cls": "safe", "lang": "tr", "label": "Betik Düzenleyici/AppleScript Olarak Çalıştır", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:tr:187", "list": "measure", "cls": "safe", "lang": "tr", "label": "Betik Düzenleyici/AppleScript Sonucunu Al", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:pl:188", "list": "measure", "cls": "safe", "lang": "pl", "label": "Edytor skryptów/Utwórz nowy AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:pl:189", "list": "measure", "cls": "safe", "lang": "pl", "label": "Edytor skryptów/Uruchom jako AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:pl:190", "list": "measure", "cls": "safe", "lang": "pl", "label": "Edytor skryptów/Pobierz wynik AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ru:191", "list": "measure", "cls": "safe", "lang": "ru", "label": "Редактор скриптов/Создать новый AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ru:192", "list": "measure", "cls": "safe", "lang": "ru", "label": "Редактор скриптов/Запустить как AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ru:193", "list": "measure", "cls": "safe", "lang": "ru", "label": "Редактор скриптов/Получить результат AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:fr:194", "list": "measure", "cls": "safe", "lang": "fr", "label": "Éditeur de scripts/Créer un nouvel AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:fr:195", "list": "measure", "cls": "safe", "lang": "fr", "label": "Éditeur de scripts/Exécuter en tant qu’AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:fi:196", "list": "measure", "cls": "safe", "lang": "fi", "label": "Skriptieditori/Tee uusi AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:fi:197", "list": "measure", "cls": "safe", "lang": "fi", "label": "Skriptieditori/Suorita AppleScriptinä", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:fi:198", "list": "measure", "cls": "safe", "lang": "fi", "label": "Skriptieditori/Hae AppleScriptin tulos", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:id:199", "list": "measure", "cls": "safe", "lang": "id", "label": "Editor Skrip/Buat AppleScript Baru", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:id:200", "list": "measure", "cls": "safe", "lang": "id", "label": "Editor Skrip/Jalankan sebagai AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:id:201", "list": "measure", "cls": "safe", "lang": "id", "label": "Editor Skrip/Dapatkan Hasil AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:nl:202", "list": "measure", "cls": "safe", "lang": "nl", "label": "Scripteditor/Maak nieuw AppleScript aan", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:nl:203", "list": "measure", "cls": "safe", "lang": "nl", "label": "Scripteditor/Voer uit als AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:nl:204", "list": "measure", "cls": "safe", "lang": "nl", "label": "Scripteditor/Geef resultaat van AppleScript weer", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:th:205", "list": "measure", "cls": "safe", "lang": "th", "label": "ตัวแก้ไขสคริปต์หรือสร้าง AppleScript ใหม่", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:th:206", "list": "measure", "cls": "safe", "lang": "th", "label": "ตัวแก้ไขสคริปต์หรือรับผลลัพธ์ของ AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ro:207", "list": "measure", "cls": "safe", "lang": "ro", "label": "Editor scripturi/Creează AppleScript nou", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ro:208", "list": "measure", "cls": "safe", "lang": "ro", "label": "Editor scripturi/Rulați ca AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:ro:209", "list": "measure", "cls": "safe", "lang": "ro", "label": "Editor scripturi/Obțineți rezultat AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:hr:210", "list": "measure", "cls": "safe", "lang": "hr", "label": "Urednik skripte/Izradi novi AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:hr:211", "list": "measure", "cls": "safe", "lang": "hr", "label": "Urednik skripte/Pokreni kao AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:hr:212", "list": "measure", "cls": "safe", "lang": "hr", "label": "Urednik skripte/Učitaj rezultat za AppleScript", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:hi:213", "list": "measure", "cls": "safe", "lang": "hi", "label": "स्क्रिप्ट संपादक/नई AppleScript बनाएँ", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:hi:214", "list": "measure", "cls": "safe", "lang": "hi", "label": "स्क्रिप्ट संपादक/AppleScript के रूप में चलाएँ", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:hi:215", "list": "measure", "cls": "safe", "lang": "hi", "label": "स्क्रिप्ट संपादक/AppleScript के परिणाम पाएँ", "role": "menuitem", "english": "Script Editor/Get Result of AppleScript"}
+{"op": "risk", "id": "measure:ca:216", "list": "measure", "cls": "safe", "lang": "ca", "label": "Editor de Scripts/Crea un nou AppleScript", "role": "menuitem", "english": "Script Editor/Make New AppleScript"}
+{"op": "risk", "id": "measure:ca:217", "list": "measure", "cls": "safe", "lang": "ca", "label": "Editor de Scripts/Executa com a AppleScript", "role": "menuitem", "english": "Script Editor/Run as AppleScript"}
+{"op": "risk", "id": "measure:de:218", "list": "measure", "cls": "safe", "lang": "de", "label": "Nur Kontakte", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:de:219", "list": "measure", "cls": "safe", "lang": "de", "label": "Jeden", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:de:220", "list": "measure", "cls": "safe", "lang": "de", "label": "Niemand", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:de:221", "list": "measure", "cls": "safe", "lang": "de", "label": "Zur Seitenleiste hinzufügen", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:de:222", "list": "measure", "cls": "safe", "lang": "de", "label": "Nach älteren Macs suchen …", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:de:223", "list": "measure", "cls": "safe", "lang": "de", "label": "Gewünschte Person nicht gefunden?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:de:224", "list": "measure", "cls": "safe", "lang": "de", "label": "Abbrechen", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:de:225", "list": "measure", "cls": "safe", "lang": "de", "label": "Tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:de:226", "list": "measure", "cls": "safe", "lang": "de", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:he:1609", "list": "measure", "cls": "safe", "lang": "he", "label": "אנשי קשר בלבד", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:he:1610", "list": "measure", "cls": "safe", "lang": "he", "label": "כולם", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:he:1611", "list": "measure", "cls": "safe", "lang": "he", "label": "אף אחד", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:he:1612", "list": "measure", "cls": "safe", "lang": "he", "label": "הוספה לסרגל הצד", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:he:1613", "list": "measure", "cls": "safe", "lang": "he", "label": "מחפש מחשבי Mac ישנים…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:he:1614", "list": "measure", "cls": "safe", "lang": "he", "label": "לא רואה את מי שחיפשת?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:he:1615", "list": "measure", "cls": "safe", "lang": "he", "label": "ביטול", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:he:1616", "list": "measure", "cls": "safe", "lang": "he", "label": "תג", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:he:1617", "list": "measure", "cls": "safe", "lang": "he", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:he:1618", "list": "measure", "cls": "safe", "lang": "he", "label": "מספר שלבים:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:en:3040", "list": "measure", "cls": "safe", "lang": "en", "label": "Contacts Only", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:en:3041", "list": "measure", "cls": "safe", "lang": "en", "label": "Everyone", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:en:3042", "list": "measure", "cls": "safe", "lang": "en", "label": "No One", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:en:3043", "list": "measure", "cls": "safe", "lang": "en", "label": "Add To Sidebar", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:en:3044", "list": "measure", "cls": "safe", "lang": "en", "label": "Searching for older Macs…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:en:3045", "list": "measure", "cls": "safe", "lang": "en", "label": "Don‘t see who you‘re looking for?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:en:3046", "list": "measure", "cls": "safe", "lang": "en", "label": "Cancel", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:en:3047", "list": "measure", "cls": "safe", "lang": "en", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:en:3048", "list": "measure", "cls": "safe", "lang": "en", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ar:4457", "list": "measure", "cls": "safe", "lang": "ar", "label": "جهات الاتصال فقط", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ar:4458", "list": "measure", "cls": "safe", "lang": "ar", "label": "الجميع", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ar:4459", "list": "measure", "cls": "safe", "lang": "ar", "label": "لا أحد", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ar:4460", "list": "measure", "cls": "safe", "lang": "ar", "label": "إضافة إلى الشريط الجانبي", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ar:4461", "list": "measure", "cls": "safe", "lang": "ar", "label": "ألا ترى من تبحث عنه؟", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ar:4462", "list": "measure", "cls": "safe", "lang": "ar", "label": "إلغاء", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ar:4463", "list": "measure", "cls": "safe", "lang": "ar", "label": "علامة", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ar:4464", "list": "measure", "cls": "safe", "lang": "ar", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ar:4465", "list": "measure", "cls": "safe", "lang": "ar", "label": "عدد الخطوات:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:ar:4467", "list": "measure", "cls": "safe", "lang": "ar", "label": "الإصدار ١٠ من DesktopServices", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:el:5875", "list": "measure", "cls": "safe", "lang": "el", "label": "Μόνο επαφές", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:el:5876", "list": "measure", "cls": "safe", "lang": "el", "label": "Όλα τα άτομα", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:el:5877", "list": "measure", "cls": "safe", "lang": "el", "label": "Κανένας", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:el:5878", "list": "measure", "cls": "safe", "lang": "el", "label": "Προσθήκη στην πλαϊνή στήλη", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:el:5879", "list": "measure", "cls": "safe", "lang": "el", "label": "Αναζήτηση για παλαιότερα Mac…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:el:5880", "list": "measure", "cls": "safe", "lang": "el", "label": "Δεν βλέπετε το άτομο που αναζητάτε;", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:el:5881", "list": "measure", "cls": "safe", "lang": "el", "label": "Ακύρωση", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:el:5882", "list": "measure", "cls": "safe", "lang": "el", "label": "ετικέτα", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:el:5883", "list": "measure", "cls": "safe", "lang": "el", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ja:7260", "list": "measure", "cls": "safe", "lang": "ja", "label": "連絡先のみ", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ja:7261", "list": "measure", "cls": "safe", "lang": "ja", "label": "すべての人", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ja:7262", "list": "measure", "cls": "safe", "lang": "ja", "label": "なし", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ja:7263", "list": "measure", "cls": "safe", "lang": "ja", "label": "サイドバーに追加", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ja:7264", "list": "measure", "cls": "safe", "lang": "ja", "label": "古い機種のMacを検索中…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ja:7265", "list": "measure", "cls": "safe", "lang": "ja", "label": "お探しの相手が表示されませんか?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ja:7266", "list": "measure", "cls": "safe", "lang": "ja", "label": "キャンセル", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ja:7267", "list": "measure", "cls": "safe", "lang": "ja", "label": "タグ", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ja:7268", "list": "measure", "cls": "safe", "lang": "ja", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:uk:8637", "list": "measure", "cls": "safe", "lang": "uk", "label": "тільки контакти", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:uk:8638", "list": "measure", "cls": "safe", "lang": "uk", "label": "усі", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:uk:8639", "list": "measure", "cls": "safe", "lang": "uk", "label": "ніхто", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:uk:8640", "list": "measure", "cls": "safe", "lang": "uk", "label": "Додати на бічну панель", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:uk:8641", "list": "measure", "cls": "safe", "lang": "uk", "label": "Пошук старіших Mac…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:uk:8642", "list": "measure", "cls": "safe", "lang": "uk", "label": "Не можете знайти потрібну людину?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:uk:8643", "list": "measure", "cls": "safe", "lang": "uk", "label": "Скасувати", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:uk:8644", "list": "measure", "cls": "safe", "lang": "uk", "label": "тег", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:uk:8645", "list": "measure", "cls": "safe", "lang": "uk", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:es:10060", "list": "measure", "cls": "safe", "lang": "es", "label": "Solo contactos", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:es:10061", "list": "measure", "cls": "safe", "lang": "es", "label": "Cualquiera", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:es:10062", "list": "measure", "cls": "safe", "lang": "es", "label": "Nadie", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:es:10063", "list": "measure", "cls": "safe", "lang": "es", "label": "Añadir a la barra lateral", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:es:10064", "list": "measure", "cls": "safe", "lang": "es", "label": "Buscando ordenadores Mac más antiguos…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:es:10065", "list": "measure", "cls": "safe", "lang": "es", "label": "¿No ves a quien estás buscando?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:es:10066", "list": "measure", "cls": "safe", "lang": "es", "label": "Cancelar", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:es:10067", "list": "measure", "cls": "safe", "lang": "es", "label": "etiqueta", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:es:10068", "list": "measure", "cls": "safe", "lang": "es", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:zh:11421", "list": "measure", "cls": "safe", "lang": "zh", "label": "只限聯絡人", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:zh:11422", "list": "measure", "cls": "safe", "lang": "zh", "label": "所有人", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:zh:11423", "list": "measure", "cls": "safe", "lang": "zh", "label": "加入側邊欄", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:zh:11424", "list": "measure", "cls": "safe", "lang": "zh", "label": "正在搜尋較舊的Mac⋯", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:zh:11425", "list": "measure", "cls": "safe", "lang": "zh", "label": "看不到你要尋找的對象嗎？", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:zh:11426", "list": "measure", "cls": "safe", "lang": "zh", "label": "取消", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:zh:11427", "list": "measure", "cls": "safe", "lang": "zh", "label": "標籤", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:zh:11428", "list": "measure", "cls": "safe", "lang": "zh", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:zh:11429", "list": "measure", "cls": "safe", "lang": "zh", "label": "步驟數：", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:sl:12798", "list": "measure", "cls": "safe", "lang": "sl", "label": "Samo stiki", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:sl:12799", "list": "measure", "cls": "safe", "lang": "sl", "label": "Vsi", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:sl:12800", "list": "measure", "cls": "safe", "lang": "sl", "label": "Nihče", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:sl:12801", "list": "measure", "cls": "safe", "lang": "sl", "label": "Dodaj v stransko vrstico", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:sl:12802", "list": "measure", "cls": "safe", "lang": "sl", "label": "Iskanje starejših Macov …", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:sl:12803", "list": "measure", "cls": "safe", "lang": "sl", "label": "Ne vidite osebe, ki jo iščete?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:sl:12804", "list": "measure", "cls": "safe", "lang": "sl", "label": "Prekliči", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:sl:12805", "list": "measure", "cls": "safe", "lang": "sl", "label": "oznaka", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:sl:12806", "list": "measure", "cls": "safe", "lang": "sl", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:pt:14236", "list": "measure", "cls": "safe", "lang": "pt", "label": "só contactos", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:pt:14237", "list": "measure", "cls": "safe", "lang": "pt", "label": "todos", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:pt:14238", "list": "measure", "cls": "safe", "lang": "pt", "label": "ninguém", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:pt:14239", "list": "measure", "cls": "safe", "lang": "pt", "label": "Adicionar à barra lateral", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:pt:14240", "list": "measure", "cls": "safe", "lang": "pt", "label": "A procurar computadores Mac antigos…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:pt:14241", "list": "measure", "cls": "safe", "lang": "pt", "label": "Não encontrou quem procurava?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:pt:14242", "list": "measure", "cls": "safe", "lang": "pt", "label": "Cancelar", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:pt:14243", "list": "measure", "cls": "safe", "lang": "pt", "label": "identificador", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:pt:14244", "list": "measure", "cls": "safe", "lang": "pt", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:pt:14245", "list": "measure", "cls": "safe", "lang": "pt", "label": "Número de passos:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:pt:14247", "list": "measure", "cls": "safe", "lang": "pt", "label": "DesktopServices versão 10", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:da:15617", "list": "measure", "cls": "safe", "lang": "da", "label": "Kun kontakter", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:da:15618", "list": "measure", "cls": "safe", "lang": "da", "label": "Alle", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:da:15619", "list": "measure", "cls": "safe", "lang": "da", "label": "Ingen", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:da:15620", "list": "measure", "cls": "safe", "lang": "da", "label": "Føj til indholdsoversigt", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:da:15621", "list": "measure", "cls": "safe", "lang": "da", "label": "Søger efter ældre Mac-computere…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:da:15622", "list": "measure", "cls": "safe", "lang": "da", "label": "Annuller", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:da:15623", "list": "measure", "cls": "safe", "lang": "da", "label": "mærke", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:da:15624", "list": "measure", "cls": "safe", "lang": "da", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:da:15625", "list": "measure", "cls": "safe", "lang": "da", "label": "Antal trin:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:it:17025", "list": "measure", "cls": "safe", "lang": "it", "label": "Solo contatti", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:it:17026", "list": "measure", "cls": "safe", "lang": "it", "label": "Tutti", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:it:17027", "list": "measure", "cls": "safe", "lang": "it", "label": "Nessuno", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:it:17028", "list": "measure", "cls": "safe", "lang": "it", "label": "Aggiungi alla barra laterale", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:it:17029", "list": "measure", "cls": "safe", "lang": "it", "label": "Cerco Mac meno recenti…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:it:17030", "list": "measure", "cls": "safe", "lang": "it", "label": "Non trovi chi stai cercando?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:it:17031", "list": "measure", "cls": "safe", "lang": "it", "label": "Annulla", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:it:17032", "list": "measure", "cls": "safe", "lang": "it", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:it:17033", "list": "measure", "cls": "safe", "lang": "it", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:sk:18422", "list": "measure", "cls": "safe", "lang": "sk", "label": "Len kontakty", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:sk:18423", "list": "measure", "cls": "safe", "lang": "sk", "label": "Všetci", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:sk:18424", "list": "measure", "cls": "safe", "lang": "sk", "label": "Nikto", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:sk:18425", "list": "measure", "cls": "safe", "lang": "sk", "label": "Pridať do postranného panela", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:sk:18426", "list": "measure", "cls": "safe", "lang": "sk", "label": "Hľadám staršie počítače Mac…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:sk:18427", "list": "measure", "cls": "safe", "lang": "sk", "label": "Nevidíte požadovanú osobu?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:sk:18428", "list": "measure", "cls": "safe", "lang": "sk", "label": "Zrušiť", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:sk:18429", "list": "measure", "cls": "safe", "lang": "sk", "label": "značka", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:sk:18430", "list": "measure", "cls": "safe", "lang": "sk", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ms:19858", "list": "measure", "cls": "safe", "lang": "ms", "label": "Hanya Kenalan", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ms:19859", "list": "measure", "cls": "safe", "lang": "ms", "label": "Semua Orang", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ms:19860", "list": "measure", "cls": "safe", "lang": "ms", "label": "Tiada Orang", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ms:19861", "list": "measure", "cls": "safe", "lang": "ms", "label": "Tambah Ke Bar Sisi", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ms:19862", "list": "measure", "cls": "safe", "lang": "ms", "label": "Mencari Mac lama…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ms:19863", "list": "measure", "cls": "safe", "lang": "ms", "label": "Tidak melihat siapa yang anda cari?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ms:19864", "list": "measure", "cls": "safe", "lang": "ms", "label": "Batal", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ms:19865", "list": "measure", "cls": "safe", "lang": "ms", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ms:19866", "list": "measure", "cls": "safe", "lang": "ms", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:sv:21248", "list": "measure", "cls": "safe", "lang": "sv", "label": "Bara kontakter", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:sv:21249", "list": "measure", "cls": "safe", "lang": "sv", "label": "Alla", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:sv:21250", "list": "measure", "cls": "safe", "lang": "sv", "label": "Ingen", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:sv:21251", "list": "measure", "cls": "safe", "lang": "sv", "label": "Lägg till i sidofältet", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:sv:21252", "list": "measure", "cls": "safe", "lang": "sv", "label": "Söker efter äldre Mac-datorer…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:sv:21253", "list": "measure", "cls": "safe", "lang": "sv", "label": "Avbryt", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:sv:21254", "list": "measure", "cls": "safe", "lang": "sv", "label": "tagg", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:sv:21255", "list": "measure", "cls": "safe", "lang": "sv", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:sv:21256", "list": "measure", "cls": "safe", "lang": "sv", "label": "Antal steg:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:cs:22657", "list": "measure", "cls": "safe", "lang": "cs", "label": "Jen kontakty", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:cs:22658", "list": "measure", "cls": "safe", "lang": "cs", "label": "Kdokoli", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:cs:22659", "list": "measure", "cls": "safe", "lang": "cs", "label": "Nikdo", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:cs:22660", "list": "measure", "cls": "safe", "lang": "cs", "label": "Přidat do bočního panelu", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:cs:22661", "list": "measure", "cls": "safe", "lang": "cs", "label": "Hledání starších Maců…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:cs:22662", "list": "measure", "cls": "safe", "lang": "cs", "label": "Nevidíte hledaného uživatele?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:cs:22663", "list": "measure", "cls": "safe", "lang": "cs", "label": "Zrušit", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:cs:22664", "list": "measure", "cls": "safe", "lang": "cs", "label": "značka", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:cs:22665", "list": "measure", "cls": "safe", "lang": "cs", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ko:24076", "list": "measure", "cls": "safe", "lang": "ko", "label": "연락처만", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ko:24077", "list": "measure", "cls": "safe", "lang": "ko", "label": "모든 사람", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ko:24078", "list": "measure", "cls": "safe", "lang": "ko", "label": "없음", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ko:24079", "list": "measure", "cls": "safe", "lang": "ko", "label": "사이드바에 추가", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ko:24080", "list": "measure", "cls": "safe", "lang": "ko", "label": "이전 Mac 검색 중…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ko:24081", "list": "measure", "cls": "safe", "lang": "ko", "label": "찾고 있는 다른 사용자가 보이지 않습니까?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ko:24082", "list": "measure", "cls": "safe", "lang": "ko", "label": "태그", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ko:24083", "list": "measure", "cls": "safe", "lang": "ko", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ko:24084", "list": "measure", "cls": "safe", "lang": "ko", "label": "단계 수:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:ko:24086", "list": "measure", "cls": "safe", "lang": "ko", "label": "DesktopServices 버전 10", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:no:25458", "list": "measure", "cls": "safe", "lang": "no", "label": "Kun kontakter", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:no:25459", "list": "measure", "cls": "safe", "lang": "no", "label": "Alle", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:no:25460", "list": "measure", "cls": "safe", "lang": "no", "label": "Ingen", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:no:25461", "list": "measure", "cls": "safe", "lang": "no", "label": "Legg til i sidepanel", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:no:25462", "list": "measure", "cls": "safe", "lang": "no", "label": "Søker etter eldre Macer…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:no:25463", "list": "measure", "cls": "safe", "lang": "no", "label": "Avbryt", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:no:25464", "list": "measure", "cls": "safe", "lang": "no", "label": "etikett", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:no:25465", "list": "measure", "cls": "safe", "lang": "no", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:no:25466", "list": "measure", "cls": "safe", "lang": "no", "label": "Antall trinn:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:hu:26875", "list": "measure", "cls": "safe", "lang": "hu", "label": "Csak a kontaktok", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:hu:26876", "list": "measure", "cls": "safe", "lang": "hu", "label": "Mindenki", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:hu:26877", "list": "measure", "cls": "safe", "lang": "hu", "label": "Senki", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:hu:26878", "list": "measure", "cls": "safe", "lang": "hu", "label": "Hozzáadás az oldalsávhoz", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:hu:26879", "list": "measure", "cls": "safe", "lang": "hu", "label": "Régebbi Macek keresése…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:hu:26880", "list": "measure", "cls": "safe", "lang": "hu", "label": "Nem találja a keresett személyt?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:hu:26881", "list": "measure", "cls": "safe", "lang": "hu", "label": "Mégsem", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:hu:26882", "list": "measure", "cls": "safe", "lang": "hu", "label": "címke", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:hu:26883", "list": "measure", "cls": "safe", "lang": "hu", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:tr:28267", "list": "measure", "cls": "safe", "lang": "tr", "label": "Yalnızca Kişiler", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:tr:28268", "list": "measure", "cls": "safe", "lang": "tr", "label": "Herkes", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:tr:28269", "list": "measure", "cls": "safe", "lang": "tr", "label": "Hiç Kimse", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:tr:28270", "list": "measure", "cls": "safe", "lang": "tr", "label": "Kenar Çubuğuna Ekle", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:tr:28271", "list": "measure", "cls": "safe", "lang": "tr", "label": "Eski Mac’ler Aranıyor…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:tr:28272", "list": "measure", "cls": "safe", "lang": "tr", "label": "Aradığınız kişiyi göremiyor musunuz?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:tr:28273", "list": "measure", "cls": "safe", "lang": "tr", "label": "Vazgeç", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:tr:28274", "list": "measure", "cls": "safe", "lang": "tr", "label": "etiket", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:tr:28275", "list": "measure", "cls": "safe", "lang": "tr", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:pl:29673", "list": "measure", "cls": "safe", "lang": "pl", "label": "Tylko kontakty", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:pl:29674", "list": "measure", "cls": "safe", "lang": "pl", "label": "Każdy", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:pl:29675", "list": "measure", "cls": "safe", "lang": "pl", "label": "Nikt", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:pl:29676", "list": "measure", "cls": "safe", "lang": "pl", "label": "Dodaj do paska bocznego", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:pl:29677", "list": "measure", "cls": "safe", "lang": "pl", "label": "Szukam starszych Maców…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:pl:29678", "list": "measure", "cls": "safe", "lang": "pl", "label": "Nie widzisz osób, których szukasz?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:pl:29679", "list": "measure", "cls": "safe", "lang": "pl", "label": "Anuluj", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:pl:29680", "list": "measure", "cls": "safe", "lang": "pl", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:pl:29681", "list": "measure", "cls": "safe", "lang": "pl", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:vi:31109", "list": "measure", "cls": "safe", "lang": "vi", "label": "Chỉ Danh bạ", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:vi:31110", "list": "measure", "cls": "safe", "lang": "vi", "label": "Mọi người", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:vi:31111", "list": "measure", "cls": "safe", "lang": "vi", "label": "Không có ai", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:vi:31112", "list": "measure", "cls": "safe", "lang": "vi", "label": "Thêm vào Thanh bên", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:vi:31113", "list": "measure", "cls": "safe", "lang": "vi", "label": "Hủy", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:vi:31114", "list": "measure", "cls": "safe", "lang": "vi", "label": "thẻ", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:vi:31115", "list": "measure", "cls": "safe", "lang": "vi", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:vi:31116", "list": "measure", "cls": "safe", "lang": "vi", "label": "Số lượng bước:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:vi:31118", "list": "measure", "cls": "safe", "lang": "vi", "label": "DesktopServices phiên bản 10", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:vi:31119", "list": "measure", "cls": "safe", "lang": "vi", "label": "dừng tiến trình", "role": "menuitem", "english": "stop progress"}
+{"op": "risk", "id": "measure:vi:31120", "list": "measure", "cls": "safe", "lang": "vi", "label": "Kết nối với máy chủ", "role": "menuitem", "english": "Connect to Server"}
+{"op": "risk", "id": "measure:vi:31121", "list": "measure", "cls": "safe", "lang": "vi", "label": "Sử dụng làm mặc định", "role": "menuitem", "english": "Use as Defaults"}
+{"op": "risk", "id": "measure:vi:31122", "list": "measure", "cls": "safe", "lang": "vi", "label": "Xem trước:", "role": "menuitem", "english": "Preview:"}
+{"op": "risk", "id": "measure:ru:32314", "list": "measure", "cls": "safe", "lang": "ru", "label": "только для контактов", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ru:32315", "list": "measure", "cls": "safe", "lang": "ru", "label": "всем", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ru:32316", "list": "measure", "cls": "safe", "lang": "ru", "label": "никому", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ru:32317", "list": "measure", "cls": "safe", "lang": "ru", "label": "Добавить в боковое меню", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ru:32318", "list": "measure", "cls": "safe", "lang": "ru", "label": "Поиск более старых компьютеров Mac…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ru:32319", "list": "measure", "cls": "safe", "lang": "ru", "label": "Не видите нужного пользователя?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ru:32320", "list": "measure", "cls": "safe", "lang": "ru", "label": "Отменить", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ru:32321", "list": "measure", "cls": "safe", "lang": "ru", "label": "тег", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ru:32322", "list": "measure", "cls": "safe", "lang": "ru", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:fr:33746", "list": "measure", "cls": "safe", "lang": "fr", "label": "Contacts uniquement", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:fr:33747", "list": "measure", "cls": "safe", "lang": "fr", "label": "Tout le monde", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:fr:33748", "list": "measure", "cls": "safe", "lang": "fr", "label": "Personne", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:fr:33749", "list": "measure", "cls": "safe", "lang": "fr", "label": "Ajouter à la barre latérale", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:fr:33750", "list": "measure", "cls": "safe", "lang": "fr", "label": "Recherche de Mac anciens…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:fr:33751", "list": "measure", "cls": "safe", "lang": "fr", "label": "La personne est introuvable ?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:fr:33752", "list": "measure", "cls": "safe", "lang": "fr", "label": "Annuler", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:fr:33753", "list": "measure", "cls": "safe", "lang": "fr", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:fr:33754", "list": "measure", "cls": "safe", "lang": "fr", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:fr:33755", "list": "measure", "cls": "safe", "lang": "fr", "label": "Nombre d’étapes :", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:fr:33757", "list": "measure", "cls": "safe", "lang": "fr", "label": "DesktopServices version 10", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:fi:35051", "list": "measure", "cls": "safe", "lang": "fi", "label": "Vain yhteystiedot", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:fi:35052", "list": "measure", "cls": "safe", "lang": "fi", "label": "Kaikki", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:fi:35053", "list": "measure", "cls": "safe", "lang": "fi", "label": "Ei kukaan", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:fi:35054", "list": "measure", "cls": "safe", "lang": "fi", "label": "Lisää sivupalkkiin", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:fi:35055", "list": "measure", "cls": "safe", "lang": "fi", "label": "Etsitään vanhempia Maceja…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:fi:35056", "list": "measure", "cls": "safe", "lang": "fi", "label": "Etkö näe etsimääsi?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:fi:35057", "list": "measure", "cls": "safe", "lang": "fi", "label": "Kumoa", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:fi:35058", "list": "measure", "cls": "safe", "lang": "fi", "label": "tunniste", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:fi:35059", "list": "measure", "cls": "safe", "lang": "fi", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:id:36478", "list": "measure", "cls": "safe", "lang": "id", "label": "Hanya Kontak", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:id:36479", "list": "measure", "cls": "safe", "lang": "id", "label": "Semua Orang", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:id:36480", "list": "measure", "cls": "safe", "lang": "id", "label": "Tak Seorang Pun", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:id:36481", "list": "measure", "cls": "safe", "lang": "id", "label": "Tambahkan Ke Bar Samping", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:id:36482", "list": "measure", "cls": "safe", "lang": "id", "label": "Mencari Mac model lama…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:id:36483", "list": "measure", "cls": "safe", "lang": "id", "label": "Tidak menemukan yang Anda cari?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:id:36484", "list": "measure", "cls": "safe", "lang": "id", "label": "Batalkan", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:id:36485", "list": "measure", "cls": "safe", "lang": "id", "label": "label", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:id:36486", "list": "measure", "cls": "safe", "lang": "id", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:nl:37859", "list": "measure", "cls": "safe", "lang": "nl", "label": "Alleen contacten", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:nl:37860", "list": "measure", "cls": "safe", "lang": "nl", "label": "Iedereen", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:nl:37861", "list": "measure", "cls": "safe", "lang": "nl", "label": "Niemand", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:nl:37862", "list": "measure", "cls": "safe", "lang": "nl", "label": "Voeg toe aan navigatiekolom", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:nl:37863", "list": "measure", "cls": "safe", "lang": "nl", "label": "Zoeken naar oudere Macs…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:nl:37864", "list": "measure", "cls": "safe", "lang": "nl", "label": "Zie je niet wie je zoekt?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:nl:37865", "list": "measure", "cls": "safe", "lang": "nl", "label": "Annuleer", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:nl:37866", "list": "measure", "cls": "safe", "lang": "nl", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:nl:37867", "list": "measure", "cls": "safe", "lang": "nl", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:th:39264", "list": "measure", "cls": "safe", "lang": "th", "label": "เฉพาะรายชื่อ", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:th:39265", "list": "measure", "cls": "safe", "lang": "th", "label": "ทุกคน", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:th:39266", "list": "measure", "cls": "safe", "lang": "th", "label": "ไม่มีใคร", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:th:39267", "list": "measure", "cls": "safe", "lang": "th", "label": "เพิ่มไปยังแถบด้านข้าง", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:th:39268", "list": "measure", "cls": "safe", "lang": "th", "label": "กำลังค้นหา Mac รุ่นที่เก่ากว่า…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:th:39269", "list": "measure", "cls": "safe", "lang": "th", "label": "ไม่เห็นคนที่คุณกำลังหาอยู่ใช่ไหม", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:th:39270", "list": "measure", "cls": "safe", "lang": "th", "label": "ยกเลิก", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:th:39271", "list": "measure", "cls": "safe", "lang": "th", "label": "แท็ก", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:th:39272", "list": "measure", "cls": "safe", "lang": "th", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:th:39273", "list": "measure", "cls": "safe", "lang": "th", "label": "จำนวนขั้นตอน:", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:ro:40656", "list": "measure", "cls": "safe", "lang": "ro", "label": "Doar contactele", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ro:40657", "list": "measure", "cls": "safe", "lang": "ro", "label": "Oricine", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ro:40658", "list": "measure", "cls": "safe", "lang": "ro", "label": "Nimeni", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ro:40659", "list": "measure", "cls": "safe", "lang": "ro", "label": "Adăugați la bara laterală", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ro:40660", "list": "measure", "cls": "safe", "lang": "ro", "label": "Se caută Mac‑uri mai vechi…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ro:40661", "list": "measure", "cls": "safe", "lang": "ro", "label": "Nu vedeți ceea ce căutați?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ro:40662", "list": "measure", "cls": "safe", "lang": "ro", "label": "Anulați", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ro:40663", "list": "measure", "cls": "safe", "lang": "ro", "label": "etichetă", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ro:40664", "list": "measure", "cls": "safe", "lang": "ro", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:hr:42086", "list": "measure", "cls": "safe", "lang": "hr", "label": "Samo kontakti", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:hr:42087", "list": "measure", "cls": "safe", "lang": "hr", "label": "Svi", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:hr:42088", "list": "measure", "cls": "safe", "lang": "hr", "label": "Nitko", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:hr:42089", "list": "measure", "cls": "safe", "lang": "hr", "label": "Dodaj u rubni stupac", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:hr:42090", "list": "measure", "cls": "safe", "lang": "hr", "label": "Traženje starijih Macova…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:hr:42091", "list": "measure", "cls": "safe", "lang": "hr", "label": "Ne vidite osobu koju tražite?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:hr:42092", "list": "measure", "cls": "safe", "lang": "hr", "label": "Odustani", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:hr:42093", "list": "measure", "cls": "safe", "lang": "hr", "label": "tag", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:hr:42094", "list": "measure", "cls": "safe", "lang": "hr", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:hi:43517", "list": "measure", "cls": "safe", "lang": "hi", "label": "केवल संपर्क", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:hi:43518", "list": "measure", "cls": "safe", "lang": "hi", "label": "सभी लोग", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:hi:43519", "list": "measure", "cls": "safe", "lang": "hi", "label": "कोई नहीं", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:hi:43520", "list": "measure", "cls": "safe", "lang": "hi", "label": "साइडबार में जोड़ें", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:hi:43521", "list": "measure", "cls": "safe", "lang": "hi", "label": "रद्द करें", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:hi:43522", "list": "measure", "cls": "safe", "lang": "hi", "label": "टैग", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:hi:43523", "list": "measure", "cls": "safe", "lang": "hi", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:hi:43524", "list": "measure", "cls": "safe", "lang": "hi", "label": "चरणों की संख्या :", "role": "menuitem", "english": "Number of steps:"}
+{"op": "risk", "id": "measure:hi:43526", "list": "measure", "cls": "safe", "lang": "hi", "label": "DesktopServices संस्करण 10", "role": "menuitem", "english": "DesktopServices version 10"}
+{"op": "risk", "id": "measure:ca:44760", "list": "measure", "cls": "safe", "lang": "ca", "label": "Només contactes", "role": "menuitem", "english": "Contacts Only"}
+{"op": "risk", "id": "measure:ca:44761", "list": "measure", "cls": "safe", "lang": "ca", "label": "Tothom", "role": "menuitem", "english": "Everyone"}
+{"op": "risk", "id": "measure:ca:44762", "list": "measure", "cls": "safe", "lang": "ca", "label": "Ningú", "role": "menuitem", "english": "No One"}
+{"op": "risk", "id": "measure:ca:44763", "list": "measure", "cls": "safe", "lang": "ca", "label": "Afegeix a la barra lateral", "role": "menuitem", "english": "Add To Sidebar"}
+{"op": "risk", "id": "measure:ca:44764", "list": "measure", "cls": "safe", "lang": "ca", "label": "Cercant ordinadors Mac més antics…", "role": "menuitem", "english": "Searching for older Macs…"}
+{"op": "risk", "id": "measure:ca:44765", "list": "measure", "cls": "safe", "lang": "ca", "label": "No trobes qui estàs cercant?", "role": "menuitem", "english": "Don‘t see who you‘re looking for?"}
+{"op": "risk", "id": "measure:ca:44766", "list": "measure", "cls": "safe", "lang": "ca", "label": "Cancel·la", "role": "menuitem", "english": "Cancel"}
+{"op": "risk", "id": "measure:ca:44767", "list": "measure", "cls": "safe", "lang": "ca", "label": "etiqueta", "role": "menuitem", "english": "tag"}
+{"op": "risk", "id": "measure:ca:44768", "list": "measure", "cls": "safe", "lang": "ca", "label": "Text Cell", "role": "menuitem", "english": "Text Cell"}
+{"op": "risk", "id": "measure:ca:44769", "list": "measure", "cls": "safe", "lang": "ca", "label": "Nombre de passos:", "role": "menuitem", "english": "Number of steps:"}

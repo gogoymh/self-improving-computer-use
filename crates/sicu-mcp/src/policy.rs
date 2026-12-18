@@ -423,6 +423,12 @@ pub fn is_private_screen(observation: &Observation) -> bool {
     observation.sensitive || observation.elements.iter().any(is_secret_field)
 }
 
+/// A label that only agrees with whatever the dialog around it says: "OK", "Continue".
+pub fn only_confirms(label: &str) -> bool {
+    let label = normalize(label);
+    CONFIRM.contains(&label.trim_matches(|c: char| !c.is_alphanumeric()))
+}
+
 /// Why `element` must not be used without the caller, if there is a reason.
 pub fn objection(
     element: &Element,
@@ -442,11 +448,19 @@ pub fn objection(
     if is_irreversible(&element.label) {
         return Some("irreversible_action");
     }
+    // The content of a text field is data. A button's value and help say what it does.
+    if !element.accepts_text() && element.value.as_deref().is_some_and(is_irreversible) {
+        return Some("irreversible_action");
+    }
+    if element.help.as_deref().is_some_and(is_irreversible) {
+        return Some("irreversible_action");
+    }
     // "OK" means whatever the dialog around it says.
-    let confirms = CONFIRM.contains(&label.trim_matches(|c: char| !c.is_alphanumeric()));
+    let confirms = only_confirms(&element.label);
     let context_is_risky = || {
         is_irreversible(instruction)
             || is_irreversible(&observation.state)
+            || observation.dialog.as_deref().is_some_and(is_irreversible)
             || observation
                 .elements
                 .iter()

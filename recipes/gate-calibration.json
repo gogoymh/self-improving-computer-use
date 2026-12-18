@@ -10,7 +10,8 @@
       "samples": 448,
       "val_precision_pct": 95.03,
       "val_coverage_pct": 76.34,
-      "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json"
+      "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json",
+      "min_evidence": 0.0
     },
     {
       "procedure": "som=true,vision=true,profile=FastCpu",
@@ -22,6 +23,26 @@
       "val_precision_pct": 95.92,
       "val_coverage_pct": 10.94,
       "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json"
+    },
+    {
+      "procedure": "text=v1,options=labels",
+      "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+      "min_top1": 0.9,
+      "min_margin": 0.3,
+      "min_evidence": 2.2,
+      "calibrated_on": "val",
+      "samples": 204,
+      "note": "text procedure; thresholds chosen on the calibration apps only"
+    }
+  ],
+  "risk": [
+    {
+      "procedure": "risk=v1,orders=2",
+      "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+      "max_risk": 0.05,
+      "calibrated_on": "dev",
+      "samples": 285,
+      "note": "limit chosen on the dev list; the menu-string list was not used"
     }
   ]
 }

@@ -160,6 +160,7 @@ fn verify_parity_mcp_decide_equals_the_harness_bit_for_bit() {
     ));
     let mut tools = Tools::new(backend, state, Some(model), dir.path().into(), Vec::new()).unwrap();
     let args = json!({"state": STATE, "instruction": INSTRUCTION, "top_k": 6,
+                      "verify": "shortlist",
                       "image_path": dir.path().join("shot.png"), "candidates": candidates()});
     let out = tools.call("cu_decide", &args, &cancel).unwrap();
     assert_eq!(out["verify"], "shortlist");

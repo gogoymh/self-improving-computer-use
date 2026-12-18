@@ -8,9 +8,12 @@
 pub mod backend;
 pub mod decide;
 pub mod driver;
+pub mod experience;
 pub mod gate;
+pub mod judge;
 pub mod locate;
 pub mod policy;
+pub mod risk;
 pub mod rpc;
 pub mod state;
 pub mod task;

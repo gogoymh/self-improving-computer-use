@@ -1,4 +1,5 @@
 pub mod coords;
+pub mod gui;
 pub mod memory;
 pub mod prompt;
 pub mod screen;
