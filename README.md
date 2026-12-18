@@ -87,7 +87,7 @@ Weight-Space Programming edits a handful of readable directions at a time. It ne
 | `tail_lora` | Adapters on the last layer's MLP | 0.43 M |
 | `head` | Code readout | 0.52 M |
 
-Layer LoRA trains with AdamW. `--optimizer muon` on `sicu tune`, and the `optimizer` field of MCP `tune_plan` and `tune_run`, selects Muon for the adapter matrices (momentum 0.95, Nesterov, five Newton-Schulz steps, decoupled weight decay). A parameter that is not a matrix still uses AdamW. Muon keeps one momentum buffer per parameter, so the planner's estimate is one `F32` value per trained parameter below AdamW. A comparison of the two optimizers on a real model has not been measured.
+Layer LoRA defaults to AdamW. `--optimizer muon` on `sicu tune`, and the `optimizer` field of MCP `tune_plan` and `tune_run`, selects Muon for the adapter matrices (momentum 0.95, Nesterov, five Newton-Schulz steps, decoupled weight decay). A parameter that is not a matrix still uses AdamW. Muon keeps one momentum buffer per parameter, so the planner's estimate is one `F32` value per trained parameter below AdamW.
 
 ### Multi-layer LoRA, end to end in Rust
 
@@ -128,6 +128,19 @@ Merging that same epoch at a lower scale does not remove the shortcut. On `val` 
 A 90-step run of the swapped-instruction penalty (weight 4, learning rate 1e-4, merge scale 1) was judged on that same `val` split. Shortlist moved from 87.72% to 88.84% and the holdout stayed at 85.94%, so the `val` gate adopted it. Against the base the Shortlist difference is 14 wins and 9 losses (exact McNemar p = 0.405). Swapped-instruction accuracy moved from 23.21% to 23.88% (p = 0.701), so the shortcut check passed. Confirm was not run, and this checkpoint is not published.
 
 The training loss can now penalize a swapped instruction when the original answer becomes more likely than it was under the base model. A checkpoint from that loss is published only when the `val` gate adopts it, the shortcut check passes, and confirm Shortlist is higher than the published v1 at p < 0.05 with neither other procedure significantly worse.
+
+### Muon vs AdamW on d3.1-nano
+
+Both optimizers used the same 90-step schedule length, rank-16 LoRA on all 24 text layers, batch size 16, seed 42, and swapped-instruction penalty weight 4 on an M5 Max with Metal neural acceleration. Three 30-step Muon learning-rate trials scored 87.05% (3e-5), 86.61% (1e-4), and 83.48% (3e-4) on `val` Shortlist. The 3e-5 trial continued to step 90. WCD-68 trained one AdamW rate for 90 steps and evaluated three separate merge scales.
+
+| Optimizer | Checkpoint step | Val Shortlist (%) | Val holdout (%) | Val swapped (%) | Final mean loss | Training time (s) | Peak footprint (GiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AdamW | 90 | 88.84 | 85.94 | 23.88 | 0.5726 | 6356 | 7.68 |
+| Muon | 90 | 87.28 | 84.90 | 22.99 | 0.6148 | 3493 | 7.67 |
+
+Muon tied its step-60 Shortlist and holdout scores at step 90. All three Muon checkpoints fell below the base's 87.72% Shortlist and 85.94% holdout, and all passed the swapped-instruction check. The val gate rejected them, so confirm and publication were skipped. AdamW remains the default.
+
+The report records every Muon step and the four logged AdamW steps. Muon's running mean first crossed AdamW's final loss at step 2 (77.3 s), then finished above it. The training counters cover resumed runs on a shared machine, and one full run per optimizer at seed 42 cannot separate the optimizer effect from variation across seeds. See the [report](reports/lora-muon-report.json) and [per-sample predictions](reports/lora-muon-predictions.jsonl).
 
 ### What the weight edit adds
 

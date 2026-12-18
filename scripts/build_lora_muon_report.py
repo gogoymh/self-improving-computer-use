@@ -11,10 +11,10 @@ shortcut check, on the split earlier reports already measured.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -22,8 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_lora_v2_report import confirm_block, rel  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-ADAMW_LOSS = 0.5725893449374578
-ADAMW_LOG = ROOT / "data/cache/lora-v2/runs/t1-sw4-lr1e4/log"
+ADAMW_RUN = "t1-sw4-lr1e4"
+ADAMW_DIR = ROOT / "data/cache/lora-v2/runs" / ADAMW_RUN
 STEP_RE = re.compile(
     r"step (\d+)/90 loss ([\d.]+) decision ([\d.]+)% verify ([\d.]+)% "
     r"swapped \+([\d.]+) \((\d+)% active\) grad_norm ([\d.]+) lr ([\d.e+-]+) "
@@ -47,8 +47,8 @@ def last_per_step(path: Path) -> list[dict]:
     return [by_step[k] for k in sorted(by_step)]
 
 
-def adamw_curve() -> dict:
-    text = ADAMW_LOG.read_text(errors="replace") if ADAMW_LOG.is_file() else ""
+def adamw_curve(path: Path, report: dict) -> dict:
+    text = (path / "log").read_text(errors="replace")
     points = []
     for match in STEP_RE.finditer(text):
         points.append(
@@ -69,32 +69,32 @@ def adamw_curve() -> dict:
     kept: dict[int, dict] = {}
     for point in points:
         kept[point["step"]] = point
-    peaks = re.findall(r"peak ([\d.]+) GiB", text)
-    # The log prints the peak so far. The last line is the highest one that run recorded.
-    peak = float(peaks[-1]) if peaks else None
+    layer = report["tuning"]["layer_lora"]
+    final = layer["epochs"][-1]
+    val = iteration_view(report["iterations"][-1], final["steps"])
     return {
-        "run": "t1-sw4-lr1e4",
+        "run": ADAMW_RUN,
         "report": "reports/lora-v2-report.json",
         "optimizer": "adamw",
-        "learning_rate": 1e-4,
-        "steps": 90,
-        "final_loss_mean": ADAMW_LOSS,
-        "train_seconds": 6356.206056416,
-        "peak_gib": peak,
-        "val_shortlist_pct": 88.83928571428571,
-        "val_holdout_pct": 85.9375,
-        "val_baseline_shortlist_pct": 87.72321428571429,
-        "swapped_pct": 23.883928571428573,
-        "swapped_baseline_pct": 23.214285714285715,
-        "swapped_p_value": 0.7011080384254444,
+        "learning_rate": layer["learning_rate"],
+        "steps": final["steps"],
+        "final_loss_mean": final["mean_loss"],
+        "train_seconds": layer["seconds"],
+        "peak_bytes": layer["peak_bytes"],
+        "val_shortlist_pct": val["val_pct"],
+        "val_holdout_pct": val["holdout_pct"],
+        "swapped_pct": val["shortcut"]["candidate_pct"],
+        "val_checkpoint": val,
         "logged_steps": [kept[k] for k in sorted(kept)],
-        "log_note": "AdamW logged the cumulative loss every 25 steps. Per-step lines were not recorded.",
+        "log_note": "AdamW logged every 25 steps and at step 90. Its logged seconds per step "
+        "are averages since the last restart. Intermediate cumulative times and unlogged losses are unavailable.",
     }
 
 
-def iteration_view(it: dict) -> dict:
-    shortcut = it.get("shortcut") or {}
+def iteration_view(it: dict, step: int) -> dict:
+    shortcut = it["shortcut"]
     return {
+        "step": step,
         "recipe_id": it.get("recipe_id"),
         "decision": it.get("decision"),
         "reason": it.get("reason"),
@@ -102,8 +102,9 @@ def iteration_view(it: dict) -> dict:
         "val_baseline_pct": it.get("exploration_before_pct"),
         "holdout_pct": it.get("holdout_after_pct"),
         "holdout_baseline_pct": it.get("holdout_before_pct"),
-        "shortcut_detected": bool(shortcut) and not shortcut.get("passed", True),
-        "shortcut": shortcut or None,
+        "shortcut_detected": not shortcut["passed"],
+        "shortcut": shortcut,
+        "mcnemar_p_value": it["mcnemar_p_value"],
         "val_accuracy_pct": it.get("val_accuracy_pct"),
     }
 
@@ -112,20 +113,16 @@ def trial_row(path: Path) -> dict:
     report = load_json(path)
     cfg = (report.get("tuning") or {}).get("finetune_config") or {}
     layer = cfg.get("layer") or {}
-    its = [iteration_view(it) for it in report.get("iterations") or []]
-    scored = [it for it in its if it["val_pct"] is not None]
+    scored = [iteration_view(it, 30) for it in report["iterations"] if it["exploration_after_pct"] is not None]
+    if len(scored) != 1:
+        raise ValueError(f"{path}: expected exactly one scored checkpoint at step 30")
     return {
         "name": path.parent.name,
         "report": rel(path),
         "learning_rate": cfg.get("learning_rate"),
         "optimizer": (layer.get("optimizer") or {}).get("name"),
-        "max_steps": layer.get("max_steps"),
-        "pause_at": layer.get("pause_at"),
+        "trial_steps": 30,
         "iterations": scored,
-        "val_pct": scored[-1]["val_pct"] if scored else None,
-        "holdout_pct": scored[-1]["holdout_pct"] if scored else None,
-        "shortcut_detected": scored[-1]["shortcut_detected"] if scored else None,
-        "decision": scored[-1]["decision"] if scored else None,
     }
 
 
@@ -140,15 +137,27 @@ def loss_match(steps: list[dict], adamw: dict) -> dict:
                 }
         return None
 
-    targets = [{"name": "adamw_final", "loss_mean": ADAMW_LOSS}]
+    targets = [{
+        "name": "adamw_final",
+        "loss_mean": adamw["final_loss_mean"],
+        "adamw_step": adamw["steps"],
+        "adamw_train_seconds": adamw["train_seconds"],
+    }]
     for point in adamw["logged_steps"]:
-        targets.append({"name": f"adamw_step_{point['step']}", "loss_mean": point["loss_mean"]})
+        if point["step"] != adamw["steps"]:
+            targets.append({
+                "name": f"adamw_step_{point['step']}",
+                "loss_mean": point["loss_mean"],
+                "adamw_step": point["step"],
+                "adamw_train_seconds": None,
+            })
     reached = []
     for target in targets:
         hit = first_at_or_below(target["loss_mean"])
         reached.append({**target, "muon": hit})
     return {
-        "definition": "first Muon step whose cumulative mean loss is at or below that AdamW cumulative mean",
+        "definition": "First Muon step at or below each recorded AdamW cumulative mean. "
+        "An early crossing can precede a higher final mean. Unlogged AdamW crossings are unknown.",
         "targets": reached,
     }
 
@@ -193,72 +202,137 @@ def predictions_from_summary(summary: dict, arm: str, split: str, extra: dict) -
     return rows
 
 
+def val_predictions(cache: Path, checkpoints: dict[str, tuple[str, int]]) -> list[dict]:
+    rows = []
+    found = set()
+    for path in sorted(cache.glob("*.json")):
+        summary = load_json(path)
+        name = summary["model_name"].split(" (", 1)[0]
+        if name not in checkpoints:
+            continue
+        mode = summary["preprocessing_mode"]
+        if "instructions=swapped" in mode:
+            procedure = "swapped"
+        elif "grounding=zoom_shortlist" in mode:
+            procedure = "short"
+        else:
+            continue
+        label, step = checkpoints[name]
+        arm = f"{label}_{procedure}"
+        scores = predictions_from_summary(summary, arm, "val", {
+            "checkpoint": label,
+            "step": step,
+            "checkpoint_sha256": summary["checkpoint_sha256"],
+        })
+        if arm in found or len(scores) != 448:
+            raise ValueError(f"{path}: expected one summary of 448 predictions for {arm}")
+        rows.extend(scores)
+        found.add(arm)
+    expected = {f"{label}_{proc}" for label, _ in checkpoints.values() for proc in ("short", "swapped")}
+    if expected != found:
+        raise ValueError(f"{cache}: missing predictions for {sorted(expected - found)}")
+    return rows
+
+
+def matched_config(report: dict) -> dict:
+    config = report["tuning"]["finetune_config"]
+    layer = config["layer"]
+    return {
+        **{key: value for key, value in config.items() if key not in {"learning_rate", "layer"}},
+        "layer": {key: value for key, value in layer.items() if key not in {
+            "optimizer", "checkpoints_per_epoch", "pause_at", "resume_dir", "save_epochs_dir",
+        }},
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=ROOT / "data/cache/lora-muon/runs")
     ap.add_argument("--trials", type=Path, default=ROOT / "data/cache/lora-muon/trials.json")
     ap.add_argument("--val-cache", type=Path, default=ROOT / "data/cache/lora-muon/val")
+    ap.add_argument("--adamw-run", type=Path, default=ADAMW_DIR)
+    ap.add_argument("--adamw-val-cache", type=Path, default=ROOT / "data/cache/lora-v2/val")
     ap.add_argument("--confirm-predictions", type=Path)
     ap.add_argument("--reference-predictions", type=Path, default=ROOT / "reports/wsp-v2-predictions.jsonl")
     ap.add_argument("--out", type=Path, default=ROOT / "reports/lora-muon-report.json")
     ap.add_argument("--predictions", type=Path, default=ROOT / "reports/lora-muon-predictions.jsonl")
     args = ap.parse_args()
 
-    adamw = adamw_curve()
-    trials = []
-    for path in sorted(args.runs.glob("*/report-step30.json")):
-        trials.append(trial_row(path))
-    choice = load_json(args.trials) if args.trials.is_file() else {}
-    best_name = (choice.get("best") or {}).get("name")
-    full_report_path = args.runs / best_name / "report.json" if best_name else None
-    full = None
-    steps: list[dict] = []
-    if best_name:
-        steps = last_per_step(args.runs / best_name / "epochs" / "steps.jsonl")
-    if full_report_path and full_report_path.is_file():
-        report = load_json(full_report_path)
-        layer = (report.get("tuning") or {}).get("layer_lora") or {}
-        its = [iteration_view(it) for it in report.get("iterations") or []]
-        adopted = [it for it in its if it["decision"] == "adopted"]
-        full = {
-            "name": best_name,
-            "report": rel(full_report_path),
-            "learning_rate": layer.get("learning_rate"),
-            "optimizer": (layer.get("optimizer") or {}).get("name"),
-            "steps_completed": (layer.get("epochs") or [{}])[-1].get("steps") if layer.get("epochs") else None,
-            "train_seconds": layer.get("seconds"),
-            "peak_bytes": layer.get("peak_bytes"),
-            "epoch_records": layer.get("epochs"),
-            "iterations": its,
-            "val_gate_adopted": bool(adopted),
-            "adopted": adopted[-1] if adopted else None,
-        }
+    adamw_report = load_json(args.adamw_run / "report.json")
+    adamw = adamw_curve(args.adamw_run, adamw_report)
+    trials = [trial_row(path) for path in sorted(args.runs.glob("*/report-step30.json"))]
+    if len({trial["learning_rate"] for trial in trials}) < 3:
+        raise SystemExit("At least three distinct Muon learning rates must be scored")
+    choice = load_json(args.trials)
+    best_name = choice["best"]["name"]
+    eligible = [t for t in trials if not t["iterations"][0]["shortcut_detected"]] or trials
+    best_trial = max(eligible, key=lambda t: (t["iterations"][0]["val_pct"], t["iterations"][0]["holdout_pct"]))
+    if best_name != best_trial["name"]:
+        raise SystemExit("The full-run learning rate does not match the val trial selection")
 
-    adopted_ok = bool(full and full["val_gate_adopted"] and full["adopted"] and not full["adopted"]["shortcut_detected"])
+    full_dir = args.runs / best_name
+    full_report_path = full_dir / "report.json"
+    report = load_json(full_report_path)
+    layer = report["tuning"]["layer_lora"]
+    if matched_config(report) != matched_config(adamw_report):
+        raise SystemExit("AdamW and Muon training settings differ outside the optimizer, LR or checkpointing")
+    adamw_layer = adamw_report["tuning"]["layer_lora"]
+    for key in ("device", "dtype", "layers", "train_samples_per_benchmark", "examples_per_epoch"):
+        if layer[key] != adamw_layer[key]:
+            raise SystemExit(f"AdamW and Muon differ on {key}")
+    base = report["d3_baseline_val"]
+    adamw_base = adamw_report["d3_baseline_val"]
+    for key in ("checkpoint_sha256", "preprocessing_mode", "seed"):
+        if base[key] != adamw_base[key]:
+            raise SystemExit(f"AdamW and Muon val baselines differ on {key}")
+    if layer["optimizer"]["name"] != "muon" or layer["learning_rate"] != best_trial["learning_rate"]:
+        raise SystemExit("Full-run optimizer or learning rate differs from the selected trial")
+    steps = last_per_step(full_dir / "epochs" / "steps.jsonl")
+    if [row["step"] for row in steps] != list(range(1, adamw["steps"] + 1)):
+        raise SystemExit("The Muon step trace must cover every matched optimizer step")
+    epoch_records = layer["epochs"]
+    if len(report["iterations"]) != len(epoch_records):
+        raise SystemExit("Each saved checkpoint must have a val judgment")
+    its = [iteration_view(it, epoch["steps"]) for it, epoch in zip(report["iterations"], epoch_records)]
+    if [it["step"] for it in its] != [30, 60, 90]:
+        raise SystemExit("The full run must score checkpoints at steps 30, 60 and 90")
+    adopted = [it for it in its if it["decision"] == "adopted"]
+    best_measured = max(its, key=lambda it: (it["val_pct"], it["holdout_pct"]))
+    full = {
+        "name": best_name,
+        "report": rel(full_report_path),
+        "learning_rate": layer["learning_rate"],
+        "optimizer": layer["optimizer"]["name"],
+        "steps_completed": epoch_records[-1]["steps"],
+        "train_seconds": layer["seconds"],
+        "peak_bytes": layer["peak_bytes"],
+        "epoch_records": epoch_records,
+        "step_metrics": steps,
+        "iterations": its,
+        "val_gate_adopted": bool(adopted),
+        "adopted": adopted[-1] if adopted else None,
+    }
+
+    candidate = full["adopted"] or best_measured
+    val_gate_adopted = full["val_gate_adopted"]
+    shortcut_detected = candidate["shortcut_detected"]
     confirm = None
     confirm_met = False
-    confirm_shortcut = False
     if args.confirm_predictions:
-        if not adopted_ok:
+        if not val_gate_adopted or shortcut_detected:
             raise SystemExit("confirm predictions were passed but val did not adopt a candidate that passes the shortcut check")
         confirm = confirm_block(args.confirm_predictions, args.reference_predictions)
         confirm_met = confirm["confirm_comparison_met"]
-        confirm_shortcut = confirm["shortcut_detected"]
+        shortcut_detected = confirm["shortcut_detected"]
 
-    if confirm is not None:
-        shortcut_detected = confirm_shortcut
-    elif full and full["adopted"]:
-        shortcut_detected = bool(full["adopted"]["shortcut_detected"])
-    else:
-        shortcut_detected = False
-    val_gate_adopted = bool(full and full["val_gate_adopted"])
     published = bool(val_gate_adopted and not shortcut_detected and confirm_met)
     reasons: list[str] = []
     if not val_gate_adopted:
-        reasons.append(
-            "no full-run checkpoint passed the val gate (a higher shortlist score, holdout not "
-            "below the base, and swapped-instruction accuracy not significantly above the base)"
-        )
+        reasons.append(f"Best Muon val Shortlist was {best_measured['val_pct']:.2f}% "
+                       f"against {best_measured['val_baseline_pct']:.2f}% for base, and "
+                       f"holdout was {best_measured['holdout_pct']:.2f}% "
+                       f"against {best_measured['holdout_baseline_pct']:.2f}%. No checkpoint passed the val gate.")
+        reasons.append("Confirm was skipped because no checkpoint cleared the val gate.")
     if shortcut_detected:
         reasons.append(
             "shortcut check: swapped-instruction accuracy was significantly above the base, "
@@ -288,39 +362,19 @@ def main() -> int:
             "val gate adopted the checkpoint, the shortcut check passed, and confirm met the comparison rule"
         )
 
-    muon_better_on_val = False
-    if full and full["adopted"] and full["adopted"]["val_pct"] is not None:
-        muon_better_on_val = full["adopted"]["val_pct"] > adamw["val_shortlist_pct"]
+    muon_better_on_val = bool(val_gate_adopted and not candidate["shortcut_detected"]
+                              and candidate["val_pct"] > adamw["val_shortlist_pct"])
 
-    prediction_rows: list[dict] = []
-    if full_report_path and full_report_path.is_file():
-        report = load_json(full_report_path)
-        if report.get("d3_baseline_val"):
-            prediction_rows.extend(
-                predictions_from_summary(
-                    report["d3_baseline_val"], "base_short", "val", {"model": "d3.1-nano"}
-                )
-            )
-        if report.get("tuned_val"):
-            prediction_rows.extend(
-                predictions_from_summary(
-                    report["tuned_val"],
-                    "muon_short",
-                    "val",
-                    {"model": "muon", "run": best_name},
-                )
-            )
-    if args.val_cache.is_dir():
-        for path in sorted(args.val_cache.glob("*.json")):
-            summary = load_json(path)
-            mode = summary.get("preprocessing_mode") or ""
-            if "instructions=swapped" not in mode:
-                continue
-            name = summary.get("model_name") or ""
-            arm = "base_swapped" if "baseline" in name else "muon_swapped"
-            prediction_rows.extend(
-                predictions_from_summary(summary, arm, "val", {"model_name": name})
-            )
+    # Full-run step 30 reuses the winning trial's predictions and checkpoint.
+    muon_checkpoints = {"vllm-sr/d3.1-nano": ("base", 0)}
+    for trial in trials:
+        muon_checkpoints[trial["iterations"][0]["recipe_id"]] = (f"muon_{trial['name']}_s30", 30)
+    for it in its[1:]:
+        muon_checkpoints[it["recipe_id"]] = (f"muon_{best_name}_s{it['step']}", it["step"])
+    prediction_rows = val_predictions(args.val_cache, muon_checkpoints)
+    prediction_rows.extend(val_predictions(args.adamw_val_cache, {
+        adamw["val_checkpoint"]["recipe_id"]: ("adamw", adamw["steps"]),
+    }))
     if args.confirm_predictions and args.confirm_predictions.is_file():
         for line in args.confirm_predictions.read_text().splitlines():
             if line.strip():
@@ -330,19 +384,23 @@ def main() -> int:
 
     report = {
         "schema_version": "sicu-lora-report/2",
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "measurement_completed_at_utc": report["generated_at_utc"],
         "experiment": "lora-muon",
         "public_name": "computer-use-2b-v1",
         "note": "Muon and AdamW on d3.1-nano. One run of each cannot separate a seed difference from an optimizer difference.",
         "limitations": [
-            "Each optimizer was trained once. A gap on this pair of runs can be a seed difference, and this comparison cannot tell those apart."
+            "Each optimizer has one full run with seed 42. The difference may depend on the seed "
+            "and cannot be separated from variation across seeds with this design.",
+            "Both runs resumed. Training times come from the trainer's counters and do not "
+            "include all restart, validation or checkpoint-selection time. Elapsed time is descriptive, "
+            "as system load differed. The historical AdamW log is sparse.",
         ],
         "confirm_split_already_seen_by": [
             "reports/lora-v1-report.json",
             "reports/wsp-v2-report.json",
         ],
         "confirm_note": "The confirm split is the same 1,050 items lora-v1 and the published v1 comparison already measured. It is scored once, and only after val adopts a candidate that passes the shortcut check.",
-        "matched_adamw_run": "t1-sw4-lr1e4",
+        "matched_adamw_run": ADAMW_RUN,
         "conditions": {
             "same": [
                 "fit-role train samples of reports/split-manifest-v2.json",
@@ -353,6 +411,15 @@ def main() -> int:
                 "90 optimizer steps",
                 "Metal on this M5 Max",
             ],
+            "training_config": matched_config(report),
+            "base_checkpoint_sha256": base["checkpoint_sha256"],
+            "val_preprocessing_mode": base["preprocessing_mode"],
+            "split_manifest_sha256": hashlib.sha256((ROOT / report["split_manifest_path"]).read_bytes()).hexdigest(),
+            "device": layer["device"],
+            "dtype": layer["dtype"],
+            "train_samples": layer["train_samples"],
+            "examples_per_epoch": layer["examples_per_epoch"],
+            "acceleration_path": "neural-accelerator",
             "changed": ["optimizer", "learning_rate"],
             "checkpoints_per_epoch": {
                 "adamw": 1,
@@ -369,7 +436,9 @@ def main() -> int:
             "muon_learning_rate_trials": len(trials),
             "muon_trial_steps": 30,
             "muon_optimizer_steps_in_the_search": 30 * len(trials),
-            "selection_rule": "highest val Shortlist among the short trials whose shortcut check passed; if none passed, the highest val Shortlist. The full run uses that learning rate and is the run the publish rule sees.",
+            "selection_rule": "Highest val Shortlist among trials passing the shortcut check "
+            "(all trials if none pass), with holdout as the tiebreaker. The winner continues "
+            "from step 30 to step 90.",
             "chosen_trial": best_name,
             "trials_file": rel(args.trials) if args.trials.is_file() else None,
         },
@@ -377,11 +446,10 @@ def main() -> int:
         "muon_trials": trials,
         "muon_full": full,
         "comparison": {
-            "side_by_side_at_adamw_log_steps": side_by_side(steps, adamw) if steps else [],
-            "loss_match": loss_match(steps, adamw) if steps else None,
-            "muon_val_shortlist_pct": None
-            if not (full and full["adopted"])
-            else full["adopted"]["val_pct"],
+            "side_by_side_at_adamw_log_steps": side_by_side(steps, adamw),
+            "loss_match": loss_match(steps, adamw),
+            "muon_best_val_checkpoint": best_measured,
+            "muon_val_shortlist_pct": best_measured["val_pct"],
             "adamw_val_shortlist_pct": adamw["val_shortlist_pct"],
             "muon_better_on_val_than_adamw": muon_better_on_val,
         },
@@ -394,8 +462,7 @@ def main() -> int:
             "reasons": reasons,
         },
     }
-    if confirm is not None:
-        report["confirm"] = confirm
+    report["confirm"] = confirm
     text = json.dumps(report, indent=1).replace(str(Path.home()), "~")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text + "\n")
