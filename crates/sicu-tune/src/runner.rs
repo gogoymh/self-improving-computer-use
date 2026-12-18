@@ -10,7 +10,7 @@
 //!    at the end.
 
 use crate::finetune::{finetune_tail, FinetuneConfig, FinetuneOutput, TrainExample};
-use crate::gate::{holdout_gate, GateScores, GateVerdict};
+use crate::gate::{holdout_gate, shortcut_check, GateScores, GateVerdict, ShortcutCheck};
 use crate::ir::{WeightEditOp, WeightEditRecipe};
 use crate::lora::{train_layer_lora, LayerLoraOutput};
 use crate::planner::{
@@ -23,7 +23,7 @@ use crate::writer::{
     apply_edit_cow, CheckpointEdit, SchemaCheckResult, TensorDeltaStat, TensorUpdates,
 };
 use crate::wsp::build_wsp_hypotheses;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sicu_bench::{evaluate_all_benchmarks, EvalConfig, GroundingMode, SampleTrace};
@@ -93,6 +93,17 @@ pub struct TuneConfig {
     pub evaluate_test: bool,
     /// Benchmarks to train on and select with.
     pub benchmarks: Vec<BenchmarkId>,
+    /// Judge these low-rank recipes (the checkpoints of an earlier `lora` run) instead of
+    /// training.
+    pub lora_recipes: Vec<PathBuf>,
+    /// Merge scales to judge for every layer-LoRA checkpoint: `W + scale * B A`.
+    pub merge_scales: Vec<f32>,
+    /// Layer LoRA: samples of the final evaluation, for the swapped-instruction check
+    /// ([`shortcut_check`]).
+    pub shortcut_final_pairs: usize,
+    /// Directory that keeps the baseline's val results between runs of the same checkpoint,
+    /// procedure, seed and samples.
+    pub val_cache_dir: Option<PathBuf>,
 }
 
 impl Default for TuneConfig {
@@ -122,6 +133,10 @@ impl Default for TuneConfig {
             edit_id: "sicu-tune".into(),
             evaluate_test: true,
             benchmarks: BenchmarkId::ALL.to_vec(),
+            lora_recipes: Vec::new(),
+            merge_scales: vec![1.0],
+            shortcut_final_pairs: 0,
+            val_cache_dir: None,
         }
     }
 }
@@ -161,6 +176,12 @@ pub struct TuneIterationLog {
     pub val_wilson_low_pct: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub val_wilson_high_pct: Option<f64>,
+    /// Swapped-instruction check of a layer-LoRA candidate on val.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<ShortcutCheck>,
+    /// Val accuracy per benchmark of the candidate.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub val_accuracy_pct: Vec<(BenchmarkId, f64)>,
 }
 
 fn wsp_method() -> String {
@@ -183,6 +204,8 @@ pub struct TuneRunOutput {
     pub layer_lora: Option<LayerLoraOutput>,
     /// Epoch of `layer_lora` adopted on val.
     pub layer_lora_epoch: Option<usize>,
+    /// Checkpoint and merge scale adopted on val, as in the log (`e1-s92-x0.5`).
+    pub layer_lora_candidate: Option<String>,
     /// Baseline on `train`; only measured when a tail mode or WSP needs its traces.
     pub baseline_train_summary: Option<ModelEvalSummary>,
     pub baseline_val_summary: ModelEvalSummary,
@@ -307,6 +330,8 @@ impl Selection {
             mcnemar_p_value: paired.map(|p| p.p_value),
             val_wilson_low_pct: wilson.map(|w| w.0),
             val_wilson_high_pct: wilson.map(|w| w.1),
+            shortcut: None,
+            val_accuracy_pct: Vec::new(),
         });
     }
 
@@ -314,7 +339,9 @@ impl Selection {
     ///
     /// The candidate must have been evaluated under exactly the baseline's inference procedure
     /// (an error otherwise), must flip at least one val prediction, and must win more paired
-    /// samples than it loses; the score gate then decides as before.
+    /// samples than it loses; the score gate then decides as before. A failed `shortcut` check
+    /// rejects whatever the score gate would adopt.
+    #[allow(clippy::too_many_arguments)]
     fn judge(
         &mut self,
         method: String,
@@ -323,6 +350,7 @@ impl Selection {
         check: &SchemaCheckResult,
         summary: ModelEvalSummary,
         tolerance: f64,
+        shortcut: Option<ShortcutCheck>,
     ) -> Result<bool> {
         let cand = scores(&summary);
         let paired = self.baseline_summary.compare_with_strict(&summary)?;
@@ -340,6 +368,8 @@ impl Selection {
         );
         let verdict = if gate.adopted() && !(flipped_any && net_gain) {
             GateVerdict::NoGain
+        } else if gate.adopted() && shortcut.is_some_and(|s| !s.passed) {
+            GateVerdict::ShortcutLearned
         } else {
             gate
         };
@@ -367,6 +397,20 @@ impl Selection {
                 "Val Holdout regressed ({:?} -> {:?}); rolled back",
                 self.baseline.holdout_pct, cand.holdout_pct
             ),
+            GateVerdict::ShortcutLearned => {
+                let s = shortcut.expect("a shortcut verdict has a check");
+                format!(
+                    "swapped-instruction accuracy rose {:.2}% -> {:.2}% (+{} / -{} pairs, \
+                     McNemar p={:.4}, p={:.4} projected to {} pairs); rolled back",
+                    s.baseline_pct,
+                    s.candidate_pct,
+                    s.only_candidate_correct,
+                    s.only_baseline_correct,
+                    s.p_value,
+                    s.projected_p_value,
+                    s.projected_pairs
+                )
+            }
         };
         tracing::info!(
             "tune gate {method} {recipe_id}: {} ({reason})",
@@ -381,6 +425,14 @@ impl Selection {
             reason,
             Some((&paired, wilson)),
         );
+        if let Some(last) = self.iterations.last_mut() {
+            last.shortcut = shortcut;
+            last.val_accuracy_pct = summary
+                .benchmarks
+                .iter()
+                .filter_map(|b| Some((b.benchmark, b.accuracy_pct?)))
+                .collect();
+        }
         if verdict.adopted() {
             self.adopted_any = true;
             self.best = cand;
@@ -420,6 +472,75 @@ enum Trained {
     Layer(LayerLoraOutput),
 }
 
+/// One layer-LoRA checkpoint at one merge scale, to be judged on val.
+struct LoraCandidate {
+    /// `e1`, `e1-s92-x0.5`, or a recipe's file name.
+    label: String,
+    epoch: Option<usize>,
+    hypothesis: String,
+    ops: Vec<WeightEditOp>,
+}
+
+/// `ops` with every low-rank delta scaled by `scale`.
+fn scaled_ops(ops: &[WeightEditOp], scale: f32) -> Vec<WeightEditOp> {
+    let mut out = ops.to_vec();
+    for op in &mut out {
+        if let WeightEditOp::LowRankDelta { scale: s, .. } = op {
+            *s *= scale;
+        }
+    }
+    out
+}
+
+/// A candidate per merge scale of one checkpoint.
+fn at_scales(
+    label: &str,
+    epoch: Option<usize>,
+    hypothesis: &str,
+    ops: &[WeightEditOp],
+    scales: &[f32],
+) -> Vec<LoraCandidate> {
+    scales
+        .iter()
+        .map(|&scale| {
+            let full = (scale - 1.0).abs() < 1e-6;
+            LoraCandidate {
+                label: if full {
+                    label.to_string()
+                } else {
+                    format!("{label}-x{scale}")
+                },
+                epoch,
+                hypothesis: format!("{hypothesis}, merge scale {scale}"),
+                ops: scaled_ops(ops, scale),
+            }
+        })
+        .collect()
+}
+
+/// Read a low-rank recipe written by an earlier layer-LoRA run on the same base.
+fn load_lora_recipe(path: &Path, base_model: &str) -> Result<WeightEditRecipe> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("failed to read {}", path.display()))?;
+    let recipe: WeightEditRecipe =
+        serde_json::from_str(&text).with_context(|| format!("{} is no recipe", path.display()))?;
+    anyhow::ensure!(
+        recipe.base_model == base_model,
+        "{} is for {}, not {base_model}",
+        path.display(),
+        recipe.base_model
+    );
+    Ok(recipe)
+}
+
+/// A cached evaluation, if `path` holds one of this checkpoint under this procedure.
+fn cached_summary(path: &Path, checkpoint: &str, procedure: &str) -> Option<ModelEvalSummary> {
+    let summary: ModelEvalSummary =
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    (summary.checkpoint_sha256 == checkpoint && summary.preprocessing_mode == procedure)
+        .then_some(summary)
+}
+
 pub struct TuneRunner;
 
 impl TuneRunner {
@@ -453,6 +574,13 @@ impl TuneRunner {
             zoom_early_exit: cfg.zoom_early_exit,
             zoom_verify_cap: cfg.zoom_verify_cap,
             allow_missing_images: cfg.allow_missing_images,
+            swap_instructions: false,
+        };
+        // The shortcut probe is a single pass, as in the published swapped-instruction arm.
+        let swapped_cfg = || EvalConfig {
+            grounding_mode: GroundingMode::Standard,
+            swap_instructions: true,
+            ..eval_cfg(DatasetSplit::Val, false)
         };
         let eng_opts = EngineOptions {
             device: cfg.device,
@@ -492,14 +620,60 @@ impl TuneRunner {
                 }
                 anyhow::Ok(())
             };
-        tracing::info!(
-            "tune: evaluating baseline {} on val",
-            base_model_dir.display()
-        );
-        let (baseline_val_summary, ..) = evaluate(
-            base_model_dir,
-            DatasetSplit::Val,
-            false,
+        let evaluate_with = |dir: &Path, eval: &EvalConfig, label: &str| {
+            let engine = DecisionEngine::load(dir, eng_opts.clone())?;
+            evaluate_all_benchmarks(&engine, data_root, &cfg.benchmarks, eval, label)
+                .map(|(summary, _)| summary)
+        };
+        // Baseline val results, from the cache when it has this checkpoint and procedure.
+        let baseline_val = |name: &str, eval: &EvalConfig, label: &str| -> Result<_> {
+            let cached = match &cfg.val_cache_dir {
+                None => None,
+                Some(dir) => {
+                    let (device, _, _) = cfg.device.resolve()?;
+                    let compute = sicu_engine::accel::status_for(&device).path();
+                    let shape = format!(
+                        "{data_root:?}|{compute}|{:?}|{:?}|{}",
+                        cfg.benchmarks, cfg.max_samples_per_benchmark, cfg.seed
+                    );
+                    let hash: String = shape
+                        .bytes()
+                        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+                        })
+                        .to_be_bytes()
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    Some((
+                        dir.join(format!("{name}-{hash}.json")),
+                        sicu_engine::checkpoint_fingerprint(base_model_dir)?,
+                        sicu_bench::procedure_string(eval, cfg.image_profile),
+                    ))
+                }
+            };
+            if let Some((path, fingerprint, procedure)) = &cached {
+                if let Some(summary) = cached_summary(path, fingerprint, procedure) {
+                    tracing::info!("tune: baseline {name} read from {}", path.display());
+                    return Ok(summary);
+                }
+            }
+            tracing::info!(
+                "tune: evaluating baseline {} on val ({name})",
+                base_model_dir.display()
+            );
+            let summary = evaluate_with(base_model_dir, eval, label)?;
+            if let Some((path, ..)) = &cached {
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(path, serde_json::to_string(&summary)?)?;
+            }
+            Ok(summary)
+        };
+        let baseline_val_summary = baseline_val(
+            "val",
+            &eval_cfg(DatasetSplit::Val, false),
             &format!("{base_model} (baseline, val)"),
         )?;
         let baseline = scores(&baseline_val_summary);
@@ -520,9 +694,11 @@ impl TuneRunner {
         let mut finetune_adopted = false;
         let mut layer_lora = None;
         let mut layer_lora_epoch = None;
+        let mut layer_lora_candidate = None;
         let mut attempts = Vec::new();
         let mut ft_dir: Option<PathBuf> = None;
-        if !plan.finetune_ladder.is_empty() {
+        let mut baseline_swapped: Option<ModelEvalSummary> = None;
+        if !cfg.lora_recipes.is_empty() || !plan.finetune_ladder.is_empty() {
             let mut examples: Option<Vec<TrainExample>> = None;
             let guard = BudgetGuard::for_process(&plan.budget);
             // Layer LoRA reads its own train samples; cap them like the evaluations.
@@ -530,7 +706,12 @@ impl TuneRunner {
             if ft_cfg.layer.max_samples_per_benchmark.is_none() {
                 ft_cfg.layer.max_samples_per_benchmark = cfg.max_samples_per_benchmark;
             }
-            let (done, tried) = run_ladder(&plan.finetune_ladder, |mode| {
+            let ladder: &[TuneMode] = if cfg.lora_recipes.is_empty() {
+                &plan.finetune_ladder
+            } else {
+                &[]
+            };
+            let (done, tried) = run_ladder(ladder, |mode| {
                 if mode.is_layer_lora() {
                     return train_layer_lora(
                         base_model_dir,
@@ -558,12 +739,13 @@ impl TuneRunner {
                     .map(Trained::Tail)
             })?;
             attempts = tried;
-            let judge_stage = |sel: &mut Selection,
-                               label: String,
-                               method: String,
-                               hypothesis: String,
-                               updates: Arc<TensorUpdates>,
-                               ops: Vec<WeightEditOp>|
+            let mut judge_stage = |sel: &mut Selection,
+                                   probe_shortcut: bool,
+                                   label: String,
+                                   method: String,
+                                   hypothesis: String,
+                                   updates: Arc<TensorUpdates>,
+                                   ops: Vec<WeightEditOp>|
              -> Result<Option<PathBuf>> {
                 let stage = staging_root.path().join(&label);
                 let edit = CheckpointEdit {
@@ -579,6 +761,27 @@ impl TuneRunner {
                 } else if check.passed {
                     let (val, ..) =
                         evaluate(&stage, DatasetSplit::Val, false, &format!("{label} (val)"))?;
+                    let shortcut = if probe_shortcut {
+                        let base = match &mut baseline_swapped {
+                            Some(b) => b,
+                            none => none.insert(baseline_val(
+                                "val-swapped",
+                                &swapped_cfg(),
+                                &format!("{base_model} (baseline, val, swapped)"),
+                            )?),
+                        };
+                        let name = format!("{label} (val, swapped)");
+                        let cand = evaluate_with(&stage, &swapped_cfg(), &name)?;
+                        let pct = |m: &ModelEvalSummary| m.overall_evaluated_avg_pct.unwrap_or(0.0);
+                        Some(shortcut_check(
+                            pct(base),
+                            pct(&cand),
+                            &base.compare_with_strict(&cand)?,
+                            cfg.shortcut_final_pairs,
+                        ))
+                    } else {
+                        None
+                    };
                     sel.judge(
                         method,
                         hypothesis,
@@ -586,6 +789,7 @@ impl TuneRunner {
                         &check,
                         val,
                         cfg.holdout_tolerance_pct,
+                        shortcut,
                     )?
                 } else {
                     sel.log(
@@ -611,6 +815,15 @@ impl TuneRunner {
                     Ok(None)
                 }
             };
+            let mut candidates: Vec<LoraCandidate> = Vec::new();
+            let mut lora_method = "finetune:lora".to_string();
+            for path in &cfg.lora_recipes {
+                let recipe = load_lora_recipe(path, &base_model)?;
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                let hypothesis = format!("recipe {} ({})", recipe.recipe_id, recipe.description);
+                let scales = &cfg.merge_scales;
+                candidates.extend(at_scales(&name, None, &hypothesis, &recipe.ops, scales));
+            }
             match done {
                 Some((mode, Trained::Tail(out))) => {
                     let recipe_id = format!("{}-ft-{}", cfg.edit_id, mode.as_str());
@@ -625,6 +838,7 @@ impl TuneRunner {
                     let updates = Arc::new(out.updates.clone());
                     if let Some(stage) = judge_stage(
                         &mut sel,
+                        false,
                         recipe_id,
                         format!("finetune:{}", mode.as_str()),
                         hypothesis,
@@ -638,39 +852,32 @@ impl TuneRunner {
                     finetune = Some(out);
                 }
                 Some((mode, Trained::Layer(mut run))) => {
-                    // Every epoch is a candidate; the val gate keeps the best that helps.
+                    // Every checkpoint is a candidate; the val gate keeps the best that helps.
+                    lora_method = format!("finetune:{}", mode.as_str());
                     for epoch in &mut run.epochs {
                         let ops = std::mem::take(&mut epoch.ops);
-                        let label =
-                            format!("{}-ft-{}-e{}", cfg.edit_id, mode.as_str(), epoch.epoch);
                         let hypothesis = format!(
-                            "{} on layers {}..{} (rank {}, {} params), epoch {}: train loss {:.4}, \
-                             decision {:.2}%, verify {:.2}%",
+                            "{} on layers {}..{} (rank {}, {} params), epoch {} step {}: train \
+                             loss {:.4}, decision {:.2}%, verify {:.2}%, swapped +{:.4}",
                             mode.as_str(),
                             run.layers.0,
                             run.layers.1,
                             run.rank,
                             run.trainable_params,
                             epoch.epoch,
+                            epoch.steps,
                             epoch.mean_loss,
                             epoch.decision_accuracy_pct,
-                            epoch.verify_accuracy_pct
+                            epoch.verify_accuracy_pct,
+                            epoch.swapped_mean_penalty
                         );
-                        if let Some(stage) = judge_stage(
-                            &mut sel,
-                            label,
-                            format!("finetune:{}", mode.as_str()),
-                            hypothesis,
-                            Arc::default(),
-                            ops.clone(),
-                        )? {
-                            if let Some(old) = ft_dir.replace(stage) {
-                                staging_root.remove(&old)?;
-                            }
-                            ft_ops = ops;
-                            finetune_adopted = true;
-                            layer_lora_epoch = Some(epoch.epoch);
-                        }
+                        candidates.extend(at_scales(
+                            &epoch.label(),
+                            Some(epoch.epoch),
+                            &hypothesis,
+                            &ops,
+                            &cfg.merge_scales,
+                        ));
                     }
                     finetune = Some(FinetuneOutput {
                         mode,
@@ -684,11 +891,39 @@ impl TuneRunner {
                         steps: run.epochs.last().map_or(0, |e| e.steps),
                         learning_rate: run.learning_rate,
                         updates: TensorUpdates::default(),
-                        ops: ft_ops.clone(),
+                        ops: Vec::new(),
                     });
                     layer_lora = Some(run);
                 }
                 None => {}
+            }
+            for candidate in candidates {
+                let label = format!(
+                    "{}-ft-{}-{}",
+                    cfg.edit_id,
+                    lora_method.trim_start_matches("finetune:"),
+                    candidate.label
+                );
+                if let Some(stage) = judge_stage(
+                    &mut sel,
+                    true,
+                    label,
+                    lora_method.clone(),
+                    candidate.hypothesis,
+                    Arc::default(),
+                    candidate.ops.clone(),
+                )? {
+                    if let Some(old) = ft_dir.replace(stage) {
+                        staging_root.remove(&old)?;
+                    }
+                    ft_ops = candidate.ops;
+                    finetune_adopted = true;
+                    layer_lora_epoch = candidate.epoch;
+                    layer_lora_candidate = Some(candidate.label);
+                }
+            }
+            if let (Some(out), true) = (&mut finetune, layer_lora.is_some()) {
+                out.ops = ft_ops.clone();
             }
         }
 
@@ -781,6 +1016,7 @@ impl TuneRunner {
                     &check,
                     val,
                     cfg.holdout_tolerance_pct,
+                    None,
                 )? {
                     best_ops = ops;
                 }
@@ -863,6 +1099,7 @@ impl TuneRunner {
             finetune_adopted,
             layer_lora,
             layer_lora_epoch,
+            layer_lora_candidate,
             baseline_train_summary: train_cache.map(|c| c.0),
             baseline_val_summary,
             baseline_summary,

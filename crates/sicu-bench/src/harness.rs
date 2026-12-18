@@ -74,6 +74,9 @@ pub struct EvalConfig {
     pub zoom_verify_cap: f32,
     /// Leave samples with a missing screenshot out of the score instead of refusing to run.
     pub allow_missing_images: bool,
+    /// Shortcut probe: give every sample the instruction of another sample of its benchmark
+    /// ([`swap_benchmark_instructions`]). Accuracy then measures answers found without reading.
+    pub swap_instructions: bool,
 }
 
 impl EvalConfig {
@@ -109,6 +112,7 @@ impl Default for EvalConfig {
             zoom_early_exit: 0.90,
             zoom_verify_cap: f32::INFINITY,
             allow_missing_images: false,
+            swap_instructions: false,
         }
     }
 }
@@ -640,7 +644,10 @@ pub fn evaluate_benchmark(
     let mut failures = Vec::new();
     let mut traces = Vec::new();
 
-    for sample in &dataset.samples {
+    let swapped = cfg
+        .swap_instructions
+        .then(|| swap_benchmark_instructions(&dataset.samples));
+    for sample in swapped.as_ref().unwrap_or(&dataset.samples) {
         if cfg.use_vision && missing_image(sample, &dataset.base_dir).is_some() {
             stats.missing_image_count += 1;
             continue;
@@ -741,7 +748,7 @@ pub fn evaluate_benchmark(
 /// verification modes, so the server's gate calibration keys on the same strings.
 pub fn procedure_string(cfg: &EvalConfig, profile: sicu_engine::ImageProfile) -> String {
     let (som, vision) = (cfg.use_som_overlay, cfg.use_vision);
-    match (cfg.grounding_mode, cfg.verify_settings()) {
+    let procedure = match (cfg.grounding_mode, cfg.verify_settings()) {
         (_, Some(settings)) => settings.procedure(som, vision, profile),
         (GroundingMode::ZoomFusion, None) => format!(
             "{},grounding={},zoom_w={:.2},early_exit={:.2}",
@@ -751,6 +758,11 @@ pub fn procedure_string(cfg: &EvalConfig, profile: sicu_engine::ImageProfile) ->
             cfg.zoom_early_exit
         ),
         _ => single_procedure(som, vision, profile),
+    };
+    if cfg.swap_instructions {
+        format!("{procedure},instructions=swapped")
+    } else {
+        procedure
     }
 }
 

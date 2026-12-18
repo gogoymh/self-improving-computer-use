@@ -7,6 +7,7 @@ use candle_core::Device;
 use sicu_core::prompt::DecisionQuestion;
 use sicu_engine::{
     AdamWConfig, DecisionEngine, DeviceChoice, EngineOptions, ImageProfile, LoraConfig, LoraModel,
+    Objective,
 };
 use std::sync::Mutex;
 
@@ -108,5 +109,64 @@ fn autorelease_pool_keeps_the_metal_training_footprint_flat() {
     assert!(
         grown < 16 << 20,
         "footprint grew {grown} bytes over 100 steps"
+    );
+}
+
+/// A step of the real training mix (decision, yes/no, swapped penalty active and inactive) keeps
+/// both the GPU allocation and the footprint flat.
+#[test]
+fn decision_verify_and_swapped_steps_keep_memory_flat_on_metal() {
+    let _lock = MEASURING.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    sicu_testkit::write_checkpoint(dir.path(), 15).unwrap();
+    let engine = engine(dir.path());
+    let Device::Metal(metal) = engine.model.device.clone() else {
+        panic!("metal engine without a metal device");
+    };
+    let mut model = lora(&engine);
+    let input = |task: &str, options| {
+        engine
+            .prepare_train_input(&question(task, options), None)
+            .unwrap()
+    };
+    let decision = input("Open the network panel.", 4);
+    let verify = input("Is this the network panel?", 2);
+    let swapped = input("Close the window.", 4);
+    let opt = AdamWConfig::default();
+    let mut step = || {
+        let mut grads = model.new_grads().unwrap();
+        for (x, labels, options) in [(&decision, [1usize], 4), (&verify, [0], 2)] {
+            sicu_engine::with_autorelease_pool(|| {
+                model.accumulate(x, &labels, options, 0.5, &mut grads)
+            })
+            .unwrap();
+        }
+        for base_log_prob in [-50.0, 0.0] {
+            let objective = Objective::NoRise {
+                labels: &[1],
+                base_log_prob,
+            };
+            let out = sicu_engine::with_autorelease_pool(|| {
+                model.accumulate_objective(&swapped, objective, 4, 1.0, &mut grads)
+            })
+            .unwrap();
+            assert_eq!(out.loss > 0.0, base_log_prob < -1.0);
+        }
+        sicu_engine::with_autorelease_pool(|| model.step(&mut grads, &opt)).unwrap();
+        drop(grads);
+        engine.model.device.synchronize().unwrap();
+        metal.device().current_allocated_size()
+    };
+    let gpu_before = (0..20).map(|_| step()).last().unwrap();
+    let before = sicu_core::current_footprint_bytes();
+    let gpu_after = (0..60).map(|_| step()).last().unwrap();
+    let grown = sicu_core::current_footprint_bytes() as i64 - before as i64;
+    assert!(
+        gpu_after < gpu_before + (1 << 20),
+        "GPU allocation grew from {gpu_before} to {gpu_after} bytes over 60 steps"
+    );
+    assert!(
+        grown < 16 << 20,
+        "footprint grew {grown} bytes over 60 steps"
     );
 }

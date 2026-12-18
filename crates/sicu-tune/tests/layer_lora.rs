@@ -365,3 +365,88 @@ fn layer_lora_refuses_a_train_sample_outside_the_fit_role() {
     let err = TuneRunner::run(&base, &data, &tmp.path().join("out"), &cfg).unwrap_err();
     assert!(format!("{err:#}").contains("not a fit sample"), "{err:#}");
 }
+
+/// The swapped penalty through the runner: base probabilities are computed once and kept, every
+/// checkpoint within an epoch is judged on val with the swapped-instruction check, and saved
+/// checkpoints can be judged again at smaller merge scales without training.
+#[test]
+fn swapped_penalty_run_saves_checkpoints_and_rejudges_them_at_merge_scales() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (base, data) = (tmp.path().join("base"), tmp.path().join("data"));
+    sicu_testkit::write_checkpoint(&base, 23).unwrap();
+    let fit = write_benchmark(&data, BenchmarkId::ScreenSpotV2);
+    let manifest = tmp.path().join("split-manifest.json");
+    write_manifest(&manifest, &fit);
+    let (epochs_dir, cache) = (tmp.path().join("epochs"), tmp.path().join("swapped.json"));
+    let mut cfg = lora_config(&manifest);
+    cfg.benchmarks = vec![BenchmarkId::ScreenSpotV2];
+    cfg.finetune.epochs = 1;
+    cfg.finetune.layer.save_epochs_dir = Some(epochs_dir.clone());
+    cfg.finetune.layer.swapped_weight = 2.0;
+    cfg.finetune.layer.swapped_cache = Some(cache.clone());
+    cfg.finetune.layer.checkpoints_per_epoch = 2;
+    cfg.shortcut_final_pairs = 100;
+    cfg.val_cache_dir = Some(tmp.path().join("val"));
+    let run = TuneRunner::run(&base, &data, &tmp.path().join("a"), &cfg).unwrap();
+    let lora = run.layer_lora.as_ref().unwrap();
+    // 12 samples: a decision, a right crop and a wrong crop each; the first two also swapped.
+    // Foreign instructions on the same screenshot ask for other elements, so none is left out.
+    assert_eq!((lora.examples_per_epoch, lora.swapped_per_epoch), (36, 24));
+    assert_eq!(lora.swapped_excluded, 0);
+    let points: Vec<_> = lora.epochs.iter().map(|e| (e.steps, e.epoch_end)).collect();
+    assert_eq!(points, [(5, false), (9, true)]);
+    assert_eq!(lora.epochs[1].swapped_examples, 24);
+    let kept = std::fs::read_to_string(&cache).unwrap();
+    assert_eq!(kept.matches("|Verify").count(), 12, "{kept}");
+    for it in &run.iterations {
+        let check = it.shortcut.as_ref().expect("every candidate is probed");
+        assert_eq!(check.projected_pairs, 100);
+        assert!(check.passed || it.decision == "rolled_back");
+    }
+
+    // The same run again reads both caches and lands on the same adapters.
+    let first = std::fs::read(epochs_dir.join("epoch-1.json")).unwrap();
+    let again = TuneRunner::run(&base, &data, &tmp.path().join("b"), &cfg).unwrap();
+    assert_eq!(std::fs::read_to_string(&cache).unwrap(), kept);
+    assert!(std::fs::read(epochs_dir.join("epoch-1.json")).unwrap() == first);
+    assert_eq!(
+        again.baseline_val_summary.timestamp_utc, run.baseline_val_summary.timestamp_utc,
+        "the baseline was measured again"
+    );
+
+    // Judged from the files: scale 1 is the trained checkpoint, scale 0 changes nothing.
+    cfg.lora_recipes = vec![
+        epochs_dir.join("epoch-1-step-5.json"),
+        epochs_dir.join("epoch-1.json"),
+    ];
+    cfg.merge_scales = vec![1.0, 0.0];
+    let judged = TuneRunner::run(&base, &data, &tmp.path().join("c"), &cfg).unwrap();
+    assert!(judged.layer_lora.is_none() && judged.attempts.is_empty());
+    let ids: Vec<&str> = judged
+        .iterations
+        .iter()
+        .map(|i| i.recipe_id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "layer-lora-ft-lora-epoch-1-step-5",
+            "layer-lora-ft-lora-epoch-1-step-5-x0",
+            "layer-lora-ft-lora-epoch-1",
+            "layer-lora-ft-lora-epoch-1-x0"
+        ]
+    );
+    for (a, b) in [(0, 0), (2, 1)] {
+        assert_eq!(
+            judged.iterations[a].exploration_after_pct,
+            run.iterations[b].exploration_after_pct
+        );
+    }
+    for i in [1, 3] {
+        assert!(
+            judged.iterations[i].reason.contains("no-op"),
+            "{:?}",
+            judged.iterations[i]
+        );
+    }
+}

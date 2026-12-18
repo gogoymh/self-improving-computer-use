@@ -136,11 +136,45 @@ impl LoraGrads {
     }
 }
 
+/// What one example asks of the model. `labels` are the options that count as correct.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Objective<'a> {
+    /// Cross-entropy: `-log p(labels)`.
+    CrossEntropy { labels: &'a [usize] },
+    /// Penalty of a prompt whose instruction belongs to another sample: the right answer of the
+    /// original instruction may not become more likely than the base model makes it,
+    /// `max(0, log p(labels) - base_log_prob)`. Nothing is asked below the base probability.
+    NoRise {
+        labels: &'a [usize],
+        base_log_prob: f32,
+    },
+}
+
+impl<'a> Objective<'a> {
+    fn labels(&self) -> &'a [usize] {
+        match self {
+            Self::CrossEntropy { labels } | Self::NoRise { labels, .. } => labels,
+        }
+    }
+}
+
 /// Loss of one example.
 #[derive(Debug, Clone)]
 pub struct LossOutput {
     pub loss: f32,
     pub probabilities: Vec<f32>,
+}
+
+impl LossOutput {
+    /// `log` of the probability mass on `labels`.
+    pub fn log_prob(&self, labels: &[usize]) -> f32 {
+        log_mass(&self.probabilities, labels)
+    }
+}
+
+fn log_mass(probabilities: &[f32], labels: &[usize]) -> f32 {
+    let mass: f32 = labels.iter().filter_map(|&l| probabilities.get(l)).sum();
+    mass.max(f32::MIN_POSITIVE).ln()
 }
 
 /// Deterministic uniform values in `[-scale, scale]` (xorshift).
@@ -511,12 +545,24 @@ impl<'m> LoraModel<'m> {
     pub fn logits(&self, input: &TrainInput, options: usize) -> Result<Vec<f32>> {
         let (mut h, cos, sin, mask) = self.inputs(input)?;
         for l in 0..self.model.layers.len() {
-            h = self.layer(l, &h, &cos, &sin, mask.as_ref())?.detach();
+            h = forward_only(|| self.layer(l, &h, &cos, &sin, mask.as_ref()))?.detach();
+            self.release()?;
         }
         Ok(self
             .head(&h, options)?
             .to_device(&Device::Cpu)?
             .to_vec1::<f32>()?)
+    }
+
+    /// `log` of the probability mass the current adapters put on `labels`. Before the first step
+    /// this is the base model's value, what [`Objective::NoRise`] compares against.
+    pub fn log_prob(&self, input: &TrainInput, labels: &[usize], options: usize) -> Result<f32> {
+        let logits = self.logits(input, options)?;
+        let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let exp: Vec<f32> = logits.iter().map(|l| (l - max).exp()).collect();
+        let sum: f32 = exp.iter().sum();
+        let probabilities: Vec<f32> = exp.iter().map(|e| e / sum).collect();
+        Ok(log_mass(&probabilities, labels))
     }
 
     /// Cross-entropy of the right answer among `options` (`-log` of the probability mass on
@@ -530,6 +576,26 @@ impl<'m> LoraModel<'m> {
         weight: f64,
         grads: &mut LoraGrads,
     ) -> Result<LossOutput> {
+        self.accumulate_objective(
+            input,
+            Objective::CrossEntropy { labels },
+            options,
+            weight,
+            grads,
+        )
+    }
+
+    /// The loss of `objective` on one prompt, with its gradients added to `grads` after
+    /// multiplying by `weight`. A penalty that is not active costs a forward pass only.
+    pub fn accumulate_objective(
+        &self,
+        input: &TrainInput,
+        objective: Objective<'_>,
+        options: usize,
+        weight: f64,
+        grads: &mut LoraGrads,
+    ) -> Result<LossOutput> {
+        let labels = objective.labels();
         anyhow::ensure!(
             !labels.is_empty()
                 && labels.iter().all(|&l| l < options)
@@ -550,7 +616,8 @@ impl<'m> LoraModel<'m> {
             for l in first..n_layers {
                 y = self.layer(l, &y, &cos, &sin, mask.as_ref())?;
             }
-            let (loss, out) = self.loss(&y, labels, options)?;
+            let (loss, out) = self.loss(&y, objective, options)?;
+            let Some(loss) = loss else { return Ok(out) };
             let store = (loss * weight)?.backward()?;
             self.collect(&store, first..n_layers, grads)?;
             return Ok(out);
@@ -563,7 +630,8 @@ impl<'m> LoraModel<'m> {
             self.release()?;
         }
         let top = Var::from_tensor(&h)?;
-        let (loss, out) = self.loss(top.as_tensor(), labels, options)?;
+        let (loss, out) = self.loss(top.as_tensor(), objective, options)?;
+        let Some(loss) = loss else { return Ok(out) };
         let store = (loss * weight)?.backward()?;
         let mut grad = store
             .get(top.as_tensor())
@@ -591,29 +659,44 @@ impl<'m> LoraModel<'m> {
         Ok(out)
     }
 
+    /// The loss to backpropagate (`None` when its gradient is zero) and its value.
     fn loss(
         &self,
         hidden: &Tensor,
-        labels: &[usize],
+        objective: Objective<'_>,
         options: usize,
-    ) -> Result<(Tensor, LossOutput)> {
+    ) -> Result<(Option<Tensor>, LossOutput)> {
+        let labels = objective.labels();
         let logits = self.head(hidden, options)?;
         let log_probs = candle_nn::ops::log_softmax(&logits, D::Minus1)?;
-        let loss = if let [label] = labels {
-            log_probs.narrow(0, *label, 1)?.neg()?.sum_all()?
+        let log_mass = if let [label] = labels {
+            log_probs.narrow(0, *label, 1)?.sum_all()?
         } else {
             let idx = Tensor::from_iter(labels.iter().map(|&l| l as u32), logits.device())?;
             let picked = log_probs.index_select(&idx, 0)?;
             let max = picked.max_keepdim(0)?.detach();
-            let lse = (picked.broadcast_sub(&max)?.exp()?.sum_keepdim(0)?.log()? + &max)?;
-            lse.neg()?.sum_all()?
+            (picked.broadcast_sub(&max)?.exp()?.sum_keepdim(0)?.log()? + &max)?.sum_all()?
         };
         let probabilities = log_probs
             .detach()
             .exp()?
             .to_device(&Device::Cpu)?
             .to_vec1::<f32>()?;
-        let value = loss.to_scalar::<f32>()?;
+        let loss = match objective {
+            Objective::CrossEntropy { .. } => Some(log_mass.neg()?),
+            Objective::NoRise { base_log_prob, .. } => {
+                let value = log_mass.to_scalar::<f32>()?;
+                // NaN stays active, so a diverged pass is reported instead of skipped.
+                let inactive = value <= base_log_prob;
+                (!inactive)
+                    .then(|| log_mass - f64::from(base_log_prob))
+                    .transpose()?
+            }
+        };
+        let value = match &loss {
+            Some(l) => l.to_scalar::<f32>()?,
+            None => 0.0,
+        };
         Ok((
             loss,
             LossOutput {

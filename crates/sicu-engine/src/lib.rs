@@ -21,7 +21,8 @@ pub use config::{AttentionMode, DecisionConfig, ModelConfig, TextConfig, VisionC
 pub use fingerprint::{checkpoint_fingerprint, sha256_file};
 pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
 pub use model::train::{
-    AdamWConfig, LoraConfig, LoraFactor, LoraGrads, LoraModel, LossOutput, TrainInput, LORA_MODULES,
+    AdamWConfig, LoraConfig, LoraFactor, LoraGrads, LoraModel, LossOutput, Objective, TrainInput,
+    LORA_MODULES,
 };
 pub use model::Layer23Probe;
 pub use runtime::{
