@@ -6,7 +6,10 @@ use sicu_core::{coords::NormalizedBBox as Rect, screen::bbox_from_1000, som::zoo
 use std::io::{Cursor, Write};
 use std::process::{Command, Stdio};
 
+/// One OCR unit (word or line) with normalized recognition confidence.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Word {
+    pub score: f32,
     pub bbox: Rect,
     pub text: String,
 }
@@ -16,7 +19,7 @@ pub struct Proposal {
     pub source: String,
 }
 
-pub(super) fn recognize(image: &DynamicImage) -> Result<Vec<Word>> {
+pub fn recognize(image: &DynamicImage) -> Result<Vec<Word>> {
     let mut command = Command::new("tesseract");
     command
         .args(["stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"])
@@ -28,13 +31,14 @@ pub(super) fn recognize(image: &DynamicImage) -> Result<Vec<Word>> {
         .lines()
         .filter_map(|line| {
             let cols: Vec<_> = line.splitn(12, '\t').collect();
-            if cols.len() != 12 || cols[0] != "5" || cols[10].parse::<f32>().ok()? < 35.0 {
+            if cols.len() != 12 || cols[0] != "5" {
                 return None;
             }
             let num = |i: usize| cols[i].parse::<f32>().ok();
             let (x, y) = (num(6)?, num(7)?);
             let bbox = Rect::from_pixels(x, y, x + num(8)?, y + num(9)?, w, h);
             Some(Word {
+                score: cols[10].parse::<f32>().ok()? / 100.,
                 bbox,
                 text: cols[11].to_owned(),
             })
@@ -142,7 +146,7 @@ pub fn screen_proposals(
     let mut out = Vec::new();
     let mut labels = Vec::new();
     let mut adjacent = Vec::new();
-    for word in words {
+    for word in words.iter().filter(|w| (0.35..=1.).contains(&w.score)) {
         let bbox = word.bbox;
         let p = Proposal {
             bbox,
@@ -197,7 +201,7 @@ pub fn screen_proposals(
     out
 }
 
-fn run(command: &mut Command, image: &DynamicImage) -> Result<Vec<u8>> {
+pub fn run(command: &mut Command, image: &DynamicImage) -> Result<Vec<u8>> {
     let mut buf = Cursor::new(Vec::new());
     image.write_to(&mut buf, ImageFormat::Png)?;
     let mut child = command
