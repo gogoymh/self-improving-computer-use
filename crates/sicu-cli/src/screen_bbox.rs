@@ -329,11 +329,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             for step in start..exposures {
                 let epoch = step / data.len();
                 if order.is_empty() || step % data.len() == 0 {
-                    order = (0..data.len()).collect();
-                    order.sort_by_cached_key(|index| {
-                        use sha2::{Digest, Sha256};
-                        Sha256::digest(format!("{order_seed}/{epoch}/{index}").as_bytes())
-                    });
+                    order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
                 }
                 let index = order[step % data.len()];
                 let now = std::time::Instant::now();

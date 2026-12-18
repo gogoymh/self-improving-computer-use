@@ -169,3 +169,11 @@ impl DetectorTrainer {
         }
     }
 }
+
+/// An epoch permutation is derivable from the order seed and cursor alone.
+pub fn epoch_order(seed: u64, epoch: usize, count: usize) -> Vec<usize> {
+    use sha2::{Digest, Sha256};
+    let mut order: Vec<_> = (0..count).collect();
+    order.sort_by_cached_key(|index| Sha256::digest(format!("{seed}/{epoch}/{index}").as_bytes()));
+    order
+}
