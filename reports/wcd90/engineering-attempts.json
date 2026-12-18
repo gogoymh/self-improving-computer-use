@@ -1,0 +1,58 @@
+{
+  "wcd90-complete-pipeline": {
+    "path": "engineering-logs/wcd90-complete-pipeline.log",
+    "sha256": "521edcf92ad83cc73d1984ee9a995aaf4c856a13be8229e7507b2f5762cf121f"
+  },
+  "wcd90-complete-regression": {
+    "path": "engineering-logs/wcd90-complete-regression.log",
+    "sha256": "0b032e852fbc482607b9d2ca1761cf2da70f887bb4b22e4d94719db1996e85b2"
+  },
+  "wcd90-counter-smoke": {
+    "path": "engineering-logs/wcd90-counter-smoke.log",
+    "sha256": "a5f9793af24fd1409fe71a65d8ed056adbcae0a2994202694d824e559a2e57e8"
+  },
+  "wcd90-dense-cli-mcp": {
+    "path": "engineering-logs/wcd90-dense-cli-mcp.log",
+    "sha256": "d906a4ab3123781760c965fbf030abf0cd8a47d367cac09cbfe9027ff59a473c"
+  },
+  "wcd90-eval-counters": {
+    "path": "engineering-logs/wcd90-eval-counters.log",
+    "sha256": "be94d14a924b1a8e4e63aa66de160fd079646b592b2d0e4876fc3d5f585ac4a0"
+  },
+  "wcd90-final-build": {
+    "path": "engineering-logs/wcd90-final-build.log",
+    "sha256": "f24ad10e19faf549b15106867776f0c770ef2d4df174fdb8003007606a37e9dd"
+  },
+  "wcd90-history-expanded": {
+    "path": "engineering-logs/wcd90-history-expanded.log",
+    "sha256": "7d6c07faca961f1975d7b3a302a641303bd6cfdde04a3ad66e488fb52586451c"
+  },
+  "wcd90-history-expanded-retry": {
+    "path": "engineering-logs/wcd90-history-expanded-retry.log",
+    "sha256": "151a64e6fac5df905fc429e266d30c2d0cbb16e3c3359ee2be817e347de1a324"
+  },
+  "wcd90-letterbox": {
+    "path": "engineering-logs/wcd90-letterbox.log",
+    "sha256": "f21b84435190fe9227a492437535527980a40faa7021093b31ff5e4bc453d93f"
+  },
+  "wcd90-monitored-build": {
+    "path": "engineering-logs/wcd90-monitored-build.log",
+    "sha256": "9214e9e066e7c55cb1ecde297241c768ea38fd2252bf76277f00e57c32e4a634"
+  },
+  "wcd90-overfit": {
+    "path": "engineering-logs/wcd90-overfit.log",
+    "sha256": "af542cb15b7538714b3969b514d1491fb39e7aa9687b0f992452b84d77342e25"
+  },
+  "wcd90-overfit-balance": {
+    "path": "engineering-logs/wcd90-overfit-balance.log",
+    "sha256": "2793e1371ad6b5bca6dfddcf1e90221ff203267bb70f74f042075a007c20dd38"
+  },
+  "wcd90-pilot-build": {
+    "path": "engineering-logs/wcd90-pilot-build.log",
+    "sha256": "5a9d554a4a37a163bdfc7099874f8bbc1b933d604cc0c469138fc864c3e65e29"
+  },
+  "wcd90-smoke-blind": {
+    "path": "engineering-logs/wcd90-smoke-blind.log",
+    "sha256": "01b46e24df185b8eab93326e4b3c6f83a34389e4a772b041e04407a722b78dd3"
+  }
+}

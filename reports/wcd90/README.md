@@ -78,3 +78,7 @@ uv run --no-project --with pillow --with pyarrow python scripts/review_bbox_back
 uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_evaluation.py "$cache"
 python3 scripts/partition_bbox_screens.py "$cache"
 ```
+
+## Engineering attempts
+
+The first single-target overfit test predicted a box below the target and failed the IoU 0.50 requirement. After foreground and reviewed-background focal losses were normalized separately, the same fixture passed. Earlier CLI builds failed while trainer interfaces were being added. Missing optional metadata initially interrupted the history inventory. Rebuilding it recovered 5,041 distinct prior RGB fingerprints and 63 website names. The initial macOS isolation smoke test stopped in IOSurface initialization when the executable was located inside a denied directory. Staging the executable and pinned weight files with the anonymous inputs allowed the detector to run while the answer-read probe still failed. The successful smoke returned 48 proposals and nine decision calls. These engineering screens are excluded from development and final scores. Build, regression and pilot logs are indexed in [engineering-attempts.json](engineering-attempts.json).
