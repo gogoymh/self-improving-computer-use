@@ -1,6 +1,8 @@
 """Freeze development inputs and run a single model against the entire fixed set."""
 
 import argparse
+import os
+import re
 import json
 from pathlib import Path
 import subprocess
@@ -17,6 +19,31 @@ def rows(path):
 
 def lines(items):
     return b"".join(json.dumps(r, sort_keys=True, separators=(",", ":")).encode() + b"\n" for r in items)
+
+
+def measurement_environment():
+    exe = Path(shutil.which("tesseract")).resolve()
+    lang = subprocess.check_output([str(exe), "--list-langs"], text=True)
+    directory = Path(re.search(r'"([^"]+)"', lang).group(1))
+    english = directory / "eng.traineddata"
+
+    def query(*cmd):
+        return subprocess.check_output(cmd, text=True).strip()
+
+    return dict(
+        os=query("sw_vers", "-productVersion"),
+        build=query("sw_vers", "-buildVersion"),
+        cpu=query("sysctl", "-n", "machdep.cpu.brand_string"),
+        threads=4,
+        memory_bytes=int(query("sysctl", "-n", "hw.memsize")),
+        tesseract=str(exe),
+        tesseract_sha256=sha(exe),
+        english_data=str(english.resolve()),
+        english_sha256=sha(english),
+        ocr_threads=1,
+        tessdata_prefix=os.environ.get("TESSDATA_PREFIX"),
+        tesseract_version=query(str(exe), "--version").splitlines()[0],
+    )
 
 
 def freeze(cache, report):
@@ -70,6 +97,18 @@ def freeze(cache, report):
     )
     checked_bytes(Path(warmup["image"]), pilot["png_sha256"])
     lock = dict(
+        environment=measurement_environment(),
+        git_head=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        extraction_sha256={
+            p: sha(Path("scripts") / p)
+            for p in (
+                "prepare_bbox_training.py",
+                "prepare_bbox_evaluation.py",
+                "partition_bbox_screens.py",
+                "review_bbox_background.py",
+                "prepare_bbox_history.py",
+            )
+        },
         warmup=warmup,
         warmup_sha256=pilot["png_sha256"],
         binary=str(binary),
@@ -88,6 +127,8 @@ def freeze(cache, report):
 
 def predict(cache, report, source, detector, dest):
     lock = json.loads((report / "development-lock.json").read_bytes())
+    if measurement_environment() != lock["environment"]:
+        raise ValueError("development measurement environment changed")
     if sha(Path(lock["binary"])) != lock["binary_sha256"]:
         raise ValueError("development binary changed")
     for name, expected in lock["selector_files"].items():

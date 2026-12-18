@@ -37,6 +37,8 @@ def lock_test(cache, report):
         "selector_fingerprint",
         "warmup",
         "warmup_sha256",
+        "environment",
+        "extraction_sha256",
     )
     spec = {k: spec[k] for k in keys}
     spec.update(
@@ -77,7 +79,11 @@ def execute(cache, report):
     if locked != (report / "test-lock.json").read_bytes():
         raise ValueError("test lock differs from committed bytes")
     spec = json.loads(locked)
-    for name, digest in spec["scorer_hashes"].items():
+    from bbox_development import measurement_environment
+
+    if measurement_environment() != spec["environment"]:
+        raise ValueError("final measurement environment changed")
+    for name, digest in {**spec["scorer_hashes"], **spec["extraction_sha256"]}.items():
         checked_bytes(Path("scripts") / name, digest)
     checked_bytes(report / "plan.json", spec["plan_sha256"])
     checked_bytes(report / "training.json", spec["training_sha256"])
