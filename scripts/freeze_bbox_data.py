@@ -28,7 +28,11 @@ def power_for(cache, report, prediction_file):
             x1, y1, x2, y2 = truth[key]["bbox_px"]
             p = row["click_px"]
             result[key] = bool(
-                row["candidates"] and not row["error"] and p and x1 <= p[0] <= x2 and y1 <= p[1] <= y2
+                row["candidates"]
+                and not row["error"]
+                and p
+                and x1 <= p[0] <= x2
+                and y1 <= p[1] <= y2
             )
         return result
 
@@ -59,7 +63,15 @@ def main(cache, report):
     fields = ("id", "source_sha256", "rgb_sha256", "dhash", "aspect", "site")
     for split, data in [("train", train), ("dev", dev), ("test", test)]:
         body = lines(
-            [dict({k: r[k] for k in fields}, template=r.get("template"), split=split) for r in data]
+            [
+                dict(
+                    {k: r[k] for k in fields},
+                    template=r.get("template"),
+                    source_id=r.get("source_id", r["id"]),
+                    split=split,
+                )
+                for r in data
+            ]
         )
         atomic_new(report / f"{split}-identities.jsonl", body)
         catalogs[split] = sha(report / f"{split}-identities.jsonl")
@@ -79,7 +91,10 @@ def main(cache, report):
         partition_sha256=sha(cache / "partition-audit.json"),
         sources_sha256=sha(report / "source-audit.json"),
     )
-    atomic_new(report / "data-lock.json", json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n")
+    atomic_new(
+        report / "data-lock.json",
+        json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n",
+    )
 
 
 def fix_test_size(cache, report, selected):
@@ -90,7 +105,10 @@ def fix_test_size(cache, report, selected):
     measured = report / "development" / f"{selected[0]}-{selected[1]}.jsonl"
     power = power_for(cache, report, measured)
     test = rows(pool_path)[: power["frozen_screens"]]
-    inputs = [dict(id=r["id"], instruction=r["instruction"], png_sha256=r["png_sha256"]) for r in test]
+    inputs = [
+        dict(id=r["id"], instruction=r["instruction"], png_sha256=r["png_sha256"])
+        for r in test
+    ]
     answers = [
         dict(
             id=r["id"],

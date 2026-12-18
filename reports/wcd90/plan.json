@@ -72,7 +72,14 @@
     "dense_canvas": 192,
     "device": "cpu",
     "threads": 4,
-    "memory_mib": 4096
+    "memory_mib": 4096,
+    "optimizer": "AdamW",
+    "beta1": 0.9,
+    "beta2": 0.999,
+    "epsilon": 1e-08,
+    "weight_decay": 0.0,
+    "max_global_gradient_norm": 1.0,
+    "anchor_loss": "Mean squared sigmoid confidence error over supervised anchors plus squared delta error summed over positives and divided by four times the positive count (floor one)."
   },
   "pilot_scope": "CPU and Metal pilot uses positive-only partial annotations, constant learning rate; excluded from all primary runs.",
   "classification_rules": {

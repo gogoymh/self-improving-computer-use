@@ -19,7 +19,10 @@ class SimilarityIndex:
         found = set()
         for key in self.keys(bits):
             for ratio, value, index in self.bands[key]:
-                if 0.9 <= aspect / ratio <= 1 / 0.9 and bin(bits ^ value).count("1") <= 6:
+                if (
+                    0.9 <= aspect / ratio <= 1 / 0.9
+                    and bin(bits ^ value).count("1") <= 6
+                ):
                     found.add(index)
         return found
 
@@ -71,14 +74,17 @@ def partition(pool, train, history):
         ):
             reasons.append("historical_or_training_identity")
         site = row["site"]
-        if site in history["sites"] or site.rsplit(".", 1)[0] in history["sites"]:
+        if site and (
+            site in history["sites"] or site.rsplit(".", 1)[0] in history["sites"]
+        ):
             reasons.append("historical_website")
-        if site in excluded_sites:
+        if site and site in excluded_sites:
             reasons.append("training_site")
         if reasons:
             bad[i] = reasons
-        for field in ("site", "source_sha256", "rgb_sha256", "source_id"):
-            union(i, shared.setdefault((field, row[field]), i))
+        for field in ("site", "template", "source_sha256", "rgb_sha256", "source_id"):
+            if row.get(field):
+                union(i, shared.setdefault((field, row[field]), i))
         for j in known.matches(row["aspect"], bits):
             union(i, j)
         known.add(row["aspect"], bits, i)
@@ -92,8 +98,11 @@ def partition(pool, train, history):
         groups[root(i)].append(row)
     clusters = []
     for members in groups.values():
-        sites = sorted({r["site"] for r in members})
-        key = hashlib.sha256(("/".join(sites)).encode()).hexdigest()[:24]
+        sites = sorted({r["site"] for r in members if r["site"]})
+        identity = (
+            "/".join(sites) if sites else "visual/" + min(r["id"] for r in members)
+        )
+        key = hashlib.sha256(identity.encode()).hexdigest()[:24]
         for row in members:
             row["cluster"] = key
         clusters.append((key, members))
@@ -147,11 +156,16 @@ def main(cache):
         for row in lines(Path("reports/wcd87") / (split + ".jsonl")):
             history["ids"].append(row["id"])
             history["raw"].append(row["source_sha256"])
-            history["pixels"][row["rgb_sha256"]] = [row["aspect"], int(row["dhash"], 16)]
+            history["pixels"][row["rgb_sha256"]] = [
+                row["aspect"],
+                int(row["dhash"], 16),
+            ]
     train = lines(cache / "training/identities.jsonl")
     pool = lines(cache / "evaluation-pool/pool.jsonl")
     dev, test, audit = partition(pool, train, history)
-    (cache / "partition-audit.json").write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n")
+    (cache / "partition-audit.json").write_text(
+        json.dumps(audit, indent=2, sort_keys=True) + "\n"
+    )
     write(cache / "dev-private.jsonl", dev)
     write(cache / "test-pool-private.jsonl", test)
     if len(dev) < 300 or not test:

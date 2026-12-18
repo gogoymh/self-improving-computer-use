@@ -32,10 +32,14 @@ def score_fixture():
     }
 
     def row(point, source, act):
-        chosen = dict(point=point, source=source, bbox=dict(x1=0.48, x2=0.52, y1=0.47, y2=0.53))
+        chosen = dict(
+            point=point, source=source, bbox=dict(x1=0.48, x2=0.52, y1=0.47, y2=0.53)
+        )
         return dict(
             candidates=[chosen],
-            prediction=dict(selected=0, point=point, forward_passes=2, generation_ms=1.0),
+            prediction=dict(
+                selected=0, point=point, forward_passes=2, generation_ms=1.0
+            ),
             click_px=[round(point[0] / 5), round(point[1] / 10)],
             elapsed_ms=4.0,
             rss_bytes=4096,
@@ -75,7 +79,34 @@ def score_fixture():
         raise ValueError("boundary, fallback, held or failure scoring changed")
 
 
+def unknown_site_fixture():
+    from partition_bbox_screens import partition
+
+    def row(i, bits, t):
+        return dict(
+            id=str(i),
+            source_id=str(i),
+            source_sha256=f"{i:064x}",
+            rgb_sha256=f"{i + 4:064x}",
+            aspect=1,
+            dhash=bits,
+            site=None,
+            template=t,
+        )
+
+    pool = [
+        row(1, "0" * 16, "a"),
+        row(2, "f" * 16, "a"),
+        row(3, "a" * 16, None),
+        row(4, "5" * 16, None),
+    ]
+    dev, _, audit = partition(pool, [], dict(ids=[], raw=[], pixels={}, sites=[]))
+    if audit["eligible_groups"] != 3 or len({r["cluster"] for r in dev}) != 3:
+        raise ValueError("unknown-site template grouping changed")
+
+
 def exercise():
+    unknown_site_fixture()
     score_fixture()
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -89,7 +120,9 @@ def exercise():
             row=True,
         )
         truth = write(
-            root / "truth.jsonl", dict(id=key, cluster="fixture", bbox_px=[99, 9, 101, 11]), row=True
+            root / "truth.jsonl",
+            dict(id=key, cluster="fixture", bbox_px=[99, 9, 101, 11]),
+            row=True,
         )
         arms = {
             arm: (
@@ -150,7 +183,13 @@ def exercise():
         config = {"seed": 17}
         state_hash = write(
             root / "state.json",
-            dict(config=config, weights=digest, optimizer=optimizer, exposures=1, updates=1),
+            dict(
+                config=config,
+                weights=digest,
+                optimizer=optimizer,
+                exposures=1,
+                updates=1,
+            ),
         )
         log_hash = write(
             root / "training.jsonl",
@@ -166,6 +205,12 @@ def exercise():
         write(moments, {"fixture_moment": 0.5})
         receipt["state_sha256"] = write(
             root / "state.json",
-            dict(config=config, weights=digest, optimizer=optimizer, exposures=1, updates=2),
+            dict(
+                config=config,
+                weights=digest,
+                optimizer=optimizer,
+                exposures=1,
+                updates=2,
+            ),
         )
         reject(verify)
