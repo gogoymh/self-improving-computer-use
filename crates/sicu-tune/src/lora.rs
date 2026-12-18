@@ -974,7 +974,7 @@ pub fn train_layer_lora(
 }
 
 /// Optimizer steps between two saves of the resume state.
-const STATE_EVERY: usize = 10;
+const STATE_EVERY: usize = 5;
 const STATE_FILE: &str = "state.json";
 
 /// Counts of one epoch so far.
@@ -1161,11 +1161,13 @@ fn base_swapped_log_probs(
         anyhow::ensure!(value.is_finite(), "base probability of {id} is {value}");
         base.log_probs.insert(id, value);
         computed += 1;
-        if computed % 500 == 0 {
+        if computed % 50 == 0 {
             if let Some(path) = path {
                 base.save(path)?;
             }
-            tracing::info!("lora: {computed} base probabilities of swapped prompts computed");
+            if computed % 500 == 0 {
+                tracing::info!("lora: {computed} base probabilities of swapped prompts computed");
+            }
         }
     }
     if let (Some(path), true) = (path, computed > 0) {
