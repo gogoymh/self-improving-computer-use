@@ -119,7 +119,12 @@ if __name__ == '__main__':
         if actual != fragment:
             raise ValueError('documentation inputs differ from paired endpoint')
         from publish_wcd87 import PACKAGES
-        line = f"{actual['screens']} screens, {actual['gained']} gained, {actual['lost']} lost"
+        from render_bbox_cards import render
+        from render_wcd87 import verify_docs
+        verify_docs()
+        line = render()
+        if (ROOT/'card-results.md').read_text()!=line:
+            raise ValueError('generated result fragment differs from measurements')
         for directory in [ROOT.parents[1], *PACKAGES.values()]:
             if line not in (directory / 'README.md').read_text():
                 raise ValueError(f'missing measured result in {directory}')

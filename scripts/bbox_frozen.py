@@ -1,6 +1,7 @@
 """Read-only verification of the pre-inference lock and sealed prediction files."""
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -53,6 +54,26 @@ def read_closed(root):
         records = indexed(checked_bytes(root / f'{arm}.jsonl', sealed[arm]))
         if records.keys() != inputs.keys():
             raise ValueError(f'{arm} coverage differs from frozen input')
+        method = lock['arms'][arm]
+        for key, row in records.items():
+            if row['checkpoint'] != lock['selector_fingerprint'] or row['detector'] != method.get('sha256'):
+                raise ValueError('prediction checkpoint differs from lock')
+            if type(row['act']) is not bool or (arm != 'tile' and row['act']):
+                raise ValueError('invalid action gate')
+            if not math.isfinite(row['elapsed_ms']) or row['elapsed_ms'] < 0 or row['rss_bytes'] <= 0:
+                raise ValueError('invalid cost record')
+            if len(row['candidates']) > lock['candidate_limit']:
+                raise ValueError('candidate budget exceeded')
+            if row.get('error') is None:
+                pred = row['prediction']
+                if not 0 <= pred['selected'] < len(row['candidates']) or pred['proposals'] != len(row['candidates']):
+                    raise ValueError(f'invalid selected candidate for {key}')
+                if pred['forward_passes'] > 1 + lock['shortlist_limit'] + (3 if arm=='tile' else 0):
+                    raise ValueError('model call limit exceeded')
+                if pred['point'] != row['candidates'][pred['selected']]['point']:
+                    raise ValueError('selected candidate and final point differ')
+            elif row['act'] or row['click_px'] is not None:
+                raise ValueError('failed prediction contains click permission or point')
         predictions[arm] = records
     return lock, inputs, predictions
 

@@ -32,14 +32,24 @@ def verify_segment(directory, receipt, config, cursor, updates, screen_count):
         if not order or pos == 0:
             epoch = cursor // screen_count
             order = sorted(range(screen_count), key=lambda i: hashlib.sha256(
-                f'{config["seed"]}/{epoch}/{i}'.encode('ascii')).digest())
+                f'{config.get("order_seed",config["seed"])}/{epoch}/{i}'.encode('ascii')).digest())
         cursor += 1
         require(row['exposure'] == cursor and row['index'] == order[pos], 'wrong exposure or sample')
         require(math.isfinite(row['elapsed_ms']) and row['elapsed_ms'] > 0, 'invalid duration')
+        if 'loss' in row:
+            if row['positives'] < 0 or row['background'] < 0:
+                raise ValueError('invalid supervision count')
+            if row['loss'] is not None:
+                require(row['positives']+row['background']>0 and
+                        math.isclose(row['classification']+row['regression'],row['loss'],rel_tol=2e-6,abs_tol=1e-7),
+                        'loss components do not reconcile')
+            else:
+                require(row['positives']==row['background']==0 and bool(row['skip_reason']), 'missing skip reason')
         measurement = row['loss_gradient_norm']
         if measurement is not None:
             require(len(measurement) == 2 and all(math.isfinite(v) and v >= 0 for v in measurement),
                     'nonfinite loss or gradient')
+        if row.get('gradient_norm') is not None or ('gradient_norm' not in row and measurement is not None):
             updates += 1
         indices.append(row['index'])
     require(cursor == state['exposures'] and updates == state['updates'], 'incorrect update or exposure count')
@@ -118,9 +128,14 @@ def verify_training(report):
         dataset = json.loads(checked_bytes(root / run['dataset_path'], run['config']['dataset']))
         require(len(dataset['images']) == count, 'incorrect screen budget')
         cursor = updates = 0
-        for segment in run['segments']:
+        for boundary, segment in enumerate(run['segments'],1):
             cursor, updates, _ = verify_segment(root / segment['path'], segment, run['config'], cursor, updates, count)
-            require(cursor == 2000 * (run['segments'].index(segment) + 1), 'missing validation boundary')
+            dev = root / segment['path']
+            development=dev.parent/f'dev-{cursor}'/'predictions.jsonl'
+            measured=[json.loads(line) for line in checked_bytes(development,segment['development_sha256']).splitlines()]
+            require(len(measured)==300 and len({r['id'] for r in measured})==300 and all(
+                r['model_sha256']==read(dev/'state.json')['weights'] for r in measured),'incomplete interval validation')
+            require(cursor == 2000 * boundary, 'missing validation boundary')
         require(cursor == 10000 and updates > 0, 'incomplete training')
         require(run['seed'] == run['config']['seed'], 'seed mismatch')
         total += cursor
