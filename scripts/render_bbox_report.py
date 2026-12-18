@@ -58,6 +58,30 @@ def render(report):
         lines.append(f"| {name} | {n} |")
     lines += [
         "",
+        "| Development procedure | Click hits / 300 | Hittable candidate | p95 (ms) |",
+        "|---|---:|---:|---:|",
+    ]
+    for method, name in (
+        ("initial", "Initialized detector"), ("tuned", "Current detector"), ("tile", "Tile"),
+        ("order", "Candidate order control"), ("coordinates", "Coordinate control"),
+    ):
+        m = controls["methods"][method]["all"]
+        lines.append(f"| {name} | {m['hits']} | {m['available']} | {m['p95_ms']:.1f} |")
+    lines += [
+        "",
+        "| Detection only | Target type | Center hits / screens | IoU ≥ 0.50 | Mean best IoU | Mean generation (ms) |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for role in ("text", "icon", "mixed", "unclear"):
+        o = controls["ocr"][role]
+        n = o["screens"]
+        m = controls["methods"]["tuned"][role]
+        lines.append(f"| PP-OCRv6 Small | {role} | {o['center_hits']}/{n} | {o['iou50']} | "
+                     f"{o['sum_best_iou']/n:.3f} | {o['elapsed_ms']/n:.1f} |")
+        lines.append(f"| Current detector | {role} | {m['center@48']}/{m['n']} | {m['iou50@48']} | "
+                     f"{m['mean_best_iou@48']:.3f} | {m['mean_generation_ms']:.1f} |")
+    lines += [
+        "",
         "## Test errors and cost",
         "",
         "| Method | Candidate misses | Selection errors | Allowed / wrong allowed | Held / failed | 2B passes | Mean generation (ms) | Peak RSS (MiB) |",
@@ -65,8 +89,10 @@ def render(report):
     ]
     details = []
     proposals = []
+    measured_arms = {}
     for arm, label in LABELS.items():
         m = score(records[arm], truth)
+        measured_arms[arm] = m
         ms = m["mean_generation_ms"]
         latency = "unmeasured" if ms is None else f"{ms:.1f}"
         lines.append(
@@ -125,6 +151,12 @@ def render(report):
         for stage, (key, row, target) in sorted(examples.items()):
             box = ", ".join(f"{v:.2f}" for v in target["bbox_px"])
             lines.append(f"| {stage} | {key} | {box} | {row['click_px']} | {len(row['candidates'])} |")
+    new = measured_arms["selected_detector"]
+    current = measured_arms["tuned"]
+    if new["available"] > current["available"] and new["hits"] <= current["hits"]:
+        lines += ["", "The experimental detector offered a hittable candidate on more screens than the current "
+                  "detector without increasing final hits. A follow-up hypothesis is that 2B selection limits "
+                  "accuracy. A comparison with the candidate lists held fixed could test that hypothesis."]
     return "\n".join(lines) + "\n"
 
 

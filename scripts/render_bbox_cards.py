@@ -1,6 +1,7 @@
 """Render the independently rescored measurement section shared by README and model cards."""
 
 from pathlib import Path
+import json
 
 from bbox_frozen import ROOT, checked_bytes, indexed, paired_endpoint, read_closed
 from bbox_metrics import score
@@ -16,6 +17,23 @@ LABELS = {
 PRD = Path("docs/prd/weight-space-programming-for-computer-use-decision-models.md")
 BEGIN = "<!-- wcd90-results-start -->"
 END = "<!-- wcd90-results-end -->"
+RELEASE_MANIFEST = Path("artifacts/v1/MODEL_MANIFEST.json")
+
+
+def manifest_measurement():
+    """Identify the measured procedure and immutable inputs separately from release weights."""
+    lock, _, predictions = read_closed(ROOT)
+    truth = indexed(checked_bytes(ROOT / "truth.jsonl", lock["truth_sha256"]))
+    return dict(
+        paired=paired_endpoint(ROOT),
+        click_hits={arm: score(rows, truth)["hits"] for arm, rows in predictions.items()},
+        condition=lock["winner"][0],
+        seed=lock["winner"][1],
+        detector_sha256=lock["arms"]["selected_detector"]["sha256"],
+        selector_fingerprint=lock["selector_fingerprint"],
+        test_inputs_sha256=lock["inputs_sha256"],
+        test_truth_sha256=lock["truth_sha256"],
+    )
 
 
 def render():
@@ -103,3 +121,6 @@ if __name__ == "__main__":
         replace_block(path, block)
 
     replace_block(PRD, prd_result())
+    manifest = json.loads(RELEASE_MANIFEST.read_bytes())
+    manifest.setdefault("experiments", {})["WCD-90"] = manifest_measurement()
+    RELEASE_MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")

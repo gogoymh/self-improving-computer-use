@@ -174,10 +174,12 @@ if __name__ == "__main__":
 
         if (ROOT / "measurement-details.md").read_text() != render_details(ROOT):
             raise ValueError("detailed report differs from measurement logs")
-        from render_bbox_cards import PRD, prd_result, render
+        from render_bbox_cards import PRD, RELEASE_MANIFEST, manifest_measurement, prd_result, render
         from render_wcd87 import verify_docs
 
         verify_docs()
+        if json.loads(RELEASE_MANIFEST.read_bytes()).get("experiments", {}).get("WCD-90") != manifest_measurement():
+            raise ValueError("published 2B manifest differs from the measured procedure")
         if prd_result() not in PRD.read_text():
             raise ValueError("PRD differs from the sealed result")
         line = render()
