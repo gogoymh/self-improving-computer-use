@@ -1,0 +1,53 @@
+{
+  "eligible_distinct_by_bucket": {
+    "agentbrowse": 236,
+    "calendars": 99,
+    "humanbrowse": 75
+  },
+  "historic_overlap": {
+    "fit/confirm": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 198,
+      "rgb_sha": 0
+    },
+    "fit/gate": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 3,
+      "rgb_sha": 0
+    },
+    "fit/select": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 51,
+      "rgb_sha": 0
+    },
+    "gate/confirm": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 10,
+      "rgb_sha": 0
+    },
+    "select/confirm": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 19,
+      "rgb_sha": 0
+    },
+    "select/gate": {
+      "file_sha": 0,
+      "near_left_screens_excluding_exact": 1,
+      "rgb_sha": 0
+    }
+  },
+  "historical_distinct_rgb_screens": 4588,
+  "historical_file_hashes": 4588,
+  "historical_files": 6436,
+  "historical_known_ids": 3504,
+  "historical_manifest_missing": [],
+  "historical_manifest_rows": 3440,
+  "webclick": {
+    "beyond_quota": 290,
+    "historic_near": 1,
+    "invalid_annotation": 8,
+    "source": 1639,
+    "within_near_duplicate": 119,
+    "within_rgb_duplicate": 1101
+  }
+}
