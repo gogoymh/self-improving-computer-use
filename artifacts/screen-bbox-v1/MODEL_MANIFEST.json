@@ -7,7 +7,7 @@
     "LICENSE": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
     "NOTICE": "0a6818f2501b05f3c2062d60647918fc0257b001dc776b7bb8f2d3fcacf8238c",
     "PROVENANCE.json": "769a32c9136f650fc2a9e781c72870b42b32683ec68f0ceba3a6a0425dfaa0a3",
-    "README.md": "fd89dfc0e241229be5a4e0fca41ad295d02210ee7796af2a12db0b5fc49de34a",
+    "README.md": "2fbdbb376cd4e037e560d769dffbfe3bbb690dd9536a37b7e77777df9186a055",
     "model.safetensors": "fe56a324455acaeea727da7d3b6dbf52abe7a08c4666f7adce03f3d8bc9ba83f",
     "stem.safetensors": "48e1f415728bcbc3ae5a9f97203fff407dea7e80984a335dc6ea8c798bc932e2"
   },
@@ -16,7 +16,7 @@
     "LICENSE": 11376,
     "NOTICE": 876,
     "PROVENANCE.json": 3781,
-    "README.md": 6929,
+    "README.md": 16733,
     "model.safetensors": 119988,
     "stem.safetensors": 2872
   }
