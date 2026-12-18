@@ -147,7 +147,14 @@ def verify_training(report):
     root = Path(receipt['archive']).expanduser()
     runs = []
     total = 0
-    for run in receipt['runs']:
+    checked_bytes(root/receipt['binary_path'],receipt['binary_sha256'])
+    plan=read(report/'plan.json')
+    budget=plan['secondary_budget']
+    for run in [*receipt['runs'],receipt['secondary']]:
+        eligible=run is not receipt['secondary']
+        target=10000 if eligible else budget['exposures']
+        if not eligible:
+            require((run['condition'],run['seed'])==(budget['condition'],budget['seed']),'wrong convergence control')
         condition = run['condition']
         count = 2000 if condition in ('A', 'B', 'C') else 10000
         dataset = json.loads(checked_bytes(root / run['dataset_path'], run['config']['dataset']))
@@ -160,10 +167,19 @@ def verify_training(report):
             measured=[json.loads(line) for line in checked_bytes(development,segment['development_sha256']).splitlines()]
             require(len(measured)==300 and len({r['id'] for r in measured})==300 and all(
                 r['model_sha256']==read(dev/'state.json')['weights'] for r in measured),'incomplete interval validation')
+            if cursor < target:
+                from bbox_frozen import indexed
+                from bbox_interval import count as center_hits
+                dev_lock=read(report/'development-lock.json')
+                truths=indexed(checked_bytes(report/'dev-truth.jsonl',dev_lock['truth_sha256']))
+                observed={r['id']:r for r in measured}
+                require(segment['center_hits']==center_hits(observed,truths,read(dev/'state.json')['weights']),
+                        'interval recall differs from proposals')
             require(cursor == 2000 * boundary, 'missing validation boundary')
-        require(cursor == 10000 and updates > 0, 'incomplete training')
+        require(cursor == target and updates > 0 and run['config']['schedule_exposures']==target, 'incomplete training')
         require(run['seed'] == run['config']['seed'], 'seed mismatch')
-        total += cursor
+        if eligible:
+            total += cursor
         frozen = read(report / 'data-lock.json')
         truth = [json.loads(line) for line in checked_bytes(report / 'dev-truth.jsonl', frozen['dev_truth_sha256']).splitlines()]
         rows = [json.loads(line) for line in checked_bytes(report / run['development_path'], run['development_sha256']).splitlines()]
@@ -179,7 +195,9 @@ def verify_training(report):
                          and x1 <= point[0] <= x2 and y1 <= point[1] <= y2)
             times.append(row['elapsed_ms'])
         require(all(math.isfinite(v) and v >= 0 for v in times), 'invalid development timing')
-        runs.append(dict(condition=condition, seed=run['seed'], hits=hits, p95_ms=sorted(times)[284]))
+        require(run['hits']==hits and run['p95_ms']==sorted(times)[284], 'invalid development measurement')
+        if eligible:
+            runs.append(dict(condition=condition, seed=run['seed'], hits=hits, p95_ms=sorted(times)[284]))
     representatives, winner = choose_representatives(runs)
     require(total == 150000 and representatives == receipt['representatives'] and winner == receipt['winner'],
             'reported selection differs from observed development outcomes')

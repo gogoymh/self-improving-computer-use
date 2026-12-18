@@ -89,5 +89,6 @@
     "localization": "mean one minus distance-box IoU, positive cells only",
     "small_targets": "skip target when no positive four-distance encoding exists at assigned stride-4 center",
     "padding": "exclude cell centers outside resized content"
-  }
+  },
+  "interval_metric": "At exposures 2000, 4000, 6000 and 8000, reload each detector and count development screens with a top-48 proposal center in the target. At 10000 run the full fixed 2B selector on all 300 screens for model selection."
 }

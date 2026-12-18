@@ -5,6 +5,7 @@ import json
 import subprocess
 
 from bbox_development import predict
+from bbox_interval import evaluate
 from check_bbox_runs import choose_representatives
 from run_bbox_blind import sha
 
@@ -18,48 +19,66 @@ def train(cache,report):
     settings=plan['primary_training_settings']
     runs=[]
     binary=Path('target/release/sicu').resolve()
-    for seed in plan['training_seeds']:
-        for condition in 'ABCDE':
-            dataset=cache/'training'/f'{"D" if condition=="E" else condition}.json'
-            segments=[]
-            previous=None
-            run_dir=cache/'runs'/f'{condition}-{seed}'
-            run_dir.mkdir(exist_ok=True)
-            for exposure in range(2000,10001,2000):
-                dest=run_dir/str(exposure)
-                if not dest.is_dir():
-                    cmd=[str(binary),'--threads','4','screen_bbox','experiment-train','--dataset',str(dataset),
-                         '--device','cpu','--seed',str(seed),'--schedule-exposures','10000','--warmup',str(settings['warmup']),
-                         '--memory-mib',str(settings['memory_mib']),'--learning-rate',str(settings['learning_rate']),
-                         '--exposures',str(exposure),'--output',str(dest)]
-                    if condition!='E':
-                        cmd+=['--anchor-checkpoint',str(initialized)]
-                    if previous:
-                        cmd+=['--resume',str(previous)]
-                    with (run_dir/'attempts.log').open('a') as log:
-                        result=subprocess.run(cmd,stdout=log,stderr=log)
-                        log.write(f'exposures={exposure} exit={result.returncode}\n')
-                        result.check_returncode()
-                state=json.loads((dest/'state.json').read_bytes())
-                if state['exposures']!=exposure or state['config']['dataset']!=sha(dataset) or state['weights']!=sha(dest/'model.safetensors'):
-                    raise ValueError('incompatible existing segment')
-                previous=dest
-                # Measure every checkpoint after reloading. Only the terminal checkpoint
-                # can enter the primary selection, regardless of intermediate scores.
-                evaluation=run_dir/f'dev-{exposure}'
+    from shutil import copy2
+    pinned=cache/'runs'/('sicu-primary-'+sha(binary))
+    if not pinned.exists():
+        copy2(binary,pinned)
+    if sha(pinned)!=sha(binary):
+        raise ValueError('training executable changed')
+    binary=pinned
+    secondary=plan['secondary_budget']
+    primary=[(condition,seed,10000,True) for seed in plan['training_seeds'] for condition in 'ABCDE']
+    budget_control=(secondary['condition'],secondary['seed'],secondary['exposures'],False)
+    for condition,seed,target,eligible in [*primary,budget_control]:
+        dataset=cache/'training'/f'{"D" if condition=="E" else condition}.json'
+        segments=[]
+        previous=None
+        label=f'{condition}-{seed}' if eligible else f'{condition}-{seed}-2x'
+        run_dir=cache/'runs'/label
+        run_dir.mkdir(exist_ok=True)
+        for exposure in range(2000,target+1,2000):
+            dest=run_dir/str(exposure)
+            if not dest.is_dir():
+                cmd=[str(binary),'--threads','4','screen_bbox','experiment-train','--dataset',str(dataset),
+                     '--device','cpu','--seed',str(seed),'--schedule-exposures',str(target),'--warmup',str(settings['warmup']),
+                     '--memory-mib',str(settings['memory_mib']),'--learning-rate',str(settings['learning_rate']),
+                     '--exposures',str(exposure),'--output',str(dest)]
+                if condition!='E':
+                    cmd+=['--anchor-checkpoint',str(initialized)]
+                if previous:
+                    cmd+=['--resume',str(previous)]
+                with (run_dir/'attempts.log').open('a') as log:
+                    result=subprocess.run(cmd,stdout=log,stderr=log)
+                    log.write(f'exposures={exposure} exit={result.returncode}\n')
+                    result.check_returncode()
+            state=json.loads((dest/'state.json').read_bytes())
+            if state['exposures']!=exposure or state['config']['dataset']!=sha(dataset) or state['weights']!=sha(dest/'model.safetensors'):
+                raise ValueError('incompatible existing segment')
+            previous=dest
+            # Measure every checkpoint after reloading. Only the terminal checkpoint
+            # can enter the primary selection, regardless of intermediate scores.
+            evaluation=run_dir/f'dev-{exposure}'
+            if exposure==target:
                 metrics=predict(cache,report,'bbox',dest/'model.safetensors',evaluation)
-                segments.append(dict(path=str(dest.relative_to(cache)),state_sha256=sha(dest/'state.json'),
-                    log_sha256=sha(dest/'training.jsonl'),development_sha256=sha(evaluation/'predictions.jsonl'),
-                    development_hits=metrics['hits'],development_p95_ms=metrics['p95_ms']))
-            recorded=report/'development'
-            recorded.mkdir(exist_ok=True)
-            out=recorded/f'{condition}-{seed}.jsonl'
-            out.write_bytes((evaluation/'predictions.jsonl').read_bytes())
-            runs.append(dict(condition=condition,seed=seed,config=state['config'],dataset_path=str(dataset.relative_to(cache)),
-                segments=segments,development_path=str(out.relative_to(report)),development_sha256=sha(out),
-                hits=metrics['hits'],p95_ms=metrics['p95_ms']))
+                measured=dict(development_hits=metrics['hits'],development_p95_ms=metrics['p95_ms'])
+            else:
+                measured=evaluate(cache,report,binary,dest/'model.safetensors',evaluation)
+            segments.append(dict(path=str(dest.relative_to(cache)),state_sha256=sha(dest/'state.json'),
+                log_sha256=sha(dest/'training.jsonl'),development_sha256=sha(evaluation/'predictions.jsonl'),
+                **measured))
+        recorded=report/'development'
+        recorded.mkdir(exist_ok=True)
+        out=recorded/f'{label}.jsonl'
+        out.write_bytes((evaluation/'predictions.jsonl').read_bytes())
+        observed=dict(condition=condition,seed=seed,config=state['config'],dataset_path=str(dataset.relative_to(cache)),
+            segments=segments,development_path=str(out.relative_to(report)),development_sha256=sha(out),
+            hits=metrics['hits'],p95_ms=metrics['p95_ms'])
+        if eligible:
+            runs.append(observed)
+        else:
+            budget_result=observed
     reps,winner=choose_representatives(runs)
-    (report/'training.json').write_text(json.dumps(dict(archive=str(cache),binary_sha256=sha(binary),runs=runs,
+    (report/'training.json').write_text(json.dumps(dict(archive=str(cache),binary_sha256=sha(binary),binary_path=str(binary.relative_to(cache)),secondary=budget_result,runs=runs,
         representatives=reps,winner=winner),indent=2,sort_keys=True)+'\n')
 
 
