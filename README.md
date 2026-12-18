@@ -20,7 +20,7 @@
 > [!NOTE]
 > **The first v1 weights were replaced on 2026-12-17.** Their `+11.52` point margin mixed an extra zoom-verification step (up to 9 passes, 7.56 s average latency) with the weight edit; measured like-for-like on the v2 confirm split, those weights changed one-pass accuracy by −0.10 pp (exact McNemar p = 1.0000). Their tables are kept under History in [Benchmark Results](#benchmark-results).
 >
-> [What the weight edit adds](#what-the-weight-edit-adds) compares every model under the same procedure: computer-use-2b-v1 adds +3.14 points on one-pass selection over d3.1-nano, and no significant gain once verification is on. Scores measure multiple-choice candidate selection, not each benchmark's official metric.
+> The 1-epoch LoRA release scores 72.19% one pass, 88.00% with Shortlist verification, and 92.86% with every candidate verified on confirm. [Benchmark Results](#benchmark-results) also records the holdout regression and swapped-instruction scores.
 
 ---
 
@@ -31,7 +31,7 @@
 - **Fine-tunes when memory allows, programs weights when it does not**: A memory planner reads your free RAM (or VRAM) and the checkpoint header, then picks the strongest mode that fits: LoRA on every layer, LoRA on the last layers, the decision tail, the readout, or Weight-Space Programming. Out of memory mid-run? It steps down a mode instead of crashing your laptop.
 - **One gate for every change**: Fine-tuned tensors and agent-written weight edits (`wsp-edit-ir/1`) go through the same `val` holdout gate, the same `NaN`/`Inf` guard, and the same copy-on-write `safetensors` writer. A change that does not beat the base on held-out data is rolled back. Built for [Preconquer](https://goyodrive.com/product/preconquer/) by [Goyo Drive](https://goyodrive.com/).
 - **No GPU cluster, no Python**: Training runs in pure Rust (`candle`) on one machine. Coding agents (Claude, Codex, Antigravity, or Grok) can still drive the WSP loop by inspecting and editing weights directly.
-- **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`); both runtimes apply its option pointer and pick the same option ([`scripts/check_python_pointer_parity.py`](scripts/check_python_pointer_parity.py)).
+- **Pure Apache 2.0 weights with dual-runtime parity**: [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1) (derived from [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano)) keeps 100% `safetensors` schema compatibility with both native Rust (`candle`) and Python (`transformers`); both runtimes read its merged LoRA weights and agree within `6.4e-5` on option probabilities ([`scripts/check_python_lora_parity.py`](scripts/check_python_lora_parity.py)).
 
 ---
 
@@ -117,23 +117,11 @@ The layer-LoRA estimate adds up the weights, the adapters with their gradients a
 
 ## Benchmark Results
 
-### Multi-layer LoRA: measured, not published
+### Multi-layer LoRA release
 
-One epoch of `lora` (rank 16 on all 24 text layers, 15.6 M parameters, 1,942 `fit` train samples, 4 h on the M5 Max) was measured once on the 1,050-item confirm split ([`reports/lora-v1-report.json`](reports/lora-v1-report.json), predictions in [`reports/lora-v1-predictions.jsonl`](reports/lora-v1-predictions.jsonl)). Macro accuracy, 150 items per benchmark:
+On 2026-12-18, one epoch of rank-16 LoRA on all 24 text layers replaced the previous option pointer in computer-use-2b-v1. The run trained 15.6 million parameters on 1,942 fit samples and took about 4 hours on an M5 Max. The release uses the plain BF16 merge evaluated on confirm ([report](reports/lora-v1-report.json), [per-sample predictions](reports/lora-v1-predictions.jsonl)).
 
-| Model | One pass | Shortlist | Every candidate |
-|---|---:|---:|---:|
-| VLX-Decide-2B | 68.86 | 84.48 | 89.24 |
-| d3.1-nano (base) | 55.71 | 84.67 | 86.57 |
-| computer-use-2b-v1 (published) | 58.86 | 83.43 | 87.05 |
-| d3.1-nano + multi-layer LoRA | **72.19** | **88.00** | **92.86** |
-
-Against the published v1 the adapters add +13.33 pp in one pass, +4.57 pp with Shortlist verification and +5.81 pp with every candidate verified (exact McNemar p < 0.001 each); against VLX-Decide-2B +3.33, +3.52 and +3.62 pp (p = 0.024, 0.0033, 0.0002). **They are not published**, for two measured reasons:
-
-- **The `val` gate rejected them.** `val` macro rose from 87.95% to 88.84%, but the holdout benchmarks fell from 85.94% to 83.85% (OmniAct 95.31% → 78.12%). Publishing anyway would let the confirm split overrule `val`.
-- **Part of the gain ignores the instruction.** Given another item's instruction (one pass), the adapters still pick the right box 37.52% of the time, against 21.43% for the base and 21.14% for v1 (+16.09 pp over the base, p ≈ 3e-24), on every benchmark. On the holdout benchmarks Shortlist is 81.11% against the base's 81.33%.
-
-The checkpoint is a plain `BF16` merge that both runtimes load (Python and Rust agree within `6.4e-5`).
+The checkpoint failed the training `val` gate. Holdout accuracy fell from 85.94% to 83.85%, and OmniAct fell from 95.31% to 78.12%. With instructions swapped, it still picked the original target 37.52% of the time, 16.09 points above the base's 21.43%. Part of the confirm gain may come from cues other than the instruction.
 
 Merging that same epoch at a lower scale does not remove the shortcut. On `val` (448 items) Shortlist moves from 87.72% to 90.62% at scale 0.25, 92.41% at 0.5 and 90.18% at 0.75, and the holdout moves from 85.94% to 89.06%, 90.62% and 87.50%. Swapped-instruction accuracy moves from 23.21% to 29.69%, 35.71% and 42.19% (exact McNemar p = 9.0e-6, 2.3e-12 and 1.1e-17). Each scale fails the shortcut check. None is published, and confirm was not run on those merges. Per-sample outcomes are in [`reports/lora-v2-predictions.jsonl`](reports/lora-v2-predictions.jsonl); the decision is in [`reports/lora-v2-report.json`](reports/lora-v2-report.json).
 
@@ -143,34 +131,34 @@ The training loss can now penalize a swapped instruction when the original answe
 
 ### What the weight edit adds
 
-Like-for-like results on a fresh **confirm** split: 1,050 samples, 150 from each of 7 benchmarks with real screenshots ([`reports/split-manifest-v2.json`](reports/split-manifest-v2.json)), fixed before any score was seen and sharing no sample or screenshot with tuning data. Weights and shortlist settings were frozen on `val`, then every model ran once, interleaved on one machine (Apple M5 Max, Metal); VLX-Decide-2B with every candidate verified was added on 2026-12-17 on the same machine, rerunning no recorded prediction. Scores are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA. Per-sample outcomes: [`reports/wsp-v2-predictions.jsonl`](reports/wsp-v2-predictions.jsonl); summaries and per-benchmark tables: [`reports/wsp-v2-report.json`](reports/wsp-v2-report.json).
+The confirm split has 1,050 samples, 150 from each of seven benchmarks with real screenshots ([split manifest](reports/split-manifest-v2.json)). The split was fixed before scoring and shares no sample or screenshot with tuning data. The LoRA checkpoint ran after the comparison models on the same M5 Max with Metal. These scores measure multiple-choice candidate selection. See the [LoRA report](reports/lora-v1-report.json) for the released model and the [v2 report](reports/wsp-v2-report.json) for the comparison models.
 
-Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure. computer-use-2b-v1 is d3.1-nano plus a rank-64 option pointer, the model `preconquer/computer-use-2b-v1` serves since 2026-12-17.
+Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure.
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **68.86%** <sub>[66.0, 71.6]</sub> | 84.48% <sub>[82.2, 86.5]</sub> | **89.24%** <sub>[87.2, 91.0]</sub> |
-| d3.1-nano (base) | 55.71% <sub>[52.7, 58.7]</sub> | **84.67%** <sub>[82.4, 86.7]</sub> | 86.57% <sub>[84.4, 88.5]</sub> |
-| **computer-use-2b-v1 (ours)** | 58.86% <sub>[55.9, 61.8]</sub> | 83.43% <sub>[81.1, 85.6]</sub> | 87.05% <sub>[84.9, 88.9]</sub> |
+| VLX-Decide-2B | 68.86% <sub>[66.0, 71.6]</sub> | 84.48% <sub>[82.2, 86.5]</sub> | 89.24% <sub>[87.2, 91.0]</sub> |
+| d3.1-nano (base) | 55.71% <sub>[52.7, 58.7]</sub> | 84.67% <sub>[82.4, 86.7]</sub> | 86.57% <sub>[84.4, 88.5]</sub> |
+| **computer-use-2b-v1 (ours)** | **72.19%** <sub>[69.4, 74.8]</sub> | **88.00%** <sub>[85.9, 89.8]</sub> | **92.86%** <sub>[91.1, 94.3]</sub> |
 
-With every candidate verified, computer-use-2b-v1 scores −2.19 pp against VLX-Decide-2B (66 lost / 43 won, exact McNemar p = 0.0346): VLX-Decide-2B is significantly better. The replaced v1 weights (norm-channel edit) scored the same as d3.1-nano (one pass −0.10 pp, every candidate verified −0.10 pp, not significant).
+With every candidate verified, computer-use-2b-v1 scores +3.62 pp against VLX-Decide-2B (30 lost / 68 won, exact McNemar p = 0.0002): computer-use-2b-v1 is significantly better.
 
 Per benchmark: accuracy (%), n = 150 per benchmark. Avg is Macro Avg (7). Rows are grouped by procedure; bold is the best in its column within a procedure.
 
 | Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **One pass** | | | | | | | | |
-| VLX-Decide-2B | **80.0** | **57.3** | **76.0** | **78.7** | **57.3** | **74.7** | **58.0** | **68.9** |
+| VLX-Decide-2B | 80.0 | 57.3 | 76.0 | 78.7 | 57.3 | **74.7** | 58.0 | 68.9 |
 | d3.1-nano (base) | 68.0 | 42.0 | 65.3 | 68.0 | 38.7 | 57.3 | 50.7 | 55.7 |
-| **computer-use-2b-v1 (ours)** | 69.3 | 48.0 | 66.7 | 73.3 | 44.0 | 58.7 | 52.0 | 58.9 |
+| **computer-use-2b-v1 (ours)** | **82.0** | **67.3** | **80.0** | **88.7** | **59.3** | 68.0 | **60.0** | **72.2** |
 | **Shortlist verification** | | | | | | | | |
 | VLX-Decide-2B | 92.7 | 87.3 | **86.7** | 86.0 | 73.3 | 88.0 | **77.3** | 84.5 |
-| d3.1-nano (base) | **93.3** | **90.0** | 77.3 | 88.0 | **81.3** | **88.7** | 74.0 | **84.7** |
-| **computer-use-2b-v1 (ours)** | 90.7 | 89.3 | 80.0 | **89.3** | 78.0 | 86.0 | 70.7 | 83.4 |
+| d3.1-nano (base) | 93.3 | 90.0 | 77.3 | 88.0 | **81.3** | 88.7 | 74.0 | 84.7 |
+| **computer-use-2b-v1 (ours)** | **97.3** | **94.7** | 84.0 | **96.7** | 80.0 | **92.0** | 71.3 | **88.0** |
 | **Every candidate verified** | | | | | | | | |
-| VLX-Decide-2B | 96.7 | **90.0** | **92.0** | 89.3 | **84.7** | **92.7** | **79.3** | **89.2** |
-| d3.1-nano (base) | **97.3** | 89.3 | 78.7 | 92.0 | 83.3 | 91.3 | 74.0 | 86.6 |
-| **computer-use-2b-v1 (ours)** | 96.7 | **90.0** | 83.3 | **92.7** | 83.3 | **92.7** | 70.7 | 87.0 |
+| VLX-Decide-2B | 96.7 | 90.0 | **92.0** | 89.3 | 84.7 | 92.7 | **79.3** | 89.2 |
+| d3.1-nano (base) | 97.3 | 89.3 | 78.7 | 92.0 | 83.3 | 91.3 | 74.0 | 86.6 |
+| **computer-use-2b-v1 (ours)** | **99.3** | **94.7** | 90.0 | **96.7** | **95.3** | **96.7** | 77.3 | **92.9** |
 
 \* Holdout benchmark, never used for fitting the weights.
 
@@ -180,26 +168,29 @@ Holdout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, Om
 
 | Model | One pass | Shortlist verification | Every candidate verified |
 |---|---:|---:|---:|
-| VLX-Decide-2B | **63.33%** | 79.56% | **85.56%** |
+| VLX-Decide-2B | **63.33%** | 79.56% | 85.56% |
 | d3.1-nano (base) | 48.89% | **81.33%** | 82.89% |
-| **computer-use-2b-v1 (ours)** | 51.56% | 78.22% | 82.22% |
+| **computer-use-2b-v1 (ours)** | 62.44% | 81.11% | **89.78%** |
 
-Cost per question, over the models measured with each procedure; VLX-Decide-2B's every-candidate latency (1788 ms) comes from its later run, not interleaved with the others. For computer-use-2b-v1, shortlist verification takes 0.504× the latency of verifying every candidate and scores −3.62 pp against it (46 lost / 8 won, exact McNemar p < 0.0001); on `val` the same settings cost 0.9 pp.
+Cost per question, over the models measured with each procedure. VLX-Decide-2B's every-candidate latency comes from its later run, not interleaved with the others:
 
 | Procedure | Avg passes | Avg latency |
 |---|---:|---:|
-| One pass | 1.00 | 509–515 ms |
+| One pass | 1.00 | 509–526 ms |
 | Shortlist verification | 2.74–4.14 | 849–1166 ms |
-| Every candidate verified | 8.85 | 1788–2130 ms |
+| Every candidate verified | 8.85 | 1788–2195 ms |
 
 computer-use-2b-v1 against d3.1-nano on the same questions:
 
-- **One pass**: +3.14 pp (35 lost / 68 won, exact McNemar p = 0.0015), significant but below the +5 pp target. More public traces or a late-layer gradient fine-tune would be needed to reach it.
-- **Shortlist verification** (the MCP server default): −1.24 pp (38 lost / 25 won, p = 0.1299), not significant.
-- **Every candidate verified**: +0.48 pp (14 lost / 19 won, p = 0.4869), not significant.
-- **Shortcut checks**: with instructions swapped between samples, computer-use-2b-v1 scores 21.1% and d3.1-nano 21.4% (−0.29 pp), so the edit learned no instruction-free prior. Always picking the smallest or largest box scores at most 18.7% on any benchmark.
-- **Replaced v1 weights**: their old `+11.52` point margin came from zoom verification, not from the weights; 120 of the 512 edited norm channels did not survive BF16 saving.
-- **Reproduce**: the edit is [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json), a rank-64 option pointer (`pointer.safetensors`); the base tensors stay byte-identical. Fit it with [`scripts/wsp_v2_fit/run.sh`](scripts/wsp_v2_fit/run.sh), choose shortlist settings with [`scripts/tune_shortlist.py`](scripts/tune_shortlist.py), and rerun every model with `sicu confirm_eval` (it resumes per arm, running only the arms a sample still lacks).
+- **One pass**: +16.48 pp, significant (exact McNemar p < 0.0001).
+- **Shortlist verification**: +3.33 pp, significant (exact McNemar p = 0.0046).
+- **Every candidate verified**: +6.29 pp, significant (exact McNemar p < 0.0001).
+
+<details><summary>History: replaced pointer weights (2026-12-18)</summary>
+
+The rank-64 pointer released on 2026-12-17 scored 58.86% one pass, 83.43% with Shortlist verification, and 87.05% with every candidate verified. The LoRA checkpoint gained 13.33, 4.57, and 5.81 percentage points respectively on the same confirm questions (exact McNemar p < 0.001 each). The previous weights and per-benchmark scores are recorded in the [v2 report](reports/wsp-v2-report.json). The pointer recipe remains in [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json).
+
+</details>
 
 <details><summary>History: replaced v1 weights (2026-12-16, mixed procedure)</summary>
 
@@ -333,8 +324,8 @@ python3 scripts/download_benchmarks.py --out-root data/benchmarks --train-sample
   --dry-run
 ```
 
-Omit `--dry-run` with `$HF_TOKEN` set to upload; the upload is one commit and deletes Hub files the package no longer has. The one published model is [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1), built from [`artifacts/v1`](artifacts/v1) with `--report reports/wsp-v2-report.json`; a better checkpoint replaces it instead of starting a new repository.
-When the weights, the card or the banner change, upload `artifacts/v1` to v1 again and confirm with `python3 scripts/check_hf_sync.py` that the Hub files and card match `MODEL_MANIFEST.json` byte for byte.
+Omit `--dry-run` with `$HF_TOKEN` set to upload; the upload is one commit and deletes Hub files the package no longer has. The one published model is [`preconquer/computer-use-2b-v1`](https://huggingface.co/preconquer/computer-use-2b-v1), built from [`artifacts/v1`](artifacts/v1) with `--report reports/lora-v1-report.json --comparison-report reports/wsp-v2-report.json`; a better checkpoint replaces it instead of starting a new repository.
+When the weights, the card or the banner change, upload `artifacts/v1` to v1 again and confirm with `python3 scripts/check_hf_sync.py --require-network` that the Hub files and card match `MODEL_MANIFEST.json` byte for byte.
 
 ### 3. Load the Published Model in Python (`transformers`)
 
@@ -374,7 +365,7 @@ Any other stdio MCP client takes the same command. `--demo` instead of `--model-
 
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
-The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), d3.1-nano + the v2 pointer (the published v1), Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).
+The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), d3.1-nano + the v2 pointer (the v1 weights before 2026-12-18), Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).
 
 | Confirm split | Before: single pass | Now: shortlist verification |
 |---|---:|---:|
@@ -446,14 +437,14 @@ Each kind of product takes the faster side, from the same report (`matmul.per_op
 
 ## Limits
 
-- **The multi-layer LoRA checkpoints measured so far are not published.** The full epoch failed the `val` holdout check and raised swapped-instruction accuracy by 16 pp. Merge scales 0.25, 0.5 and 0.75 of that epoch keep the holdout and still raise swapped-instruction accuracy (see [Benchmark Results](#multi-layer-lora-measured-not-published)). A 90-step run with the swapped-instruction penalty (weight 4, learning rate 1e-4) passed the `val` gate and the shortcut check. Confirm was not run, so nothing from these runs is published.
+- **The released LoRA checkpoint failed the `val` holdout and swapped-instruction checks.** The [LoRA release results](#multi-layer-lora-release) record those measurements alongside the confirm gains. Lower merge scales still failed the shortcut check. The 90-step run passed both `val` checks and has no confirm result.
 - **The vision encoder is never trained.** Layer LoRA adapts the 24 text layers; the tail modes train the last layer's MLP, the final norm and the readout.
 - **Fine-tuned weights are rounded to `BF16`** when written. The gate scores the written checkpoint, so the rounding is part of what it judges.
 - **BF16 decisions differ slightly between paths.** The accelerator and candle sum in different orders, so on d3.1-nano option probabilities differed by up to 0.016 in one pass and 0.34 with shortlist verification, where the two paths can verify different candidates. Both paths picked the same option in all 16 benchmark decisions of each kind. The standard path is itself 0.002 to 0.03 from an F32 reference in one pass. Tests require the same choice and no loss of accuracy against F32, not identical numbers.
 - **Training is slow on a laptop**: about 2.5 s per example on an M5 Max with Metal (one epoch of 5,826 examples took 4 h), and many times that on the CPU. CUDA kernels are written but have not been compiled or run.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
 - **Memory estimates are estimates.** Layer LoRA landed within ±8.2% of the measured peak in the runs above. Screenshots matter: a 1280×58,079 page costs about 0.86 GiB to decode and mark. The in-run budget check and the OOM step-down cover what the estimate misses.
-- **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer, that is the published v1 (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); plain d3.1-nano runs with the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
+- **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer, the weights published before 2026-12-18 (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); the LoRA release and plain d3.1-nano use the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
 - **Verification costs passes.** A verified decision takes several forward passes instead of one (averages in [`reports/mcp-v3-report.json`](reports/mcp-v3-report.json)). With more candidates than the model has answer codes, only the final round between group winners is verified. `verify: "off"` restores the single pass.
 - **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
 - **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.

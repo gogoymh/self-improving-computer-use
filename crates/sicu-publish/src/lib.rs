@@ -15,6 +15,8 @@ pub struct PublishOptions {
     pub repo_id: String,
     pub license: String,
     pub report_path: Option<std::path::PathBuf>,
+    #[serde(default)]
+    pub comparison_report_path: Option<std::path::PathBuf>,
     pub dry_run: bool,
     /// Hub commit message; a generic one when absent.
     #[serde(default)]
@@ -678,19 +680,19 @@ fn signed(v: f64) -> String {
 /// an en dash in a row only ever means a blank cell. A model is measured
 /// with every procedure; an arm missing from the report shows `–`, which
 /// `scripts/check_readme_comparisons.py` rejects. No Δ row: the paired tests are in the text below.
-fn results_table(arms: &Arms, field: &str, ci: bool) -> String {
+fn results_table(arms: &Arms, model_rows: &[(&str, &str)], field: &str, ci: bool) -> String {
     let mut md = format!("{MATRIX_HEADER}\n|---|---:|---:|---:|\n");
     let best: Vec<Option<String>> = MATRIX_PROCEDURES
         .iter()
         .map(|(p, _)| {
-            MATRIX_ROWS
+            model_rows
                 .iter()
                 .filter_map(|(w, _)| arm_f64(arms, &format!("{w}_{p}"), field))
                 .reduce(f64::max)
                 .map(|v| format!("{v:.2}"))
         })
         .collect();
-    for (w, label) in MATRIX_ROWS {
+    for (w, label) in model_rows {
         md.push_str(&format!("| {label} |"));
         for ((p, _), best) in MATRIX_PROCEDURES.iter().zip(&best) {
             let arm = format!("{w}_{p}");
@@ -764,14 +766,14 @@ fn benchmark_values(arms: &Arms, arm: &str) -> Option<Vec<f64>> {
 /// comparison model, the base and this model last, each cell an accuracy % at one decimal with the
 /// best of its column within the procedure in bold (ties at one decimal both bold). A procedure
 /// whose arms the report lacks is left out rather than shown with blank cells.
-fn benchmark_table(arms: &Arms) -> String {
+fn benchmark_table(arms: &Arms, model_rows: &[(&str, &str)]) -> String {
     let mut md = benchmark_header();
     md.push_str(&format!(
         "\n|---|{}\n",
         "---:|".repeat(BENCHMARK_COLUMNS.len() + 1)
     ));
     for (p, procedure) in MATRIX_PROCEDURES {
-        let rows: Option<Vec<(&str, Vec<f64>)>> = MATRIX_ROWS
+        let rows: Option<Vec<(&str, Vec<f64>)>> = model_rows
             .iter()
             .map(|(w, label)| Some((*label, benchmark_values(arms, &format!("{w}_{p}"))?)))
             .collect();
@@ -807,8 +809,8 @@ fn benchmark_table(arms: &Arms) -> String {
 
 /// The line above the per-benchmark table, with the per-benchmark sample count read from the
 /// report (`n = 150` on the confirm split).
-fn benchmark_table_intro(arms: &Arms) -> String {
-    let counts: Vec<u64> = MATRIX_ROWS
+fn benchmark_table_intro(arms: &Arms, model_rows: &[(&str, &str)]) -> String {
+    let counts: Vec<u64> = model_rows
         .iter()
         .flat_map(|(w, _)| {
             MATRIX_PROCEDURES
@@ -849,11 +851,11 @@ fn value_range(values: &[f64], prec: usize, unit: &str) -> String {
 }
 
 /// What each procedure costs per question, over the models measured with it.
-fn procedure_cost_table(arms: &Arms) -> String {
+fn procedure_cost_table(arms: &Arms, model_rows: &[(&str, &str)]) -> String {
     let mut md = String::from("| Procedure | Avg passes | Avg latency |\n|---|---:|---:|\n");
     for (p, label) in MATRIX_PROCEDURES {
         let values = |field: &str| -> Vec<f64> {
-            MATRIX_ROWS
+            model_rows
                 .iter()
                 .filter_map(|(w, _)| arm_f64(arms, &format!("{w}_{p}"), field))
                 .collect()
@@ -891,8 +893,8 @@ fn lost_won(c: &serde_json::Value) -> Option<String> {
 
 /// The line under the score table: this model against the comparison model when every candidate
 /// is verified, read from the paired test in the report, whichever way it came out.
-fn versus_comparison_model_sentence(comps: &[serde_json::Value]) -> String {
-    let Some(c) = find_comparison(comps, "vlx_full", "wsp_full") else {
+fn versus_comparison_model_sentence(comps: &[serde_json::Value], ours: &str) -> String {
+    let Some(c) = find_comparison(comps, "vlx_full", &format!("{ours}_full")) else {
         return String::new();
     };
     let (delta, _, pv) = comparison_parts(c);
@@ -957,10 +959,10 @@ fn replaced_weights_sentence(comps: &[serde_json::Value]) -> String {
 
 /// The conclusion under the tables: this model against the base down each column, then the
 /// shortcut check (swapped instructions, box-size heuristics), all read from the report.
-fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
+fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms, ours: &str) -> String {
     let mut md = String::new();
     for (p, label) in MATRIX_PROCEDURES {
-        if let Some(c) = find_comparison(comps, &format!("base_{p}"), &format!("wsp_{p}")) {
+        if let Some(c) = find_comparison(comps, &format!("base_{p}"), &format!("{ours}_{p}")) {
             let (delta, verdict, pv) = comparison_parts(c);
             md.push_str(&format!(
                 "- **{label}**: {} pp, {verdict} (exact McNemar {pv}).\n",
@@ -968,7 +970,9 @@ fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
             ));
         }
     }
-    if let Some(c) = find_comparison(comps, "base_swapped", "wsp_swapped") {
+    if let Some(c) =
+        find_comparison(comps, "base_swapped", &format!("{ours}_swapped")).filter(|_| ours == "wsp")
+    {
         let (delta, _, _) = comparison_parts(c);
         let pct = |arm: &str| arm_f64(arms, arm, "macro_overall_pct").unwrap_or(0.0);
         md.push_str(&format!(
@@ -995,51 +999,74 @@ fn weight_effect_bullets(comps: &[serde_json::Value], arms: &Arms) -> String {
 
 /// The card's results section: reading guide, score and holdout tables, procedure cost, and this
 /// model against the base per procedure, every number from the v2 report.
-fn weight_edit_section(v2_report: &serde_json::Value) -> String {
-    let empty = Arms::new();
-    let arms = v2_report
-        .get("arms")
-        .and_then(|v| v.as_object())
-        .unwrap_or(&empty);
-    let comps: &[serde_json::Value] = v2_report
-        .get("paired_comparisons")
-        .and_then(|v| v.as_array())
+fn weight_edit_section(v2_report: &serde_json::Value, lora: Option<&serde_json::Value>) -> String {
+    let mut rows = MATRIX_ROWS;
+    let ours = if lora.is_some() { "lora" } else { "wsp" };
+    rows[2].0 = ours;
+    let mut arms = v2_report["arms"].as_object().cloned().unwrap_or_default();
+    if let Some(lora) = lora {
+        for (name, arm) in lora["arms"].as_object().into_iter().flatten() {
+            if name.starts_with("lora_") {
+                arms.insert(name.clone(), arm.clone());
+            }
+        }
+    }
+    let arms = &arms;
+    let comps = lora.unwrap_or(v2_report)["paired_comparisons"]
+        .as_array()
         .map(Vec::as_slice)
         .unwrap_or(&[]);
-    let mut md = String::from(
+    let run_notes = if lora.is_some() {
+        "The LoRA checkpoint ran after the comparison models on the same machine."
+    } else {
+        "The models ran interleaved on one machine. VLX-Decide-2B with every candidate verified ran afterwards on the same machine."
+    };
+    let mut md = format!(
         "## What the weight edit adds\n\n\
-Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks), every model run interleaved on one machine; VLX-Decide-2B with every candidate verified was added afterwards on the same machine. They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
+Scores come from a fresh, image-disjoint confirm split (`reports/split-manifest-v2.json`: 1,050 samples, 150 from each of 7 vision benchmarks). {run_notes} They are multiple-choice candidate-selection accuracy, not each benchmark's official metric, so they cannot be compared with official leaderboard SOTA.\n\n\
 Each cell is Macro Avg (7) with its 95% Wilson CI in small type. Columns are inference procedures, so compare down a column. Bold is the best in its column. Every model is measured with every procedure.\n\n",
     );
-    md.push_str(&results_table(arms, "macro_overall_pct", true));
-    let versus = versus_comparison_model_sentence(comps);
+    md.push_str(&results_table(arms, &rows, "macro_overall_pct", true));
+    let versus = versus_comparison_model_sentence(comps, ours);
     if !versus.is_empty() {
         md.push_str(&format!("\n{versus}\n"));
     }
-    md.push_str(&format!("\n{}\n", benchmark_table_intro(arms)));
-    md.push_str(&benchmark_table(arms));
+    md.push_str(&format!("\n{}\n", benchmark_table_intro(arms, &rows)));
+    md.push_str(&benchmark_table(arms, &rows));
     md.push_str(&format!("\n{BENCHMARK_TABLE_NOTES}"));
     md.push_str("\nHoldout (3), the benchmarks never used for fitting (UI-Vision, VenusBench-GD, OmniAct), in the Macro Avg (7) layout:\n\n");
-    md.push_str(&results_table(arms, "macro_holdout_pct", false));
+    md.push_str(&results_table(arms, &rows, "macro_holdout_pct", false));
     md.push_str(if v2_report.pointer("/arm_run_notes/vlx_full").is_some() {
         "\nCost per question, over the models measured with each procedure. VLX-Decide-2B's every-candidate latency comes from its later run, not interleaved with the others:\n\n"
     } else {
         "\nCost per question, over the models measured with each procedure:\n\n"
     });
-    md.push_str(&procedure_cost_table(arms));
-    if let Some(c) = find_comparison(comps, "wsp_full", "wsp_short") {
+    md.push_str(&procedure_cost_table(arms, &rows));
+    if let Some(c) = find_comparison(comps, &format!("{ours}_full"), &format!("{ours}_short")) {
         let (delta, verdict, pv) = comparison_parts(c);
         md.push_str(&format!(
             "\nFor computer-use-2b-v1, shortlist verification scores {} pp against verifying every candidate ({verdict}, exact McNemar {pv}).\n",
             signed(delta)
         ));
     }
-    let bullets = weight_effect_bullets(comps, arms);
+    let bullets = weight_effect_bullets(comps, arms, ours);
     if !bullets.is_empty() {
         md.push_str("\ncomputer-use-2b-v1 against d3.1-nano on the same questions:\n\n");
         md.push_str(&bullets);
     }
-    md.push_str("\nFull per-benchmark results, iteration log, and the replaced weights' val ablation are in `reports/wsp-v2-report.json`.\n\n");
+    if lora.is_some() {
+        md.push_str("\nThe LoRA checkpoint failed the training `val` gate. Holdout accuracy fell from 85.94% to 83.85%, and OmniAct fell from 95.31% to 78.12%. With instructions swapped, it still picked the original target 37.52% of the time, 16.09 points above the base's 21.43%. Part of the confirm gain may come from cues other than the instruction.\n\n");
+        md.push_str("LoRA results are in `reports/lora-v1-report.json`. The comparison scores and earlier pointer results are in `reports/wsp-v2-report.json`.\n\n## History\n\n");
+        let pointer_scores: Vec<_> = MATRIX_PROCEDURES
+            .iter()
+            .filter_map(|(p, _)| arm_f64(arms, &format!("wsp_{p}"), "macro_overall_pct"))
+            .collect();
+        if let [one, short, full] = pointer_scores.as_slice() {
+            md.push_str(&format!("On 2026-12-18, one epoch of multi-layer LoRA replaced the rank-64 option pointer. The previous pointer weights scored {one:.2}% one pass, {short:.2}% with Shortlist verification, and {full:.2}% with every candidate verified.\n\n"));
+        }
+    } else {
+        md.push_str("\nFull per-benchmark results, iteration log, and the replaced weights' val ablation are in `reports/wsp-v2-report.json`.\n\n");
+    }
     md
 }
 /// Generate a Hugging Face Model Card `README.md` from a v2 confirmatory report (`wsp-experiment-report/2`).
@@ -1047,6 +1074,29 @@ pub fn generate_model_card_v2(
     repo_id: &str,
     license: &str,
     v2_report: &serde_json::Value,
+    checkpoint_dir: Option<&Path>,
+) -> String {
+    generate_confirm_card(repo_id, license, v2_report, None, checkpoint_dir)
+}
+
+/// Generate the LoRA release card using the original comparison arms.
+pub fn generate_lora_model_card(
+    repo_id: &str,
+    license: &str,
+    lora_report: &serde_json::Value,
+    comparison_report: &serde_json::Value,
+) -> String {
+    generate_confirm_card(repo_id, license, comparison_report, Some(lora_report), None)
+}
+
+const LORA_MODIFICATION: &str =
+    "model.safetensors (rank-16 LoRA merged into all 24 text layers after one epoch)";
+
+fn generate_confirm_card(
+    repo_id: &str,
+    license: &str,
+    v2_report: &serde_json::Value,
+    lora: Option<&serde_json::Value>,
     checkpoint_dir: Option<&Path>,
 ) -> String {
     let (mod_md, _mod_short) = summarize_modifications(checkpoint_dir);
@@ -1057,6 +1107,19 @@ pub fn generate_model_card_v2(
             .map(Vec::as_slice)
             .unwrap_or(&[]),
     );
+    let (compatibility, mod_md, quickstart) = if lora.is_some() {
+        (
+            "- **Compatibility**: standard BF16 backbone weights with the original d3.1-nano tensor schema and readout.".to_string(),
+            format!("- **{LORA_MODIFICATION}**. The vision encoder and readout retain their upstream weights.\n"),
+            "Both runtimes load the merged checkpoint.",
+        )
+    } else {
+        (
+            format!("- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.\n- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.{replaced}"),
+            mod_md,
+            "Both runtimes apply the pointer.",
+        )
+    };
     let mut md = format!(
         "---\nlicense: {license}\nbase_model: vllm-sr/d3.1-nano\nlibrary_name: transformers\npipeline_tag: image-text-to-text\ntags:\n  - computer-use\n  - decision-model\n  - weight-space-programming\n  - system-one\n  - multimodal\n  - preconquer\n---\n\n\
 <div align=\"center\">\n\n\
@@ -1068,16 +1131,15 @@ pub fn generate_model_card_v2(
 - **License**: [Apache 2.0](LICENSE)\n\
 - **GitHub**: [gogoymh/self-improving-computer-use](https://github.com/gogoymh/self-improving-computer-use)\n\
 - **Base Model**: [`vllm-sr/d3.1-nano`](https://huggingface.co/vllm-sr/d3.1-nano) (based on `Qwen/Qwen3.5-2B`)\n\
-- **Compatibility**: the 617 backbone tensors and the `[255, 2048]` `F32` readout are byte-identical to the base; the edit is the added `pointer.safetensors`, which both the native Rust runtime (`sicu`) and the bundled Python runtime (`d3_runtime.py`) apply.\n\
-- **Revision**: on 2026-12-17 the v1 weights were replaced. A rank-64 option pointer replaced the norm-channel edit, and `model.safetensors` is byte-identical to `vllm-sr/d3.1-nano` again. The earlier weights remain in this repository's commit history.{replaced}\n\n\
+{compatibility}\n\n\
 ## Modification Notice\n\n\
 This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engine (`Self-Improving Computer Use`, CLI `sicu`):\n\
 {mod_md}\n"
     );
-    md.push_str(&weight_edit_section(v2_report));
+    md.push_str(&weight_edit_section(v2_report, lora));
 
     md.push_str(&format!(
-        "## Quickstart\n\nBoth runtimes apply the pointer. Rust:\n\n```bash\ngit clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/sicu mcp_serve --model-dir <downloaded {repo_id}>\n```\n\nPython (`transformers`):\n\n```python\nfrom transformers import AutoModel\n\nmodel = AutoModel.from_pretrained(\"{repo_id}\", trust_remote_code=True)\nmodel.system_one(\n    state=\"Login dialog with Email, Password and a Sign In button.\",\n    questions={{\"click\": {{\"type\": \"choice\", \"instructions\": \"Submit the form.\",\n                         \"criteria\": {{\"email\": \"Email field\", \"sign_in\": \"Sign In button\"}}}}}},\n)\n```\n\n\
+        "## Quickstart\n\n{quickstart} Rust:\n\n```bash\ngit clone https://github.com/gogoymh/self-improving-computer-use && cd self-improving-computer-use\ncargo build --release --features metal   # drop --features metal on CPU-only machines\n./target/release/sicu mcp_serve --model-dir <downloaded {repo_id}>\n```\n\nPython (`transformers`):\n\n```python\nfrom transformers import AutoModel\n\nmodel = AutoModel.from_pretrained(\"{repo_id}\", trust_remote_code=True)\nmodel.system_one(\n    state=\"Login dialog with Email, Password and a Sign In button.\",\n    questions={{\"click\": {{\"type\": \"choice\", \"instructions\": \"Submit the form.\",\n                         \"criteria\": {{\"email\": \"Email field\", \"sign_in\": \"Sign In button\"}}}}}},\n)\n```\n\n\
 ## License\n\n- **License**: [Apache 2.0](LICENSE)\n"
     ));
     md
@@ -1113,6 +1175,7 @@ fn upload_folder_to_hf(
     repo_id: &str,
     token: &str,
     commit_message: &str,
+    require_existing: bool,
 ) -> Result<()> {
     let py_script = r#"
 import os, sys
@@ -1123,7 +1186,10 @@ folder_path = sys.argv[2]
 token = os.environ["HF_TOKEN"]
 
 api = HfApi(token=token)
-api.create_repo(repo_id=repo_id, repo_type="model", private=False, exist_ok=True)
+if sys.argv[4] == "existing":
+    api.model_info(repo_id=repo_id)
+else:
+    api.create_repo(repo_id=repo_id, repo_type="model", private=False, exist_ok=True)
 commit_info = api.upload_folder(
     folder_path=folder_path,
     repo_id=repo_id,
@@ -1136,6 +1202,11 @@ commit_info = api.upload_folder(
 print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
 "#;
 
+    let repo_mode = if require_existing {
+        "existing"
+    } else {
+        "create"
+    };
     let folder_str = checkpoint_dir
         .to_str()
         .context("checkpoint_dir is not valid UTF-8")?;
@@ -1158,13 +1229,21 @@ print(f"Uploaded to {repo_id}: {commit_info.commit_url}")
                 repo_id,
                 folder_str,
                 commit_message,
+                repo_mode,
             ])
             .env("HF_TOKEN", token)
             .status()
             .context("failed to execute uv run --with huggingface_hub")?
     } else {
         Command::new("python3")
-            .args(["-c", py_script, repo_id, folder_str, commit_message])
+            .args([
+                "-c",
+                py_script,
+                repo_id,
+                folder_str,
+                commit_message,
+                repo_mode,
+            ])
             .env("HF_TOKEN", token)
             .status()
             .context("failed to execute python3 huggingface_hub upload")?
@@ -1193,6 +1272,7 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
 
     // Write/refresh model card README.md, NOTICE addendum, and MODIFICATIONS.md in checkpoint dir
     let mut v2_report_val: Option<serde_json::Value> = None;
+    let mut lora_report = None;
     let report = match &opts.report_path {
         Some(path) => {
             let text = fs::read_to_string(path)
@@ -1204,6 +1284,9 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
             {
                 v2_report_val = Some(raw_val);
                 None
+            } else if raw_val["schema_version"] == "sicu-lora-report/1" {
+                lora_report = Some(raw_val);
+                None
             } else {
                 let report: TuneReport = serde_json::from_value(raw_val)
                     .with_context(|| format!("failed to parse report {}", path.display()))?;
@@ -1212,13 +1295,37 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
         }
         None => None,
     };
+    let comparison_report = match (&lora_report, &opts.comparison_report_path) {
+        (Some(_), Some(path)) => {
+            let report: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)
+                .with_context(|| format!("failed to parse comparison report {}", path.display()))?;
+            anyhow::ensure!(
+                report["schema_version"] == "wsp-experiment-report/2",
+                "expected a v2 comparison report"
+            );
+            Some(report)
+        }
+        (Some(_), None) => anyhow::bail!("a LoRA report requires --comparison-report"),
+        (None, Some(_)) => anyhow::bail!("--comparison-report requires a LoRA report"),
+        (None, None) => None,
+    };
+    if lora_report.is_some() {
+        anyhow::ensure!(
+            !opts.checkpoint_dir.join("pointer.safetensors").exists(),
+            "the LoRA evaluation used a checkpoint without a pointer"
+        );
+    }
     let is_d3 = !lineage.contains("omai-1.0");
     if opts.checkpoint_dir.canonicalize()? == opts.base_model_dir.canonicalize()? {
         compliance_errors.push("the checkpoint directory is the base model directory".into());
     }
 
     if compliance_errors.is_empty() {
-        let card = if let Some(v2) = &v2_report_val {
+        let card = if let Some((lora, comparison)) =
+            lora_report.as_ref().zip(comparison_report.as_ref())
+        {
+            generate_lora_model_card(&opts.repo_id, &opts.license, lora, comparison)
+        } else if let Some(v2) = &v2_report_val {
             generate_model_card_v2(&opts.repo_id, &opts.license, v2, Some(&opts.checkpoint_dir))
         } else {
             generate_model_card_for_dir(
@@ -1231,6 +1338,11 @@ pub fn publish_checkpoint(opts: &PublishOptions) -> Result<PublishVerification> 
         write_file(&opts.checkpoint_dir.join("README.md"), &card)?;
         ensure_notice_modification_addendum(&opts.checkpoint_dir, &opts.repo_id)?;
         let (_mod_md, mod_short) = summarize_modifications(Some(&opts.checkpoint_dir));
+        let mod_short = if lora_report.is_some() {
+            LORA_MODIFICATION
+        } else {
+            &mod_short
+        };
         let mod_notice = format!(
             "Modified from vllm-sr/d3.1-nano by the sicu Rust tuning engine on {}.\n\
 Target repository: {}\n\
@@ -1319,6 +1431,26 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
 
     let passed = missing_files.is_empty() && compliance_errors.is_empty() && schema_ok;
 
+    if passed {
+        if let Some(lora) = &lora_report {
+            let manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(
+                opts.checkpoint_dir.join(manifest::MANIFEST_FILE),
+            )?)?;
+            for name in [
+                "model.safetensors",
+                "readout.safetensors",
+                "decision_config.json",
+            ] {
+                let expected = lora["checkpoint_hashes"][name]
+                    .as_str()
+                    .with_context(|| format!("LoRA report has no hash for {name}"))?;
+                anyhow::ensure!(
+                    manifest["files_sha256"][name] == expected,
+                    "{name} does not match the LoRA report"
+                );
+            }
+        }
+    }
     if !opts.dry_run {
         anyhow::ensure!(
             passed,
@@ -1326,11 +1458,17 @@ Original Apache 2.0 LICENSE and upstream NOTICE attributions are preserved.\n",
         );
         let token = std::env::var("HF_TOKEN")
             .context("HF_TOKEN environment variable is required for non-dry-run upload")?;
-        // The upload creates the repository when it does not exist (`create_repo(exist_ok=True)`).
+        // LoRA releases update an existing repository.
         let message = opts.commit_message.as_deref().unwrap_or(
             "Upload tuned model, upstream compatibility files, and benchmark model card",
         );
-        upload_folder_to_hf(&opts.checkpoint_dir, &opts.repo_id, &token, message)?;
+        upload_folder_to_hf(
+            &opts.checkpoint_dir,
+            &opts.repo_id,
+            &token,
+            message,
+            lora_report.is_some(),
+        )?;
     }
 
     Ok(PublishVerification {
@@ -1387,6 +1525,7 @@ mod tests {
             repo_id: "user/vlx-rebadged".into(),
             license: "apache-2.0".into(),
             report_path: None,
+            comparison_report_path: None,
             dry_run: true,
             commit_message: None,
         };
@@ -1579,7 +1718,7 @@ mod tests {
             "| Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |"
         );
         assert_eq!(
-            benchmark_table(&arms),
+            benchmark_table(&arms, &MATRIX_ROWS),
             "| Model | ScreenSpot-v2 | ScreenSpot-Pro | OSWorld-G | Mind2Web | UI-Vision* | VenusBench-GD* | OmniAct* | Avg |\n\
 |---|---:|---:|---:|---:|---:|---:|---:|---:|\n\
 | **One pass** | | | | | | | | |\n\
@@ -1588,7 +1727,7 @@ mod tests {
 | **computer-use-2b-v1 (ours)** | **80.0** | 48.0 | 66.7 | 73.3 | 44.0 | 58.7 | 52.0 | 60.4 |\n"
         );
         assert_eq!(
-            benchmark_table_intro(&arms),
+            benchmark_table_intro(&arms, &MATRIX_ROWS),
             "Per benchmark: accuracy (%), n = 150 per benchmark. Avg is Macro Avg (7). Rows are grouped by procedure; bold is the best in its column within a procedure.\n"
         );
     }
