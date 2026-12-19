@@ -144,3 +144,7 @@ for stage in baseline data diagnostics pilot training blind results negative-tes
   python3 scripts/check_bbox_experiment.py "$stage" || exit 1
 done
 ```
+
+## Final inference restart
+
+The first inference session closed after sealing the initialized detector and Tile (1,664 screens each) and the first 946 English Tesseract + edges rows. The resumed process verified the same input, executable and weight fingerprints, repeated the unscored warm-up, and requested the remaining 718 rows. The SHA-256 of the original 946 serialized rows in input order was `2002bbc3f22d6f930c0775ca2b2624a393153d8ef0332f6484ec680ab5e98c7d`. Verify the preserved prefix after sealing with `head -n 946 reports/wcd90/screen.jsonl | shasum -a 256`.
