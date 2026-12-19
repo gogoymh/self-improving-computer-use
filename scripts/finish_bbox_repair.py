@@ -267,6 +267,17 @@ def render():
         "The original matching replay used float32 IoU and Rust’s last-maximum tie rule. Choosing the first tied label gives 14,973 distinct labels. Float64 with last-tie matching gives 14,974. The original trainer used 14,971 of 17,876 labels, skipped positives on 47 screens, and used 32,277 positive and 432 background anchors across 2,000 screens.",
         "",
     ]
+    runtime = json.loads((PUBLIC / "runtime.json").read_bytes())
+    content.append(
+        f"Training used {runtime['host']} with {runtime['ram_bytes'] / 2**30:g} GiB unified memory, macOS {runtime['system']}, {runtime['rust']} and {runtime['device']}. The private study binaries and the compiler, Cargo lock and predictor fingerprints are listed in `reports/wcd95/runtime.json`."
+    )
+    overfit = json.loads((PUBLIC / "overfit.json").read_bytes())
+    for name, result in overfit.items():
+        matched = round(result["recall48"] * result["labels"])
+        content.append(
+            f"The eight-screen overfit probe {name} matched {matched}/{result['labels']} original labels. Its mean best IoU was {result['mean_best_iou']:.4f}."
+        )
+    content.append("")
     supervision = json.loads((PUBLIC / "supervision.json").read_bytes())
     for name in ("unaugmented", "after"):
         c = supervision[name]["counts"]
@@ -347,6 +358,14 @@ def render():
         "",
     ]
     content.extend(["### Ranking and model capacity", ""])
+    for name, row in json.loads(
+        (PUBLIC / "dense-localization.json").read_bytes()
+    ).items():
+        c = row["counts"]
+        content.append(
+            f"In {name}, {c['hits']}/300 screens had an IoU 0.5 hit. Substituting the target center after inference left {c['any_compatible_size']} screens with a compatible box size among the 48. Substituting the target size instead left {c['any_compatible_center']} screens with a compatible center. These diagnostics use targets only to explain the sealed predictions."
+        )
+    content.append("")
     for name, row in json.loads(
         (PUBLIC / "proposal-sources.json").read_bytes()
     ).items():

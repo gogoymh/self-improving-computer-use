@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import zipfile
+from pathlib import Path
 
 from partition_bbox_screens import SimilarityIndex
 from PIL import Image, ImageDraw
@@ -168,6 +169,10 @@ def main():
     for split in ("extension", "holdout"):
         records = [r for r in accepted if r["split"] == split]
         print(split, len(records), flush=True)
+        rasters = OUT / "evaluation-rasters"
+        rasters.mkdir(exist_ok=True)
+        for r in records:
+            seal(rasters / r["source_sha256"], Path(r["image"]).read_bytes())
         seal(
             OUT / f"{split}-inputs.jsonl",
             (

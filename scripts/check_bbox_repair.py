@@ -174,6 +174,8 @@ def verify_rasters(split, records):
         require(set(input_row) == {"id", "image"}, "input includes private fields")
         r = truth.pop(input_row["id"])
         path = Path(input_row["image"])
+        if not path.is_file():
+            path = OUTPUT / "evaluation-rasters" / r["source_sha256"]
         require(digest(path) == r["source_sha256"], "source image changed")
         with Image.open(path) as im:
             require(
@@ -191,6 +193,17 @@ def verify_rasters(split, records):
 
 def verify_controls(truth):
     import importlib.util
+    from run_bbox_repair import CLI, DETECT
+
+    runtime = load(PUBLIC / "runtime.json")
+    require(
+        runtime["cli_sha256"] == digest(CLI)
+        and runtime["predictor_sha256"] == digest(DETECT)
+        and runtime["grouped_sha256"]
+        == digest(OUTPUT / "grouped-target/release/examples/bbox_standalone")
+        and runtime["cargo_lock"] == digest(PROJECT / "Cargo.lock"),
+        "experiment binary or dependency fingerprint differs",
+    )
 
     if importlib.util.find_spec("pyarrow"):
         from verify_bbox_repair_sources import verify
@@ -237,6 +250,15 @@ def verify_controls(truth):
                 path / "development-boxes.jsonl", truth, state["weights"]
             ),
             "capacity control score mismatch",
+        )
+    from audit_bbox_dense_predictions import audit as dense_audit
+
+    dense = load(PUBLIC / "dense-localization.json")
+    for epoch in (1, 2, 3):
+        name = f"wide-D-42-epoch{epoch}"
+        require(
+            dense[name] == dense_audit(OUTPUT / name / "development-boxes.jsonl"),
+            "dense localization diagnosis differs",
         )
     capacities = load(PUBLIC / "capacity.json")
     require([r["seed"] for r in capacities] == PLAN["seeds"], "capacity seeds differ")
