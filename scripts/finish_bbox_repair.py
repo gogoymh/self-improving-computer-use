@@ -146,9 +146,11 @@ def paired_interval(first, second, truth, groups):
 
 def measure():
     locked = json.loads((PUBLIC / "model-lock.json").read_bytes())
-    assert locked["development"] == digest(PUBLIC / "development.json") and locked[
-        "split_lock"
-    ] == digest(PUBLIC / "split-lock.json")
+    if (
+        locked["development"] != digest(PUBLIC / "development.json")
+        or locked["split_lock"] != digest(PUBLIC / "split-lock.json")
+    ):
+        raise ValueError("development or split changed since model lock")
     directory = OUTPUT / "comparison"
     directory.mkdir(exist_ok=True)
     predictor, ranking = ranking_choice(OUTPUT / locked["candidate"])
@@ -184,7 +186,8 @@ def measure():
                 "predictor",
             ),
         ):
-            assert locked[key] == digest(checkpoint) and locked[exe] == digest(binary)
+            if locked[key] != digest(checkpoint) or locked[exe] != digest(binary):
+                raise ValueError(f"{tag} checkpoint or executable changed since model lock")
             path = directory / (tag + "-" + cohort + ".jsonl")
             if not path.exists():
                 subprocess.run(

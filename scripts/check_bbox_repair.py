@@ -692,6 +692,21 @@ def evaluation():
         and locked["weights"] == digest(winner / "model.safetensors"),
         "model selection mismatch",
     )
+    from finish_bbox_repair import BASELINE, LEGACY
+
+    require(
+        locked["baseline_weights"] == digest(BASELINE)
+        and locked["baseline_predictor"] == digest(LEGACY),
+        "baseline differs from frozen C-87",
+    )
+    require(
+        load(OUTPUT / "comparison/holdout-run.json") == {
+            "lock": digest(PUBLIC / "model-lock.json"),
+            "inputs": digest(OUTPUT / "holdout-inputs.jsonl"),
+            "truth": digest(PUBLIC / "holdout-truth.jsonl"),
+        },
+        "holdout run differs from locked comparison",
+    )
     measurements = load(PUBLIC / "comparison.json")
     for cohort, truth in (
         ("development", dev_truth()),
