@@ -193,6 +193,22 @@ def verify_rasters(split, records):
 
 def verify_controls(truth):
     import importlib.util
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [sys.executable, str(PROJECT / "scripts/test_bbox_replay.py")], check=True
+    )
+    archived = load(PUBLIC / "historical.json")
+    for condition in ("B", "C"):
+        for seed in PLAN["seeds"]:
+            arm = f"{condition}-{seed}"
+            path = OUTPUT / "historical" / (arm + ".jsonl")
+            weight = digest(CACHE / "runs" / arm / "10000/model.safetensors")
+            require(
+                archived[arm]["weights"] == weight, "previous model fingerprint differs"
+            )
+            verify_measurement(path, truth, weight, archived[arm])
     from run_bbox_repair import CLI, DETECT
 
     runtime = load(PUBLIC / "runtime.json")
