@@ -106,6 +106,10 @@ enum Command {
     },
     /// Save an initialized dense checkpoint for a specified seed.
     DenseInit {
+        #[arg(long, conflicts_with = "compact")]
+        wide: bool,
+        #[arg(long)]
+        compact: bool,
         #[arg(long)]
         seed: u64,
         #[arg(long)]
@@ -299,10 +303,20 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 })
             );
         }
-        Command::DenseInit { seed, output } => {
+        Command::DenseInit {
+            seed,
+            output,
+            wide,
+            compact,
+        } => {
             ensure_new(&output)?;
             let device = DeviceChoice::Cpu.select()?.device;
-            sicu_engine::dense_bbox::DenseBBox::new(&device, seed)?.save(&output)?;
+            let model = if compact {
+                sicu_engine::dense_bbox::DenseBBox::compact(&device, seed)?
+            } else {
+                sicu_engine::dense_bbox::DenseBBox::with_capacity(&device, seed, wide)?
+            };
+            model.save(&output)?;
             println!(
                 "{}",
                 json!({"seed":seed,"checkpoint":sha256_file(&output)?})

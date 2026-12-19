@@ -72,8 +72,7 @@ fn visual(image: &DynamicImage) -> Vec<Proposal> {
     result
 }
 
-/// The trainable detector sees the same candidate regions in training and inference.
-pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+pub(super) fn historical_anchors(image: &DynamicImage) -> Vec<Rect> {
     let mut anchors: Vec<Rect> = Vec::new();
     for proposal in visual(image) {
         let bbox = proposal.bbox;
@@ -83,6 +82,12 @@ pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
             anchors.push(bbox);
         }
     }
+    anchors
+}
+
+/// Generate the same screenshot-only proposals in training and inference.
+pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+    let mut anchors = historical_anchors(image);
     // Bound contour work and reserve space for regions with little or no edge contrast.
     anchors.truncate(192);
     let aspect = image.width() as f32 / image.height().max(1) as f32;

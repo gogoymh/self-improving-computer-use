@@ -135,3 +135,18 @@ fn wider_head_updates_for_substride_targets_with_colliding_centers() {
         .unwrap();
     assert!(norm.is_finite() && norm > 0.);
 }
+
+#[test]
+fn legacy_grid_can_learn_a_substride_label_via_a_local_crop() {
+    let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(96, 96, Rgb([80, 150, 10])));
+    let model = DenseBBox::new(&Device::Cpu, 42).unwrap();
+    let tiny = [[1., 1., 2., 2.]];
+    assert!(model.loss(&image, &tiny, &[], &tiny).unwrap().is_none());
+    let loss = model.loss(&image, &tiny, &[], &[]).unwrap().unwrap();
+    assert!(
+        model
+            .update(&loss, &mut model.optimizer().unwrap(), 0.0003)
+            .unwrap()
+            > 0.
+    );
+}

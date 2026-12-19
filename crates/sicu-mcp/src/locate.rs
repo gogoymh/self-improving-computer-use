@@ -201,6 +201,7 @@ enum DetectorModel {
 }
 
 pub struct BboxDetector {
+    historical: bool,
     model: DetectorModel,
     fingerprint: String,
 }
@@ -218,9 +219,16 @@ impl BboxDetector {
         } else {
             DetectorModel::Anchor(ScreenBbox::load(path, &device)?)
         };
+        let fingerprint = sha256_file(path)?;
+        let shipped: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../artifacts/screen-bbox-v1/MODEL_MANIFEST.json"
+        ))?;
+        let historical =
+            shipped["files_sha256"]["model.safetensors"].as_str() == Some(&fingerprint);
         Ok(Self {
             model,
-            fingerprint: sha256_file(path)?,
+            fingerprint,
+            historical,
         })
     }
 
@@ -233,6 +241,9 @@ impl BboxDetector {
             anyhow::bail!(why);
         }
         match &self.model {
+            DetectorModel::Anchor(model) if self.historical => {
+                model.detect_historical(image, &proposals::historical_anchors(image), budget)
+            }
             DetectorModel::Anchor(model) => model.detect(image, &bbox_anchors(image), budget),
             DetectorModel::Dense(model) => model.detect(image, budget),
         }

@@ -2,7 +2,7 @@
 use crate::screen_bbox::Detection;
 use anyhow::{ensure, Context, Result};
 use candle_core::{Device, Tensor, Var};
-use image::{imageops, DynamicImage};
+use image::{imageops, DynamicImage, GenericImageView, Pixel, RgbImage};
 use sicu_core::coords::NormalizedBBox as Rect;
 use std::{io::Write, path::Path};
 
@@ -254,6 +254,80 @@ impl DenseBBox {
     }
 
     pub(crate) fn loss_details(
+        &self,
+        image: &DynamicImage,
+        positives: &[[f32; 4]],
+        background: &[[f32; 4]],
+        ignored: &[[f32; 4]],
+        side: usize,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let mut loss = self.grid_loss(image, positives, background, ignored, side)?;
+        let mut matched = vec![false; positives.len()];
+        if let Some(base) = &loss {
+            for &i in &base.label_indices {
+                matched[i] = true;
+            }
+        }
+        let mut parts = usize::from(loss.is_some());
+        for (index, &target) in positives.iter().enumerate() {
+            if matched[index] {
+                continue;
+            }
+            let rect = sicu_core::screen::bbox_from_1000(target).map_err(anyhow::Error::msg)?;
+            if ignored
+                .iter()
+                .any(|b| sicu_core::screen::bbox_from_1000(*b).is_ok_and(|r| r.iou(rect) > 0.))
+            {
+                continue;
+            }
+            // A stride cell cannot represent every subpixel label or arbitrarily
+            // many colliding labels. Learn from a local crop with visible context.
+            // Edges are replicated, retaining a centered target at screen borders.
+            let center = rect.center();
+            let crop = RgbImage::from_fn(32, 32, |x, y| {
+                let pixel = |pos: u32, mid: f32, extent: f32, size: u32| {
+                    ((mid + ((pos as f32 + 0.5) / 32. - 0.5) * 2. * extent) * size as f32)
+                        .floor()
+                        .clamp(0., size as f32 - 1.) as u32
+                };
+                image
+                    .get_pixel(
+                        pixel(x, center.x, rect.width(), image.width()),
+                        pixel(y, center.y, rect.height(), image.height()),
+                    )
+                    .to_rgb()
+            });
+            let mut extra = self
+                .grid_loss(
+                    &DynamicImage::ImageRgb8(crop),
+                    &[[250., 250., 750., 750.]],
+                    &[],
+                    &[],
+                    32,
+                )?
+                .context("missing centered crop supervision")?;
+            extra.label_indices = vec![index];
+            if let Some(base) = &mut loss {
+                base.total = (&base.total + extra.total)?;
+                base.classification += extra.classification;
+                base.regression += extra.regression;
+                base.positives += extra.positives;
+                base.label_indices.push(index);
+            } else {
+                loss = Some(extra);
+            }
+            parts += 1;
+        }
+        if parts > 1 {
+            let value = loss.as_mut().context("missing crop loss")?;
+            value.total = (&value.total / parts as f64)?;
+            value.classification /= parts as f32;
+            value.regression /= parts as f32;
+        }
+        Ok(loss)
+    }
+
+    fn grid_loss(
         &self,
         image: &DynamicImage,
         positives: &[[f32; 4]],

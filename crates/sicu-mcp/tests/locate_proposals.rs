@@ -75,3 +75,32 @@ fn low_contrast_geometry_covers_nested_card_field_and_edge_icon() {
         );
     }
 }
+
+#[test]
+fn released_checkpoint_reproduces_frozen_contours_and_ranking() {
+    use image::{Rgb, RgbImage};
+    use sicu_mcp::locate::BboxDetector;
+    let raster = RgbImage::from_fn(240, 160, |x, y| {
+        if ((10..=30).contains(&x) && (20..=40).contains(&y))
+            || ((60..=199).contains(&x) && (65..=89).contains(&y))
+        {
+            Rgb([20, 35, 70])
+        } else {
+            Rgb([255, 255, 255])
+        }
+    });
+    let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../artifacts/screen-bbox-v1/model.safetensors");
+    let package = BboxDetector::load(&model, sicu_engine::DeviceChoice::Cpu).unwrap();
+    let actual = package.detect(&DynamicImage::ImageRgb8(raster), 4).unwrap();
+    // Measured with the frozen WCD-90 release executable on the same raster.
+    let boxes: Vec<_> = actual.into_iter().map(|d| d.bbox).collect();
+    assert_eq!(
+        boxes,
+        [
+            [34., 95., 146., 274.],
+            [311., 397., 828., 562.],
+            [0., 19., 206., 353.]
+        ]
+    );
+}

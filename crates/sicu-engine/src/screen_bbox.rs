@@ -307,12 +307,22 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: usize,
     ) -> Result<Vec<Detection>> {
-        self.detect_impl(image, anchors, Some(budget), None)
+        self.detect_impl(image, anchors, Some(budget), None, false)
+    }
+
+    /// The shipped v1 package uses the original contour order and rounded suppression.
+    pub fn detect_historical(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        budget: usize,
+    ) -> Result<Vec<Detection>> {
+        self.detect_impl(image, anchors, Some(budget), None, true)
     }
 
     pub fn trace(&self, image: &DynamicImage, anchors: &[Rect]) -> Result<Vec<CandidateTrace>> {
         let mut trace = Vec::new();
-        self.detect_impl(image, anchors, None, Some(&mut trace))?;
+        self.detect_impl(image, anchors, None, Some(&mut trace), false)?;
         Ok(trace)
     }
 
@@ -322,6 +332,7 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: Option<usize>,
         mut trace: Option<&mut Vec<CandidateTrace>>,
+        historical: bool,
     ) -> Result<Vec<Detection>> {
         ensure!(
             budget.is_none_or(|n| (1..=512).contains(&n)),
@@ -349,7 +360,10 @@ impl ScreenBbox {
                     Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp()), id))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+            if historical {
+                ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+                ranked.reverse();
+            }
             let mut boxes: Vec<(Rect, usize)> = Vec::new();
             let mut found = Vec::new();
             let mut coverage = [0usize; 48];
@@ -365,23 +379,39 @@ impl ScreenBbox {
                     let quality = 0.9 + 0.1 * anchors[*id].iou(*rect);
                     score * quality / (1. + 0.04 * coverage[stratum(*rect)] as f32)
                 };
-                let next = ranked
-                    .iter()
-                    .enumerate()
-                    .max_by(|(_, a), (_, b)| {
-                        priority(a)
-                            .total_cmp(&priority(b))
-                            .then_with(|| b.2.cmp(&a.2))
-                    })
-                    .unwrap()
-                    .0;
+                let next = if historical {
+                    ranked.len() - 1
+                } else {
+                    ranked
+                        .iter()
+                        .enumerate()
+                        .max_by(|(_, a), (_, b)| {
+                            priority(a)
+                                .total_cmp(&priority(b))
+                                .then_with(|| b.2.cmp(&a.2))
+                        })
+                        .unwrap()
+                        .0
+                };
                 let (corrected, confidence, id) = ranked.swap_remove(next);
                 let rounded = [corrected.x1, corrected.y1, corrected.x2, corrected.y2]
                     .map(|v| (v * 1000.).round());
                 let bbox = bbox_from_1000(rounded).ok();
+                let comparison = if historical {
+                    bbox.unwrap_or(corrected)
+                } else {
+                    corrected
+                };
                 let suppressed_by = boxes
                     .iter()
-                    .find(|(other, _)| other.iou(corrected) > 0.55)
+                    .find(|(other, _)| {
+                        let a = other.center();
+                        let b = comparison.center();
+                        other.iou(comparison) > 0.55
+                            || (historical
+                                && (a.x - b.x).abs() < 0.004
+                                && (a.y - b.y).abs() < 0.004)
+                    })
                     .map(|(_, id)| *id);
                 if let Some(rows) = trace.as_mut() {
                     rows.push(CandidateTrace {
@@ -401,7 +431,7 @@ impl ScreenBbox {
                     continue;
                 }
                 coverage[stratum(corrected)] += 1;
-                boxes.push((corrected, id));
+                boxes.push((comparison, id));
                 found.push(Detection {
                     bbox: rounded,
                     confidence,
