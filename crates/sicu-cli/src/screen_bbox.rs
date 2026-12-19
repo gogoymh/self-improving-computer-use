@@ -26,6 +26,52 @@ pub struct ScreenBboxCommand {
     command: Command,
 }
 
+#[derive(Args)]
+struct TrainingOptions {
+    /// Number of screen exposures per gradient update (one screen in memory).
+    #[arg(long, visible_alias = "batch-size", default_value_t = 8)]
+    accumulation: usize,
+    #[arg(long)]
+    no_augmentation: bool,
+    #[arg(long)]
+    augmentation_seed: Option<u64>,
+    #[arg(long)]
+    no_scale: bool,
+    #[arg(long)]
+    no_crop: bool,
+    #[arg(long)]
+    no_translate: bool,
+    #[arg(long)]
+    no_brightness: bool,
+    #[arg(long)]
+    no_contrast: bool,
+    /// Training long-edge sizes, each a multiple of 16.
+    #[arg(long, value_delimiter = ',')]
+    resolutions: Vec<u32>,
+}
+impl TrainingOptions {
+    fn augmentation(&self, seed: u64) -> Result<sicu_engine::bbox_augmentation::Augmentation> {
+        ensure!(
+            self.accumulation > 0
+                && self
+                    .resolutions
+                    .iter()
+                    .all(|n| (16..=2048).contains(n) && n % 16 == 0),
+            "invalid batch or resolution"
+        );
+        Ok(sicu_engine::bbox_augmentation::Augmentation {
+            enabled: !self.no_augmentation,
+            seed: self.augmentation_seed.unwrap_or(seed),
+            scale: !self.no_scale,
+            crop: !self.no_crop,
+            translate: !self.no_translate,
+            brightness: !self.no_brightness,
+            contrast: !self.no_contrast,
+            resolutions: self.resolutions.clone(),
+        })
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Verify the file list, hashes and CPU weights of a local distribution package.
@@ -43,6 +89,8 @@ enum Command {
     },
     /// Fine-tune on images with approved box annotations.
     Train {
+        #[command(flatten)]
+        training: TrainingOptions,
         #[arg(long)]
         checkpoint: PathBuf,
         #[arg(long)]
@@ -66,8 +114,8 @@ enum Command {
     /// Train the multiscale detector, saving weights and optimizer state together.
     #[command(alias = "experiment-train")]
     DenseTrain {
-        #[arg(long, default_value_t = 1)]
-        accumulation: usize,
+        #[command(flatten)]
+        training: TrainingOptions,
         #[arg(long)]
         schedule_exposures: Option<usize>,
         #[arg(long, default_value_t = 0)]
@@ -92,7 +140,7 @@ enum Command {
         seed: u64,
         #[arg(long, default_value_t = 0.0003)]
         learning_rate: f64,
-        #[arg(long, default_value = "cpu")]
+        #[arg(long, default_value = "auto")]
         device: String,
         #[arg(long)]
         resume: Option<PathBuf>,
@@ -176,6 +224,22 @@ fn locate(
     })
 }
 
+fn training_device(name: &str, dense: bool) -> Result<sicu_engine::runtime::DeviceSelection> {
+    let choice = DeviceChoice::from_str_name(name)?;
+    if cfg!(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        not(feature = "metal")
+    )) && matches!(choice, DeviceChoice::Auto | DeviceChoice::Metal)
+    {
+        anyhow::bail!("rebuild sicu-cli with --features metal to probe the Apple GPU");
+    }
+    if choice == DeviceChoice::Cuda && !cfg!(feature = "cuda") {
+        anyhow::bail!("rebuild sicu-cli with --features cuda to probe the NVIDIA GPU");
+    }
+    sicu_engine::bbox_train::training_device(choice, dense)
+}
+
 fn ensure_new(path: &Path) -> Result<()> {
     ensure!(!path.exists(), "output already exists: {}", path.display());
     Ok(())
@@ -195,6 +259,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             println!("{}", json!({"checkpoint": sha256_file(&output)?}));
         }
         Command::Train {
+            training,
             checkpoint,
             dataset,
             output,
@@ -204,14 +269,22 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
         } => {
             ensure_new(&output)?;
             let data = Dataset::open(&dataset)?;
-            let selected = DeviceChoice::from_str_name(&device)?.select()?;
+            let selected = training_device(&device, false)?;
             let base = ScreenBbox::load(&checkpoint, &selected.device)?;
-            let (trained, report) = base.fine_tune(&data, epochs, learning_rate, bbox_anchors)?;
-            trained.save(&output)?;
+            let augmentation = training.augmentation(17)?;
+            let (trained, report) = base.fine_tune_configured(
+                &data,
+                epochs,
+                learning_rate,
+                training.accumulation,
+                &augmentation,
+                bbox_anchors,
+            )?;
+            trained.save_with_metadata(&output,Some(std::collections::HashMap::from([("training".into(),json!({"augmentation":augmentation,"report":report,"device":selected.name,"device_reason":selected.reason}).to_string())])))?;
             println!(
                 "{}",
                 json!({
-                    "train": report,
+                    "train": report,"augmentation":augmentation,"device_reason":selected.reason,
                     "base_checkpoint": sha256_file(&checkpoint)?,
                     "checkpoint": sha256_file(&output)?,
                     "dataset_sha256": sha256_file(&dataset)?,
@@ -230,7 +303,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
         }
         Command::DenseTrain {
-            accumulation,
+            training,
             schedule_exposures,
             warmup,
             time_limit_seconds,
@@ -252,19 +325,21 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 learning_rate.is_finite() && learning_rate > 0.,
                 "invalid learning rate"
             );
-            let selected = DeviceChoice::from_str_name(&device)?.select()?;
+            let selected = training_device(&device, anchor_checkpoint.is_none())?;
             let data = Dataset::open(&dataset)?;
+            let accumulation = training.accumulation;
+            let augmentation = training.augmentation(seed)?;
             let mut config = json!({"version":1,"dataset":sha256_file(&dataset)?,"seed":seed,
                 "learning_rate":learning_rate,"device":selected.name,"dtype":"F32","effective_batch":1});
-            ensure!(
-                accumulation > 0 && exposures > 0 && exposures % accumulation == 0,
-                "target must be a positive accumulation boundary"
-            );
+            ensure!(exposures > 0, "target must be positive");
             ensure!(
                 schedule_exposures.is_none_or(|total| total >= exposures && warmup < total),
                 "invalid learning-rate schedule"
             );
             let order_seed = order_seed.unwrap_or(seed);
+            config["augmentation"] = serde_json::to_value(&augmentation)?;
+            config["concurrent_images"] = 1.into();
+            config["device_reason"] = selected.reason.into();
             config["threads"] = sicu_engine::threads::current().into();
             config["order_seed"] = order_seed.into();
             config["effective_batch"] = accumulation.into();
@@ -287,60 +362,114 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 );
                 return Ok(());
             }
-            let (model, mut optimizer, start, mut updates) = if let Some(dir) = resume {
-                ensure!(
-                    std::fs::read_to_string(dir.join("state.sha256"))?.trim()
-                        == sha256_file(&dir.join("state.json"))?,
-                    "invalid resume metadata digest"
-                );
-                let state: Value = serde_json::from_reader(File::open(dir.join("state.json"))?)?;
-                ensure!(state["config"] == config, "resume configuration mismatch");
-                for (key, file) in [
-                    ("weights", "model.safetensors"),
-                    ("optimizer", "optimizer.safetensors"),
-                ] {
+            let (model, mut optimizer, start, logged_through, mut valid_samples, mut updates) =
+                if let Some(dir) = resume {
                     ensure!(
-                        state[key] == sha256_file(&dir.join(file))?,
-                        "invalid checkpoint digest"
+                        std::fs::read_to_string(dir.join("state.sha256"))?.trim()
+                            == sha256_file(&dir.join("state.json"))?,
+                        "invalid resume metadata digest"
                     );
-                }
-                let model = DetectorTrainer::load(
-                    &dir.join("model.safetensors"),
-                    &selected.device,
-                    anchor_checkpoint.is_some(),
-                )?;
-                let optimizer = model.load_optimizer(&dir.join("optimizer.safetensors"))?;
-                let start = state["exposures"].as_u64().context("missing cursor")? as usize;
-                let updates = state["updates"].as_u64().context("missing updates")? as usize;
-                ensure!(
-                    updates <= start
-                        && start % accumulation == 0
-                        && optimizer.steps() == updates as u64,
-                    "invalid checkpoint cursor or optimizer steps"
-                );
-                if state.get("next_sample").is_some() {
-                    let epoch = start / data.len();
-                    let position = start % data.len();
-                    let order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
+                    let mut state: Value =
+                        serde_json::from_reader(File::open(dir.join("state.json"))?)?;
+                    // WCD-90 checkpoints stored only the update count. At batch one,
+                    // every eligible exposure corresponds to exactly one update.
+                    if state["config"].get("augmentation").is_none()
+                        && !augmentation.enabled
+                        && accumulation == 1
+                    {
+                        for field in ["augmentation", "device_reason", "concurrent_images"] {
+                            state["config"][field] = config[field].clone();
+                        }
+                        state["valid_samples"] = state["updates"].clone();
+                    }
+                    ensure!(state["config"] == config, "resume configuration mismatch");
+                    for (key, file) in [
+                        ("weights", "model.safetensors"),
+                        ("optimizer", "optimizer.safetensors"),
+                    ] {
+                        ensure!(
+                            state[key] == sha256_file(&dir.join(file))?,
+                            "invalid checkpoint digest"
+                        );
+                    }
+                    let model = DetectorTrainer::load(
+                        &dir.join("model.safetensors"),
+                        &selected.device,
+                        anchor_checkpoint.is_some(),
+                    )?;
+                    let optimizer = model.load_optimizer(&dir.join("optimizer.safetensors"))?;
+                    let start = state["exposures"].as_u64().context("missing cursor")? as usize;
+                    let updates = state["updates"].as_u64().context("missing updates")? as usize;
                     ensure!(
-                        state["model_kind"] == model_kind
-                            && state["epoch"] == epoch
-                            && state["position"] == position
-                            && state["next_sample"] == order[position],
-                        "checkpoint order cursor is inconsistent"
+                        updates <= start && optimizer.steps() == updates as u64,
+                        "invalid checkpoint cursor or optimizer steps"
                     );
-                }
-                (model, optimizer, start, updates)
-            } else {
-                let model = DetectorTrainer::initialize(
-                    &selected.device,
-                    seed,
-                    anchor_checkpoint.as_deref(),
-                )?;
-                let optimizer = model.optimizer()?;
-                (model, optimizer, 0, 0)
-            };
-            ensure!(start < exposures, "target must exceed saved cursor");
+                    if state.get("next_sample").is_some() {
+                        let epoch = start / data.len();
+                        let position = start % data.len();
+                        let order =
+                            sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
+                        ensure!(
+                            state["model_kind"] == model_kind
+                                && state["epoch"] == epoch
+                                && state["position"] == position
+                                && state["next_sample"] == order[position],
+                            "checkpoint order cursor is inconsistent"
+                        );
+                    }
+                    if start % accumulation != 0 {
+                        let base = start - start % accumulation;
+                        let weight = dir.join("tail-base.safetensors");
+                        let moments = dir.join("tail-optimizer.safetensors");
+                        ensure!(
+                            state["tail_weights"] == sha256_file(&weight)?
+                                && state["tail_optimizer"] == sha256_file(&moments)?,
+                            "invalid partial batch checkpoint"
+                        );
+                        let model = DetectorTrainer::load(
+                            &weight,
+                            &selected.device,
+                            anchor_checkpoint.is_some(),
+                        )?;
+                        let optimizer = model.load_optimizer(&moments)?;
+                        let updates = optimizer.steps() as usize;
+                        (
+                            model,
+                            optimizer,
+                            base,
+                            start,
+                            state["tail_valid"]
+                                .as_u64()
+                                .context("missing partial batch count")?
+                                as usize,
+                            updates,
+                        )
+                    } else {
+                        (
+                            model,
+                            optimizer,
+                            start,
+                            start,
+                            state["valid_samples"]
+                                .as_u64()
+                                .context("missing valid samples")?
+                                as usize,
+                            updates,
+                        )
+                    }
+                } else {
+                    let model = DetectorTrainer::initialize(
+                        &selected.device,
+                        seed,
+                        anchor_checkpoint.as_deref(),
+                    )?;
+                    let optimizer = model.optimizer()?;
+                    (model, optimizer, 0, 0, 0, 0)
+                };
+            ensure!(
+                logged_through < exposures,
+                "target must exceed saved cursor"
+            );
             let parent = output
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
@@ -353,7 +482,21 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let mut accumulated = sicu_engine::bbox_train::AccumulatedGradients::default();
             let clock = std::time::Instant::now();
             let mut cursor = start;
+            let mut tail = None;
             for step in start..exposures {
+                // Save the state before a terminal partial batch. An extension can
+                // replay its prefix and take the same update as uninterrupted training.
+                if step % accumulation == 0 && exposures - step < accumulation {
+                    let weights = stage.path().join("tail-base.safetensors");
+                    let moments = stage.path().join("tail-optimizer.safetensors");
+                    model.save(&weights)?;
+                    model.save_optimizer(&optimizer, &moments)?;
+                    tail = Some((
+                        sha256_file(&weights)?,
+                        sha256_file(&moments)?,
+                        valid_samples,
+                    ));
+                }
                 let epoch = step / data.len();
                 if order.is_empty() || step % data.len() == 0 {
                     order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
@@ -370,9 +513,14 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 } else {
                     learning_rate
                 };
-                let boundary = (step + 1) % accumulation == 0;
+                let boundary = (step + 1) % accumulation == 0 || step + 1 == exposures;
                 let (details, norm) = with_autorelease_pool(|| -> Result<_> {
-                    let value = if let Some(loss) = model.loss(&data, index, bbox_anchors)? {
+                    let value = if let Some(loss) = model.training_loss(
+                        &data,
+                        index,
+                        augmentation.sample(step, index),
+                        bbox_anchors,
+                    )? {
                         let value = loss.total.to_scalar::<f32>()?;
                         accumulated.add(&model, &loss.total)?;
                         Some((
@@ -392,6 +540,10 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                     };
                     Ok((value, norm))
                 })?;
+                valid_samples += usize::from(details.is_some());
+                if step < logged_through {
+                    continue;
+                }
                 updates += usize::from(norm.is_some());
                 let value = details.map(|d| d.0);
                 let measurement = value.zip(norm);
@@ -424,9 +576,14 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let epoch = cursor / data.len();
             let position = cursor % data.len();
             let next_order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
-            let state = json!({"config":config,"exposures":cursor,"updates":updates,
+            let mut state = json!({"valid_samples":valid_samples,"config":config,"exposures":cursor,"updates":updates,
                 "model_kind":model_kind,"epoch":epoch,"position":position,"next_sample":next_order[position],
                 "weights":sha256_file(&weights)?,"optimizer":sha256_file(&moments)?});
+            if let Some((w, o, v)) = tail {
+                state["tail_weights"] = w.into();
+                state["tail_optimizer"] = o.into();
+                state["tail_valid"] = v.into();
+            }
             std::fs::write(
                 stage.path().join("state.json"),
                 serde_json::to_vec_pretty(&state)?,

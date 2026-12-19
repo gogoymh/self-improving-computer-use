@@ -559,6 +559,8 @@ To reproduce the loop on a tiny checkpoint and fixture data, run `cargo test -p 
 
 `screen-bbox-v1` is a separate Rust/Candle screenshot detector with its own trainable checkpoint. Use `sicu screen_bbox predict` for candidate coordinates and scores or `sicu screen_bbox locate` to choose a click with the 2B model. The [local model card](artifacts/screen-bbox-v1/README.md) includes the annotation format, training and inference commands, and the [Hugging Face card](https://huggingface.co/preconquer/screen-bbox-v1). The detector checkpoint is distributed in the project repository.
 
+For GPU selection, training batches, UI augmentation and checkpoint resume, see the [detector training guide](docs/bbox-training.md).
+
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
 The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), d3.1-nano + the v2 pointer (the v1 weights before 2026-12-18), Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).

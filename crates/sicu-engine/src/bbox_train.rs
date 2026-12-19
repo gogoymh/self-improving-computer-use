@@ -9,6 +9,62 @@ use image::DynamicImage;
 use sicu_core::coords::NormalizedBBox;
 use std::path::Path;
 
+/// Probe a detector backward pass before opening any user data or checkpoints.
+pub fn training_device(
+    choice: crate::DeviceChoice,
+    dense: bool,
+) -> Result<crate::runtime::DeviceSelection> {
+    let selected = choice.select()?;
+    if selected.device.is_cpu() {
+        return Ok(selected);
+    }
+    let probe = |device: &Device| -> Result<()> {
+        if dense {
+            let model = DenseBBox::new(device, 0)?;
+            let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                32,
+                32,
+                image::Rgb([40, 80, 120]),
+            ));
+            let loss = model
+                .loss_details(&image, &[[200., 200., 800., 800.]], &[], &[], 32)?
+                .ok_or_else(|| anyhow::anyhow!("missing probe supervision"))?;
+            model.update(&loss.total, &mut model.optimizer()?, 0.001)?;
+        } else {
+            let var = Var::ones((4, 4), candle_core::DType::F32, device)?;
+            let loss = candle_nn::ops::sigmoid(&var.matmul(&var.t()?)?.relu()?)?.sum_all()?;
+            let grads = loss.backward()?;
+            anyhow::ensure!(grads.get(&var).is_some(), "missing probe gradient");
+        }
+        device.synchronize()?;
+        Ok(())
+    };
+    if let Err(error) = crate::with_autorelease_pool(|| probe(&selected.device)) {
+        let detail = error.to_string().to_ascii_lowercase();
+        let unsupported = error.downcast_ref::<candle_core::Error>().is_some()
+            && [
+                "not implemented",
+                "not supported",
+                "unsupported",
+                "no kernel image",
+                "invalid device function",
+            ]
+            .iter()
+            .any(|s| detail.contains(s));
+        if !unsupported {
+            return Err(error);
+        }
+        let mut cpu = crate::DeviceChoice::Cpu.select()?;
+        probe(&cpu.device)?;
+        cpu.reason = format!(
+            "{} detector training unavailable ({error}), falling back to cpu",
+            selected.name
+        );
+        return Ok(cpu);
+    }
+    Ok(selected)
+}
+
 pub struct ScreenLoss {
     pub total: Tensor,
     pub classification: f32,
@@ -178,10 +234,25 @@ impl DetectorTrainer {
         index: usize,
         propose: impl FnOnce(&DynamicImage) -> Vec<NormalizedBBox>,
     ) -> Result<Option<ScreenLoss>> {
-        match self {
-            Self::Dense(m) => data.dense_loss(index, m),
-            Self::Anchors { model, .. } => data.anchor_loss(index, model, propose),
-        }
+        self.training_loss(
+            data,
+            index,
+            crate::bbox_augmentation::Augmentation {
+                enabled: false,
+                ..Default::default()
+            }
+            .sample(0, index),
+            propose,
+        )
+    }
+    pub fn training_loss(
+        &self,
+        data: &Dataset,
+        index: usize,
+        t: crate::bbox_augmentation::Transform,
+        propose: impl FnOnce(&DynamicImage) -> Vec<NormalizedBBox>,
+    ) -> Result<Option<ScreenLoss>> {
+        data.training_loss(index, self, t, propose)
     }
 }
 

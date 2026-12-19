@@ -34,7 +34,7 @@ def count(rows, truth, fingerprint):
     return hits
 
 
-def evaluate(cache, report, binary, model, dest):
+def evaluate(cache, report, binary, model, dest, device="auto"):
     lock = json.loads((report / "development-lock.json").read_bytes())
     inputs = indexed(checked_bytes(cache / "development-inputs.jsonl", lock["inputs_sha256"]))
     truth = indexed(checked_bytes(report / "dev-truth.jsonl", lock["truth_sha256"]))
@@ -60,7 +60,7 @@ def evaluate(cache, report, binary, model, dest):
                     "--budget",
                     "48",
                     "--device",
-                    "cpu",
+                    device,
                 ],
                 stderr=subprocess.DEVNULL,
             )

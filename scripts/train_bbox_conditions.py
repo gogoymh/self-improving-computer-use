@@ -14,7 +14,7 @@ from check_bbox_runs import choose_representatives
 from run_bbox_blind import sha, atomic_new
 
 
-def train(cache, report):
+def reproduce_wcd90(cache, report):
     if not (report / "diagnostics-lock.json").is_file():
         raise ValueError("pretraining development diagnostics are missing")
     for name in ["data", "diagnostics"]:
@@ -63,6 +63,9 @@ def train(cache, report):
                     str(dataset),
                     "--device",
                     "cpu",
+                    "--accumulation",
+                    "1",
+                    "--no-augmentation",
                     "--seed",
                     str(seed),
                     "--schedule-exposures",
@@ -118,7 +121,7 @@ def train(cache, report):
                 metrics = predict(cache, report, "bbox", dest / "model.safetensors", evaluation)
                 measured = dict(development_hits=metrics["hits"], development_p95_ms=metrics["p95_ms"])
             else:
-                measured = evaluate(cache, report, binary, dest / "model.safetensors", evaluation)
+                measured = evaluate(cache, report, binary, dest / "model.safetensors", evaluation, device="cpu")
             if "center_hits" in measured and (
                 best_recall is None or measured["center_hits"] > best_recall["center_hits"]
             ):
@@ -186,9 +189,27 @@ def train(cache, report):
     )
 
 
+def main():
+    import platform
+    import shutil
+    import sys
+
+    if sys.argv[1:2] == ["reproduce-wcd90"] or (
+        len(sys.argv) == 3 and Path(sys.argv[2], "plan.json").is_file()
+    ):
+        parser = argparse.ArgumentParser(description="Replay the frozen WCD-90 conditions")
+        parser.add_argument("cache", type=Path)
+        parser.add_argument("report", type=Path)
+        args = parser.parse_args(sys.argv[2:] if sys.argv[1] == "reproduce-wcd90" else None)
+        reproduce_wcd90(args.cache, args.report)
+        return
+    command = ["cargo", "run", "--locked", "--release", "-p", "sicu-cli"]
+    if platform.system() == "Darwin":
+        command += ["--features", "metal"]
+    elif shutil.which("nvcc") or shutil.which("nvidia-smi"):
+        command += ["--features", "cuda"]
+    subprocess.run(command + ["--", "screen_bbox", "experiment-train", *sys.argv[1:]], check=True)
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cache", type=Path)
-    parser.add_argument("report", type=Path)
-    args = parser.parse_args()
-    train(args.cache, args.report)
+    main()
