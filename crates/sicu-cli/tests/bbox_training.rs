@@ -28,14 +28,24 @@ fn reviewed_background_only_trains_contained_unambiguous_candidates() {
     .unwrap();
     use sicu_core::coords::NormalizedBBox as B;
     let (_, report) = model
-        .fine_tune(&dataset, 1, 0.001, |_| {
-            vec![
-                B::new(0., 0., 0.5, 0.5),
-                B::new(0.6, 0.6, 0.9, 0.9),
-                B::new(0.4, 0.6, 0.8, 0.9),
-                B::new(0., 0.6, 0.1, 0.9),
-            ]
-        })
+        .fine_tune_configured(
+            &dataset,
+            1,
+            0.001,
+            8,
+            &sicu_engine::bbox_augmentation::Augmentation {
+                enabled: false,
+                ..Default::default()
+            },
+            |_| {
+                vec![
+                    B::new(0., 0., 0.5, 0.5),
+                    B::new(0.6, 0.6, 0.9, 0.9),
+                    B::new(0.4, 0.6, 0.8, 0.9),
+                    B::new(0., 0.6, 0.1, 0.9),
+                ]
+            },
+        )
         .unwrap();
     assert_eq!(report.positive_anchors, 1);
     assert_eq!(report.background_anchors, 1);
@@ -56,57 +66,73 @@ fn dense_resumes_at_same_screen_and_optimizer_step_as_continuous_run() {
             "review":{"background":[],"ignore":[]}}),
         );
     }
+    images[2]["boxes"] = json!([]);
+    images[2]["coverage"] = json!("exhaustive");
     fs::write(
         dir.join("data.json"),
         json!({"schema":"sicu-screen-bbox/2","images":images}).to_string(),
     )
     .unwrap();
-    let run = |name: &str, steps: &str, resume: Option<&str>| {
-        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_sicu"));
-        cmd.current_dir(dir).args([
-            "--threads",
-            "1",
-            "screen_bbox",
-            "dense-train",
-            "--dataset",
-            "data.json",
-            "--exposures",
-            steps,
-            "--output",
-            name,
-        ]);
-        if let Some(path) = resume {
-            cmd.args(["--resume", path]);
+    for batch in [4usize, 8, 16] {
+        let work = dir.join(batch.to_string());
+        fs::create_dir(&work).unwrap();
+        let run = |name: &str, steps: &str, resume: Option<&str>| {
+            let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_sicu"));
+            cmd.current_dir(&work).args([
+                "--threads",
+                "1",
+                "screen_bbox",
+                "dense-train",
+                "--device",
+                "cpu",
+                "--dataset",
+                "../data.json",
+                "--exposures",
+                steps,
+                "--output",
+                name,
+            ]);
+            if batch != 8 {
+                cmd.args(["--batch-size", &batch.to_string()]);
+            }
+            if let Some(path) = resume {
+                cmd.args(["--resume", path]);
+            }
+            cmd.output().unwrap()
+        };
+        for (name, steps, resume) in [
+            ("full", "19", None),
+            ("half", "7", None),
+            ("continued", "19", Some("half")),
+        ] {
+            let result = run(name, steps, resume);
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
         }
-        cmd.output().unwrap()
-    };
-    for (name, steps, resume) in [
-        ("full", "4", None),
-        ("half", "2", None),
-        ("continued", "4", Some("half")),
-    ] {
-        let result = run(name, steps, resume);
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
-    let state = |name: &str| {
-        serde_json::from_slice::<serde_json::Value>(
-            &fs::read(dir.join(name).join("state.json")).unwrap(),
-        )
-        .unwrap()
-    };
-    assert_eq!(state("full"), state("continued"));
-    let indices = |name: &str| {
-        fs::read_to_string(dir.join(name).join("training.jsonl"))
+        let state = |name: &str| {
+            serde_json::from_slice::<serde_json::Value>(
+                &fs::read(work.join(name).join("state.json")).unwrap(),
+            )
             .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["index"].clone())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(indices("full")[2..], indices("continued"));
-    fs::write(dir.join("half/optimizer.safetensors"), b"damaged").unwrap();
-    assert!(!run("broken", "4", Some("half")).status.success());
+        };
+        assert_eq!(state("full"), state("continued"));
+        let indices = |name: &str| {
+            fs::read_to_string(work.join(name).join("training.jsonl"))
+                .unwrap()
+                .lines()
+                .map(|line| {
+                    serde_json::from_str::<serde_json::Value>(line).unwrap()["index"].clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(indices("full")[7..], indices("continued"));
+        assert_eq!(state("full")["updates"], 19usize.div_ceil(batch));
+        assert_eq!(state("full")["config"]["effective_batch"], batch);
+        assert!(state("full")["valid_samples"].as_u64().unwrap() < 19);
+        fs::write(work.join("half/optimizer.safetensors"), b"damaged").unwrap();
+        assert!(!run("broken", "19", Some("half")).status.success());
+    }
 }

@@ -1,5 +1,10 @@
 //! Trainable pixel features, objectness and box regression for screen region proposals.
-use crate::{tensor_file::TensorFile, with_autorelease_pool, Optimizer, OptimizerConfig};
+use crate::{
+    bbox_augmentation::{Augmentation, Transform},
+    bbox_train::{AccumulatedGradients, DetectorTrainer, Parameters},
+    tensor_file::TensorFile,
+    with_autorelease_pool,
+};
 use anyhow::{ensure, Context, Result};
 use candle_core::{DType, Device, Tensor, Var};
 use candle_nn::{ops::sigmoid, Linear, Module};
@@ -49,14 +54,14 @@ pub struct CandidateTrace {
     pub suppressed_by: Option<usize>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
     schema: String,
     images: Vec<Example>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Example {
     image: PathBuf,
@@ -69,14 +74,14 @@ struct Example {
     identity: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Review {
     background: Vec<Background>,
     ignore: Vec<[f32; 4]>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Background {
     bbox: [f32; 4],
@@ -91,7 +96,7 @@ enum Coverage {
     Exhaustive,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Label {
     bbox: [f32; 4],
@@ -207,6 +212,9 @@ pub struct TrainingReport {
     pub images: usize,
     pub epochs: usize,
     pub updates: usize,
+    pub valid_samples: usize,
+    pub effective_batch: usize,
+    pub concurrent_images: usize,
     pub positive_anchors: usize,
     pub background_anchors: usize,
     pub first_epoch_loss: f64,
@@ -267,6 +275,13 @@ impl ScreenBbox {
     /// Save to a new path. Atomic publication also prevents a training retry from
     /// overwriting an existing checkpoint, including its input weights.
     pub fn save(&self, path: &Path) -> Result<()> {
+        self.save_with_metadata(path, None)
+    }
+    pub fn save_with_metadata(
+        &self,
+        path: &Path,
+        metadata: Option<std::collections::HashMap<String, String>>,
+    ) -> Result<()> {
         let folder = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -278,7 +293,7 @@ impl ScreenBbox {
             .map(|((name, _), weight)| (*name, weight));
         // Write through the existing handle. Saving by path inside this temp file
         // would attempt to rename a second tempfile over an open handle on Windows.
-        let bytes = safetensors::tensor::serialize(tensors, None)?;
+        let bytes = safetensors::tensor::serialize(tensors, metadata)?;
         temp.write_all(&bytes)?;
         temp.as_file().sync_all()?;
         temp.persist_noclobber(path)
@@ -387,27 +402,40 @@ impl ScreenBbox {
         lr: f64,
         propose: impl Fn(&DynamicImage) -> Vec<Rect>,
     ) -> Result<(Self, TrainingReport)> {
-        ensure!(epochs > 0, "epochs must be positive");
+        self.fine_tune_configured(dataset, epochs, lr, 8, &Augmentation::default(), propose)
+    }
+    pub fn fine_tune_configured(
+        &self,
+        dataset: &Dataset,
+        epochs: usize,
+        lr: f64,
+        batch: usize,
+        aug: &Augmentation,
+        propose: impl Fn(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<(Self, TrainingReport)> {
         ensure!(
-            lr.is_finite() && lr > 0.0,
-            "learning rate must be finite and positive"
+            epochs > 0 && batch > 0 && lr.is_finite() && lr > 0.,
+            "invalid training configuration"
         );
-        let weights = [
-            Var::from_tensor(&self.weights[0])?,
-            Var::from_tensor(&self.weights[1])?,
-            Var::from_tensor(&self.weights[2])?,
-            Var::from_tensor(&self.weights[3])?,
-            Var::from_tensor(&self.weights[4])?,
-            Var::from_tensor(&self.weights[5])?,
-        ];
-        let params = weights.each_ref();
-        let tensors = params.map(Var::as_tensor);
-        let config = OptimizerConfig::default().with_lr(lr);
-        let mut optimizer = Optimizer::new(config.kind(), &params)?;
+        let variables = self
+            .weights
+            .iter()
+            .map(Var::from_tensor)
+            .collect::<candle_core::Result<Vec<_>>>()?;
+        let model = DetectorTrainer::Anchors {
+            model: Self {
+                weights: std::array::from_fn(|i| variables[i].as_tensor().clone()),
+            },
+            variables,
+        };
+        let mut optimizer = model.optimizer()?;
         let mut report = TrainingReport {
             images: dataset.images.len(),
             epochs,
             updates: 0,
+            valid_samples: 0,
+            effective_batch: batch,
+            concurrent_images: 1,
             positive_anchors: 0,
             background_anchors: 0,
             first_epoch_loss: 0.,
@@ -415,46 +443,34 @@ impl ScreenBbox {
         };
         for epoch in 0..epochs {
             let mut total_loss = 0.;
-            let start_updates = report.updates;
-            for example in &dataset.images {
+            let start = report.valid_samples;
+            let mut gradients = AccumulatedGradients::default();
+            for i in 0..dataset.len() {
                 with_autorelease_pool(|| -> Result<()> {
-                    let image = example.open_image()?;
-                    let labels = example
-                        .boxes
-                        .iter()
-                        .map(|label| bbox_from_1000(label.bbox).map_err(anyhow::Error::msg))
-                        .collect::<Result<Vec<_>>>()?;
-                    let supervision = Supervision::match_anchors(
-                        propose(&image),
-                        &labels,
-                        example.coverage,
-                        example.review.as_ref(),
-                    )?;
-                    if supervision.anchors.is_empty() {
-                        return Ok(());
+                    if let Some(loss) = model.training_loss(
+                        dataset,
+                        i,
+                        aug.sample(epoch * dataset.len() + i, i),
+                        &propose,
+                    )? {
+                        total_loss += loss.total.to_scalar::<f32>()? as f64;
+                        gradients.add(&model, &loss.total)?;
+                        report.valid_samples += 1;
+                        report.positive_anchors += loss.positives;
+                        report.background_anchors += loss.background;
                     }
-                    let device = self.weights[0].device();
-                    let input = Patches::new(&image, &supervision.anchors, device)?;
-                    let output = forward(tensors, &input)?;
-                    let loss = supervision.loss(&output)?;
-                    let scalar = loss.to_scalar::<f32>()?;
-                    ensure!(scalar.is_finite(), "non-finite screen box training loss");
-                    let grads = loss.backward()?;
-                    let grads = params.map(|var| grads.get(var.as_tensor()));
-                    optimizer.step(&params, &grads, &config)?;
-                    report.updates += 1;
-                    report.positive_anchors += supervision.positives;
-                    report.background_anchors += supervision.anchors.len() - supervision.positives;
-                    total_loss += f64::from(scalar);
+                    if (i + 1) % batch == 0 || i + 1 == dataset.len() {
+                        report.updates +=
+                            usize::from(gradients.apply(&model, &mut optimizer, lr)?.is_some());
+                    }
                     Ok(())
-                })
-                .with_context(|| format!("training on {}", example.image.display()))?;
+                })?;
             }
             ensure!(
-                report.updates > start_updates,
+                report.valid_samples > start,
                 "no annotated regions matched any anchors"
             );
-            report.last_epoch_loss = total_loss / (report.updates - start_updates) as f64;
+            report.last_epoch_loss = total_loss / (report.valid_samples - start) as f64;
             if epoch == 0 {
                 report.first_epoch_loss = report.last_epoch_loss;
             }
@@ -463,8 +479,8 @@ impl ScreenBbox {
             report.positive_anchors > 0,
             "training requires boxes that match visible regions"
         );
-        let trained = Self {
-            weights: weights.each_ref().map(|v| v.as_tensor().detach()),
+        let DetectorTrainer::Anchors { model: trained, .. } = model else {
+            unreachable!()
         };
         Ok((trained, report))
     }
@@ -641,11 +657,6 @@ impl Supervision {
         Ok(result)
     }
 
-    fn loss(&self, output: &Tensor) -> Result<Tensor> {
-        let (score, regression) = self.components(output)?;
-        Ok((score + regression)?)
-    }
-
     fn components(&self, output: &Tensor) -> Result<(Tensor, Tensor)> {
         let (n, _) = output.dims2()?;
         let device = output.device();
@@ -684,48 +695,114 @@ impl Dataset {
         index: usize,
         model: &crate::dense_bbox::DenseBBox,
     ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
-        let example = self
+        let row = self.images.get(index).context("invalid dense index")?;
+        row.dense_loss(&row.open_image()?, model, 192)
+    }
+    pub(crate) fn training_loss(
+        &self,
+        index: usize,
+        model: &DetectorTrainer,
+        t: Transform,
+        propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let mut row = self
             .images
             .get(index)
-            .context("invalid dense training index")?;
-        let review = example
+            .context("invalid training index")?
+            .clone();
+        let mut image = t.image(row.open_image()?);
+        let mut ignore = Vec::new();
+        row.boxes.retain_mut(|label| match t.bbox(label.bbox) {
+            Some((b, false)) => {
+                label.bbox = b;
+                true
+            }
+            Some((b, true)) => {
+                ignore.push(b);
+                false
+            }
+            None => false,
+        });
+        if row.review.is_none() && (t.zoom != 1. || t.dx != 0. || t.dy != 0.) {
+            let background = if row.coverage == Coverage::Exhaustive {
+                vec![Background {
+                    bbox: [0., 0., 1000., 1000.],
+                    reason: String::new(),
+                    source: String::new(),
+                }]
+            } else {
+                vec![]
+            };
+            row.review = Some(Review {
+                background,
+                ignore: vec![],
+            });
+        }
+        if let Some(r) = &mut row.review {
+            r.background.retain_mut(|bg| {
+                if let Some((b, _)) = t.bbox(bg.bbox) {
+                    bg.bbox = b;
+                    true
+                } else {
+                    false
+                }
+            });
+            r.ignore = r
+                .ignore
+                .iter()
+                .filter_map(|b| t.bbox(*b).map(|x| x.0))
+                .chain(ignore)
+                .collect();
+        }
+        match model {
+            DetectorTrainer::Dense(m) => {
+                row.dense_loss(&image, m, t.resolution.unwrap_or(192) as usize)
+            }
+            DetectorTrainer::Anchors { model, .. } => {
+                if let Some(side) = t.resolution {
+                    image = image.resize(side, side, image::imageops::FilterType::Triangle);
+                }
+                row.anchor_loss(&image, model, propose)
+            }
+        }
+    }
+}
+impl Example {
+    fn dense_loss(
+        &self,
+        image: &DynamicImage,
+        model: &crate::dense_bbox::DenseBBox,
+        side: usize,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let review = self
             .review
             .as_ref()
             .context("dense training requires v2 reviewed regions")?;
-        let image = example.open_image()?;
-        let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
+        let positives = self.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
         let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
-        model.loss_details(&image, &positives, &background, &review.ignore)
+        model.loss_details(image, &positives, &background, &review.ignore, side)
     }
-}
-
-impl Dataset {
-    pub(crate) fn anchor_loss(
+    fn anchor_loss(
         &self,
-        index: usize,
+        image: &DynamicImage,
         model: &ScreenBbox,
         propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
     ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
-        let row = self
-            .images
-            .get(index)
-            .context("invalid anchor training index")?;
-        let image = row.open_image()?;
-        let positives = row
+        let positives = self
             .boxes
             .iter()
             .map(|b| bbox_from_1000(b.bbox).map_err(anyhow::Error::msg))
             .collect::<Result<Vec<_>>>()?;
         let supervision = Supervision::match_anchors(
-            propose(&image),
+            propose(image),
             &positives,
-            row.coverage,
-            row.review.as_ref(),
+            self.coverage,
+            self.review.as_ref(),
         )?;
         if supervision.anchors.is_empty() {
             return Ok(None);
         }
-        let input = Patches::new(&image, &supervision.anchors, model.weights[0].device())?;
+        let input = Patches::new(image, &supervision.anchors, model.weights[0].device())?;
         let output = forward(model.weights.each_ref(), &input)?;
         let (classification, regression) = supervision.components(&output)?;
         Ok(Some(crate::bbox_train::ScreenLoss {

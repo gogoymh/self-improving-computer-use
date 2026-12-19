@@ -20,6 +20,7 @@ pub struct DenseBBox {
 }
 
 struct Frame {
+    grid: usize,
     input: Tensor,
     width: usize,
     height: usize,
@@ -28,22 +29,23 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(image: &DynamicImage, device: &Device) -> Result<Self> {
+    fn new(image: &DynamicImage, device: &Device, side: usize) -> Result<Self> {
         ensure!(image.width() > 0 && image.height() > 0, "empty image");
         let resized = image
-            .resize(SIDE as u32, SIDE as u32, imageops::FilterType::Triangle)
+            .resize(side as u32, side as u32, imageops::FilterType::Triangle)
             .to_rgb8();
         let (width, height) = (resized.width() as usize, resized.height() as usize);
-        let (left, top) = ((SIDE - width) / 2, (SIDE - height) / 2);
-        let mut values = vec![0.; 3 * SIDE * SIDE];
+        let (left, top) = ((side - width) / 2, (side - height) / 2);
+        let mut values = vec![0.; 3 * side * side];
         for (x, y, pixel) in resized.enumerate_pixels() {
             for c in 0..3 {
-                values[(c * SIDE + top + y as usize) * SIDE + left + x as usize] =
+                values[(c * side + top + y as usize) * side + left + x as usize] =
                     pixel[c] as f32 / 255.;
             }
         }
         Ok(Self {
-            input: Tensor::from_vec(values, (1, 3, SIDE, SIDE), device)?,
+            grid: side / 4,
+            input: Tensor::from_vec(values, (1, 3, side, side), device)?,
             width,
             height,
             left,
@@ -52,8 +54,8 @@ impl Frame {
     }
 
     fn center(&self, index: usize) -> Option<(f32, f32)> {
-        let x = ((index % GRID) * 4 + 2) as f32 - self.left as f32;
-        let y = ((index / GRID) * 4 + 2) as f32 - self.top as f32;
+        let x = ((index % self.grid) * 4 + 2) as f32 - self.left as f32;
+        let y = ((index / self.grid) * 4 + 2) as f32 - self.top as f32;
         (x >= 0. && x < self.width as f32 && y >= 0. && y < self.height as f32).then_some((x, y))
     }
 }
@@ -92,18 +94,20 @@ impl DenseBBox {
         let fused = Tensor::cat(
             &[
                 fine,
-                mid.upsample_nearest2d(GRID, GRID)?,
-                coarse.upsample_nearest2d(GRID, GRID)?,
+                mid.upsample_nearest2d(frame.grid, frame.grid)?,
+                coarse.upsample_nearest2d(frame.grid, frame.grid)?,
             ],
             1,
         )?;
-        Ok(fused.conv2d(&k[3], 0, 1, 1, 1)?.reshape((5, GRID * GRID))?)
+        Ok(fused
+            .conv2d(&k[3], 0, 1, 1, 1)?
+            .reshape((5, frame.grid * frame.grid))?)
     }
 
     pub fn detect(&self, image: &DynamicImage, budget: usize) -> Result<Vec<Detection>> {
         ensure!((1..=48).contains(&budget), "expected budget 1..48");
         crate::with_autorelease_pool(|| {
-            let frame = Frame::new(image, self.kernels[0].device())?;
+            let frame = Frame::new(image, self.kernels[0].device(), SIDE)?;
             let output = self.forward(&frame)?.to_vec2::<f32>()?;
             ensure!(
                 output.iter().flatten().all(|v| v.is_finite()),
@@ -196,7 +200,7 @@ impl DenseBBox {
         ignored: &[[f32; 4]],
     ) -> Result<Option<Tensor>> {
         Ok(self
-            .loss_details(image, positives, background, ignored)?
+            .loss_details(image, positives, background, ignored, SIDE)?
             .map(|loss| loss.total))
     }
 
@@ -206,10 +210,11 @@ impl DenseBBox {
         positives: &[[f32; 4]],
         background: &[[f32; 4]],
         ignored: &[[f32; 4]],
+        side: usize,
     ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
         let device = self.kernels[0].device();
-        let frame = Frame::new(image, device)?;
-        let n = GRID * GRID;
+        let frame = Frame::new(image, device, side)?;
+        let n = frame.grid * frame.grid;
         let mut mask = vec![0f32; n];
         let mut labels = vec![0f32; n];
         let mut distances = vec![0f32; 4 * n];
@@ -237,10 +242,10 @@ impl DenseBBox {
             let center = target.center();
             let col = ((center.x * frame.width as f32 + frame.left as f32) / 4.).floor() as usize;
             let row = ((center.y * frame.height as f32 + frame.top as f32) / 4.).floor() as usize;
-            if col >= GRID || row >= GRID {
+            if col >= frame.grid || row >= frame.grid {
                 continue;
             }
-            let i = row * GRID + col;
+            let i = row * frame.grid + col;
             let Some((x, y)) = frame.center(i) else {
                 continue;
             };

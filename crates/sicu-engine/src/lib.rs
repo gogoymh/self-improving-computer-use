@@ -1,4 +1,5 @@
 pub mod accel;
+pub mod bbox_augmentation;
 pub mod bbox_train;
 pub mod cache;
 pub mod config;
