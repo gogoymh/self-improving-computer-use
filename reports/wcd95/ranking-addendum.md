@@ -1,0 +1,3 @@
+# Development ranking correction
+
+The original three-seed training runs retain their predictor, early stopping rule and validation predictions. After inspecting the frozen development traces we identified displacement of contour boxes by fixed grid proposals. For an additional comparison on frozen checkpoints, select seven contour proposals and one grid proposal per eight accepted detections. Borrow empty slots from the other source. Apply the existing geometry, score, diversity and overlap rules within this order. This rule is fixed before scoring its output. Compare on the same development inputs without using the independent test. Keep the original study and this additional development comparison separately identified.

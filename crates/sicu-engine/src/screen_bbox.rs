@@ -307,7 +307,35 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: usize,
     ) -> Result<Vec<Detection>> {
-        self.detect_impl(image, anchors, Some(budget), None, false)
+        self.detect_impl(image, anchors, Some(budget), None, false, None)
+    }
+
+    pub fn detect_grouped(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        contours: usize,
+        budget: usize,
+    ) -> Result<Vec<Detection>> {
+        self.detect_impl(image, anchors, Some(budget), None, false, Some(contours))
+    }
+
+    pub fn trace_grouped(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        contours: usize,
+    ) -> Result<Vec<CandidateTrace>> {
+        let mut trace = Vec::new();
+        self.detect_impl(
+            image,
+            anchors,
+            None,
+            Some(&mut trace),
+            false,
+            Some(contours),
+        )?;
+        Ok(trace)
     }
 
     /// The shipped v1 package uses the original contour order and rounded suppression.
@@ -317,12 +345,12 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: usize,
     ) -> Result<Vec<Detection>> {
-        self.detect_impl(image, anchors, Some(budget), None, true)
+        self.detect_impl(image, anchors, Some(budget), None, true, None)
     }
 
     pub fn trace(&self, image: &DynamicImage, anchors: &[Rect]) -> Result<Vec<CandidateTrace>> {
         let mut trace = Vec::new();
-        self.detect_impl(image, anchors, None, Some(&mut trace), false)?;
+        self.detect_impl(image, anchors, None, Some(&mut trace), false, None)?;
         Ok(trace)
     }
 
@@ -333,6 +361,7 @@ impl ScreenBbox {
         budget: Option<usize>,
         mut trace: Option<&mut Vec<CandidateTrace>>,
         historical: bool,
+        contours: Option<usize>,
     ) -> Result<Vec<Detection>> {
         ensure!(
             budget.is_none_or(|n| (1..=512).contains(&n)),
@@ -386,8 +415,12 @@ impl ScreenBbox {
                         .iter()
                         .enumerate()
                         .max_by(|(_, a), (_, b)| {
-                            priority(a)
-                                .total_cmp(&priority(b))
+                            let preferred = |id: usize| {
+                                contours.is_some_and(|n| (id < n) == (found.len() % 8 != 7))
+                            };
+                            preferred(a.2)
+                                .cmp(&preferred(b.2))
+                                .then_with(|| priority(a).total_cmp(&priority(b)))
                                 .then_with(|| b.2.cmp(&a.2))
                         })
                         .unwrap()

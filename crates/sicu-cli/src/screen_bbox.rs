@@ -11,7 +11,7 @@ use sicu_mcp::{
     backend::{Backend, EngineBackend},
     decide::Verify,
     gate::Book,
-    locate::{bbox_anchors, locate_with_detector, BboxDetector, LocateRequest},
+    locate::{bbox_anchor_groups, bbox_anchors, locate_with_detector, BboxDetector, LocateRequest},
 };
 use std::{
     fs::File,
@@ -651,9 +651,9 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let device = DeviceChoice::from_str_name(&device)?.select()?.device;
             let detector = ScreenBbox::load(&checkpoint, &device)?;
             let frame = open_screenshot(&image)?;
-            let anchors = bbox_anchors(&frame);
-            let trace = detector.trace(&frame, &anchors)?;
-            let production = detector.detect(&frame, &anchors, 48)?;
+            let (anchors, contours) = bbox_anchor_groups(&frame);
+            let trace = detector.trace_grouped(&frame, &anchors, contours)?;
+            let production = detector.detect_grouped(&frame, &anchors, contours, 48)?;
             println!(
                 "{}",
                 json!({"trace":trace,"production":production,"checkpoint":sha256_file(&checkpoint)?})

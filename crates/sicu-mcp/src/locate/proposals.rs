@@ -87,9 +87,14 @@ pub(super) fn historical_anchors(image: &DynamicImage) -> Vec<Rect> {
 
 /// Generate the same screenshot-only proposals in training and inference.
 pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+    bbox_anchor_groups(image).0
+}
+
+pub fn bbox_anchor_groups(image: &DynamicImage) -> (Vec<Rect>, usize) {
     let mut anchors = historical_anchors(image);
     // Bound contour work and reserve space for regions with little or no edge contrast.
     anchors.truncate(192);
+    let contours = anchors.len();
     let aspect = image.width() as f32 / image.height().max(1) as f32;
     for (cols, rows, width, height) in [
         (4, 3, 0.34, 0.48),
@@ -107,7 +112,7 @@ pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
             }
         }
     }
-    anchors
+    (anchors, contours)
 }
 
 fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {

@@ -21,7 +21,8 @@ use crate::gate::Gate;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView};
 pub use proposals::{
-    bbox_anchors, recognize, run as run_image_command, screen_proposals, Proposal, Word,
+    bbox_anchor_groups, bbox_anchors, recognize, run as run_image_command, screen_proposals,
+    Proposal, Word,
 };
 use serde::Serialize;
 use sicu_core::coords::NormalizedBBox;
@@ -244,7 +245,10 @@ impl BboxDetector {
             DetectorModel::Anchor(model) if self.historical => {
                 model.detect_historical(image, &proposals::historical_anchors(image), budget)
             }
-            DetectorModel::Anchor(model) => model.detect(image, &bbox_anchors(image), budget),
+            DetectorModel::Anchor(model) => {
+                let (anchors, contours) = bbox_anchor_groups(image);
+                model.detect_grouped(image, &anchors, contours, budget)
+            }
             DetectorModel::Dense(model) => model.detect(image, budget),
         }
     }
