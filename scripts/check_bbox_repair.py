@@ -155,6 +155,55 @@ def run_state(path):
     return state
 
 
+def yolox_first_batch():
+    path = OUTPUT / "yolox-mosaic-batched/8"
+    state = run_state(path)
+    config = state["config"]
+    log = rows(path / "training.jsonl")
+    require(
+        config["device"] == "metal" and config["effective_batch"] == 8
+        and config["concurrent_images"] == 8 and config["mosaic_from"] == 0
+        and config["augmentation"]["enabled"] and state["valid_samples"] == 8
+        and state["updates"] == 1 and state["exposures"] == len(log) == 8,
+        "first simultaneous Metal update is missing",
+    )
+    for i, row in enumerate(log):
+        sources = row["mosaic_sources"]
+        require(
+            row["exposure"] == i + 1 and row["batch_inputs"] == 8
+            and row["optimizer_steps"] == int(i == 7)
+            and (len(sources) == 4 if i % 2 == 0 else sources is None)
+            and math.isfinite(row["loss"]), "invalid batched YOLOX trace",
+        )
+    require(log[-1]["gradient_norm"] > 0, "missing batched gradient")
+    initial = OUTPUT / "yolox-s-42.safetensors"
+    require(digest(initial) == config["initial_yolox_sha256"], "YOLOX initializer changed")
+
+    def convolution_weights(file):
+        with file.open("rb") as stream:
+            header = json.loads(stream.read(struct.unpack("<Q", stream.read(8))[0]))
+            payload = stream.read()
+        return {
+            key: payload[slice(*entry["data_offsets"])]
+            for key, entry in header.items() if key.endswith(".conv.weight")
+        }
+
+    before = convolution_weights(initial)
+    after = convolution_weights(path / "model.safetensors")
+    require(before.keys() == after.keys(), "YOLOX tensor keys changed")
+    changed = sum(before[key] != after[key] for key in before)
+    require(changed > 0, "YOLOX convolution weights did not change")
+    predictions = path / "development-boxes.jsonl"
+    receipt = load(path / "development.json")
+    require(receipt["score"] == verify_predictions(predictions, dev_truth(), state["weights"])
+            and receipt["predictions"] == digest(predictions) and receipt["weights"] == state["weights"],
+            "YOLOX first-batch development receipt differs")
+    return dict(weights=state["weights"], state=digest(path / "state.json"),
+                trace=digest(path / "training.jsonl"), development=digest(path / "development.json"),
+                changed_convolutions=changed, convolutions=len(before), score=receipt["score"],
+                metal_allocated_bytes=max(r["device_allocated_bytes"] for r in log))
+
+
 def tensor_spec(path):
     with path.open("rb") as f:
         size = struct.unpack("<Q", f.read(8))[0]
@@ -805,6 +854,7 @@ def main():
     if stage == "negative-tests":
         negatives()
     elif stage == "training":
+        require(yolox_first_batch() == load(PUBLIC / "yolox-first-batch.json"), "YOLOX evidence differs")
         collect()
     elif stage == "evaluation":
         evaluation()

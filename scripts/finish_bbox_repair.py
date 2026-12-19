@@ -403,6 +403,16 @@ def render():
             f"With the development ranking correction, {name} changed from {result['before_recall48']:.4f} to {result['after']['recall48']:.4f} Recall@48 on the same pixels and weights. See the ranking addendum for when the rule was fixed."
         )
     content.append("")
+    batch = json.loads((PUBLIC / "yolox-first-batch.json").read_bytes())
+    content.extend([
+        "### YOLOX-S simultaneous batch on Metal", "",
+        f"After the first optimizer update on eight real augmented inputs (four 2×2 mosaics), "
+        f"{batch['changed_convolutions']} of {batch['convolutions']} convolution weight tensors changed. "
+        f"The Metal allocator reported {batch['metal_allocated_bytes'] / 2**30:.2f} GiB. "
+        f"This checkpoint scored {batch['score']['recall48']:.4f} Recall@48 on the original "
+        f"{batch['score']['n']} development images. This is a first-update measurement. "
+        "Weights and optimizer state are in `data/cache/wcd95/yolox-mosaic-batched/8/`.", ""
+    ])
     return "\n".join(content)
 
 
