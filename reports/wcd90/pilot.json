@@ -1,0 +1,83 @@
+{
+  "archive": "~/Preconquer/archive/wcd90-sources",
+  "binary_sha256": "ea8590515c381db46e42408ba64c4fb55cf5458ac35be9cd46a627122cd7e539",
+  "config": {
+    "dataset": "7d494e6e3a296337835377f6cef61ebac180bc87dc0237c1d2f6d23fe49f28b1",
+    "device": "cpu",
+    "dtype": "F32",
+    "effective_batch": 1,
+    "learning_rate": 0.0003,
+    "seed": 17,
+    "version": 1
+  },
+  "continuous": {
+    "log_sha256": "57ce0ff8188d30d3beba27289446aeb8bf97c2df6a95dd54347dd7fd1b6ba1ed",
+    "path": "runs/cpu-continuous",
+    "state_sha256": "e547e9347939ffb5e2ec91e818dee0424df9d80a0f49f296d5a98a500fa18332"
+  },
+  "layer_hashes": {
+    "after": {
+      "dense_v1.head": "a04904f28bb4ca72f894e3194c4daddd65f47d0143c529ec49c343ca67ae1519",
+      "dense_v1.stride16": "d1a1261ca746f7d9fed275de48c0871ae63f7012412000ef603e244d6cea05ff",
+      "dense_v1.stride4": "e41437273e760ee7de2d310288cd033cc38d52175d5a6a166bcca7957fceb6f7",
+      "dense_v1.stride8": "eafd88a72d0ea6b95ff4dbee4e0eb8d7cda95fecbff539351c326341d2922ddf"
+    },
+    "before": {
+      "dense_v1.head": "8c39488470c465d5901bf0306ce45c93f148ff75fabd6040adca060b9ea227bb",
+      "dense_v1.stride16": "1279be24815e24bd5e16780f9e768fee56790149e448f6eecd5d8abbf53ee1e1",
+      "dense_v1.stride4": "377f0229294e905c01d94fc2adf7e1e884d1f26e8790f12012c19076d249be29",
+      "dense_v1.stride8": "1bee9abcaa614d27ca55ad70d98288e05ff912abd9f95067942f29ce9a53dff9"
+    }
+  },
+  "metal": {
+    "log_sha256": "762b7650ec0c8b1807428984f92dc509c5e402ff831b7c2d51fb4a8e46fa271d",
+    "path": "runs/metal-512",
+    "state_sha256": "96d4bba6a244d91c7c307e55b6912219b1fbd57ce8c4fb6969caf7c20cdbace9"
+  },
+  "platforms": {
+    "linux_cpu": "cargo check --locked --target x86_64-unknown-linux-gnu; cross-target type check on macOS",
+    "macos_cpu": "native",
+    "macos_metal": "native",
+    "windows_cpu": "cargo check --locked --target x86_64-pc-windows-gnu; cross-target type check on macOS"
+  },
+  "prediction_sha256": {
+    "cpu-continuous": "f18e9a2e3d3f61065c646760dd4d091c3d4cc3191c595397fe448a155a9b6794",
+    "metal-512": "e73998980ab124471191e24c61831e4a1527e2237086bbeb6b8873d39f67389d",
+    "pilot-512": "f18e9a2e3d3f61065c646760dd4d091c3d4cc3191c595397fe448a155a9b6794"
+  },
+  "segments": [
+    {
+      "log_sha256": "8e6baa6933f91a47c5ded4741143757db24c757c0eedf574347a720797d45cc6",
+      "path": "runs/pilot-256",
+      "state_sha256": "3c2dc38590b19e659415ed2f1a1a445d9c29cb80dd4f79f6d36c53107138a468"
+    },
+    {
+      "log_sha256": "b16a10e868ca4019576809c0558f654aaf8fb0bd3e4f78c3312d77f14827e4d4",
+      "path": "runs/pilot-512",
+      "state_sha256": "e547e9347939ffb5e2ec91e818dee0424df9d80a0f49f296d5a98a500fa18332"
+    }
+  ],
+  "source_manifest_sha256": "17b12bc0195c9a4310dcfde3b7a29738a602924840598aaa1d062432696d480c",
+  "timing": {
+    "cpu-continuous": {
+      "max_rss_bytes": 50708480,
+      "time_sha256": "34b60ea76e44c6a2624473f97dba1590b0da62e0760c62e54a3f4e4da514f56a",
+      "wall_seconds": 52.05
+    },
+    "metal-512": {
+      "max_rss_bytes": 76906496,
+      "time_sha256": "a5007119e2ac732544befd97aba153d39d4f69eb312dfe868be10efb4d67fe40",
+      "wall_seconds": 60.87
+    },
+    "pilot-256": {
+      "max_rss_bytes": 48791552,
+      "time_sha256": "810d29a7dc730890f9482a650a59c7f884ba7b5de985e28ce817486b194f0626",
+      "wall_seconds": 30.92
+    },
+    "pilot-512": {
+      "max_rss_bytes": 55033856,
+      "time_sha256": "eef565798aa8a216faf305898d9039d5dcd0a5f408d708cb19dd6278565593b6",
+      "wall_seconds": 27.02
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "blocked_groups": 3,
+  "development": 234,
+  "direct_overlaps": 1259,
+  "eligible_groups": 2,
+  "excluded_reasons": {
+    "historical_or_training_perceptual_match": 77,
+    "historical_website": 1200
+  },
+  "pool": 5044,
+  "sources": {
+    "development": {
+      "showui": 234
+    },
+    "pool": {
+      "showui": 5044
+    },
+    "test_pool": {}
+  },
+  "test_pool": 0
+}

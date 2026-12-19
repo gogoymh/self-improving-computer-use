@@ -1,0 +1,958 @@
+{
+  "0": {
+    "decision": "background",
+    "reason": "Hero subtitle above the ceremony options"
+  },
+  "1": {
+    "decision": "background",
+    "reason": "Server-room slogan above the blue button"
+  },
+  "2": {
+    "decision": "ignore",
+    "reason": "Promotional workshop text immediately adjacent to registration"
+  },
+  "3": {
+    "decision": "background",
+    "reason": "Large company headline above the separate action"
+  },
+  "4": {
+    "decision": "background",
+    "reason": "Advisory firm description in the white introduction"
+  },
+  "5": {
+    "decision": "ignore",
+    "reason": "Brand text on the hero image could be a home link"
+  },
+  "6": {
+    "decision": "ignore",
+    "reason": "Product name within a catalog card"
+  },
+  "7": {
+    "decision": "ignore",
+    "reason": "Challenge instructions next to a verification control"
+  },
+  "8": {
+    "decision": "background",
+    "reason": "Security-service explanation below the verification heading"
+  },
+  "9": {
+    "decision": "background",
+    "reason": "Colored word inside the welcome heading"
+  },
+  "10": {
+    "decision": "background",
+    "reason": "Introductory company description in the white panel"
+  },
+  "11": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "12": {
+    "decision": "background",
+    "reason": "Subtitle below the headline and above the role cards"
+  },
+  "13": {
+    "decision": "background",
+    "reason": "Support explanation above two separate buttons"
+  },
+  "14": {
+    "decision": "background",
+    "reason": "Multiline company overview on the left"
+  },
+  "15": {
+    "decision": "background",
+    "reason": "Descriptive subtitle beneath the hero headline"
+  },
+  "16": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "17": {
+    "decision": "background",
+    "reason": "Domain status message above the acquisition button"
+  },
+  "18": {
+    "decision": "ignore",
+    "reason": "Phone number could initiate a call"
+  },
+  "19": {
+    "decision": "background",
+    "reason": "Large agency positioning statement below the poster"
+  },
+  "20": {
+    "decision": "background",
+    "reason": "Hero headline beside the map"
+  },
+  "21": {
+    "decision": "background",
+    "reason": "Section heading below the managed services image"
+  },
+  "22": {
+    "decision": "background",
+    "reason": "Hero body copy above the separate CTA buttons"
+  },
+  "23": {
+    "decision": "ignore",
+    "reason": "Name in an embedded review widget"
+  },
+  "24": {
+    "decision": "background",
+    "reason": "Design firm introduction on the cyan strip"
+  },
+  "25": {
+    "decision": "ignore",
+    "reason": "Service card title may open the insect control category"
+  },
+  "26": {
+    "decision": "background",
+    "reason": "Remodeling description above the estimate button"
+  },
+  "27": {
+    "decision": "background",
+    "reason": "Cookie explanation within the modal above its choices"
+  },
+  "28": {
+    "decision": "background",
+    "reason": "Company description below the outsourcing heading"
+  },
+  "29": {
+    "decision": "ignore",
+    "reason": "Text in a promotional hero panel may be a link"
+  },
+  "30": {
+    "decision": "background",
+    "reason": "Question paragraph below the procurement heading"
+  },
+  "31": {
+    "decision": "ignore",
+    "reason": "Entire technology category card may be interactive"
+  },
+  "32": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "33": {
+    "decision": "background",
+    "reason": "Cookie explanation above the consent options"
+  },
+  "34": {
+    "decision": "background",
+    "reason": "Descriptive subtitle beneath the taxi service heading"
+  },
+  "35": {
+    "decision": "background",
+    "reason": "Cookie notice body above the confirmation control"
+  },
+  "36": {
+    "decision": "background",
+    "reason": "Company overview in the orange column above the button"
+  },
+  "37": {
+    "decision": "background",
+    "reason": "Hero paragraph between the heading and yellow action"
+  },
+  "38": {
+    "decision": "background",
+    "reason": "Site-rebuilding status in the announcement strip"
+  },
+  "39": {
+    "decision": "ignore",
+    "reason": "Challenge text adjacent to the captcha"
+  },
+  "40": {
+    "decision": "background",
+    "reason": "Short explanatory paragraph to the right of the headline"
+  },
+  "41": {
+    "decision": "background",
+    "reason": "Cookie disclosure beside the separate consent buttons"
+  },
+  "42": {
+    "decision": "ignore",
+    "reason": "Contact address in the navigation strip"
+  },
+  "43": {
+    "decision": "ignore",
+    "reason": "Phone number paired with a handset icon"
+  },
+  "44": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "45": {
+    "decision": "ignore",
+    "reason": "Slide title overlays an agency portfolio carousel"
+  },
+  "46": {
+    "decision": "background",
+    "reason": "Region chooser heading above the input"
+  },
+  "47": {
+    "decision": "background",
+    "reason": "Descriptive heading above the research links"
+  },
+  "48": {
+    "decision": "ignore",
+    "reason": "Box encloses a guide teaser and learn-more text"
+  },
+  "49": {
+    "decision": "background",
+    "reason": "Company mission headline over the office photograph"
+  },
+  "50": {
+    "decision": "ignore",
+    "reason": "Promotion is partly hidden by the modal"
+  },
+  "51": {
+    "decision": "background",
+    "reason": "Distribution headline above the blue action"
+  },
+  "52": {
+    "decision": "background",
+    "reason": "Subtitle under the Plus Plus heading"
+  },
+  "53": {
+    "decision": "background",
+    "reason": "Company history paragraph separate from the blue action"
+  },
+  "54": {
+    "decision": "background",
+    "reason": "Location subtitle above the stop's directions buttons"
+  },
+  "55": {
+    "decision": "background",
+    "reason": "Centered studio description above the gallery"
+  },
+  "56": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "57": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "58": {
+    "decision": "background",
+    "reason": "Supporting paragraph under the police response headline"
+  },
+  "59": {
+    "decision": "ignore",
+    "reason": "Email prompt could label and focus the input"
+  },
+  "60": {
+    "decision": "background",
+    "reason": "Event title above the date and location"
+  },
+  "61": {
+    "decision": "ignore",
+    "reason": "Database label in a compact form"
+  },
+  "62": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "63": {
+    "decision": "background",
+    "reason": "Consulting headline over the tree photograph"
+  },
+  "64": {
+    "decision": "background",
+    "reason": "Explanatory paragraph in the blocked-site notice"
+  },
+  "65": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "66": {
+    "decision": "background",
+    "reason": "Software description under the main heading"
+  },
+  "67": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "68": {
+    "decision": "background",
+    "reason": "Agency slogan under the hero headline"
+  },
+  "69": {
+    "decision": "background",
+    "reason": "Hospitality description beside the circular photograph"
+  },
+  "70": {
+    "decision": "background",
+    "reason": "Commercial finance body paragraph above the action"
+  },
+  "71": {
+    "decision": "background",
+    "reason": "Brokerage tagline under the main hero title"
+  },
+  "72": {
+    "decision": "background",
+    "reason": "Cookie disclosure above the accept button"
+  },
+  "73": {
+    "decision": "background",
+    "reason": "ERP description above the pair of actions"
+  },
+  "74": {
+    "decision": "background",
+    "reason": "IPTV introduction above the blue action"
+  },
+  "75": {
+    "decision": "background",
+    "reason": "Financial planning description above two actions"
+  },
+  "76": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "77": {
+    "decision": "background",
+    "reason": "Domain registration status above the buy button"
+  },
+  "78": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "79": {
+    "decision": "background",
+    "reason": "Tax service description below the heading and above signup"
+  },
+  "80": {
+    "decision": "background",
+    "reason": "Blocked-request heading above the error graphic"
+  },
+  "81": {
+    "decision": "background",
+    "reason": "Date printed above the news masthead"
+  },
+  "82": {
+    "decision": "background",
+    "reason": "Company history paragraph beside the studio description"
+  },
+  "83": {
+    "decision": "background",
+    "reason": "Large chambers slogan above the location"
+  },
+  "84": {
+    "decision": "background",
+    "reason": "Domain status statement above the separate button"
+  },
+  "85": {
+    "decision": "background",
+    "reason": "Integrated services description below the heading"
+  },
+  "86": {
+    "decision": "background",
+    "reason": "Portfolio automation explanation over the hero image"
+  },
+  "87": {
+    "decision": "background",
+    "reason": "Package description between price and action buttons"
+  },
+  "88": {
+    "decision": "background",
+    "reason": "Instructor credentials subtitle above the lesson buttons"
+  },
+  "89": {
+    "decision": "ignore",
+    "reason": "Purchase invitation in a linked book promotion"
+  },
+  "90": {
+    "decision": "background",
+    "reason": "Browser check explanation above the bullet list"
+  },
+  "91": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "92": {
+    "decision": "ignore",
+    "reason": "Source text is invisible in the rendered orange region"
+  },
+  "93": {
+    "decision": "background",
+    "reason": "Teacher qualifications paragraph adjacent to photograph"
+  },
+  "94": {
+    "decision": "background",
+    "reason": "Roofing subtitle above the orange contact button"
+  },
+  "95": {
+    "decision": "background",
+    "reason": "Event venue description beneath the main heading"
+  },
+  "96": {
+    "decision": "background",
+    "reason": "Studio subtitle above the turquoise button"
+  },
+  "97": {
+    "decision": "background",
+    "reason": "Domain status statement above the purchase button"
+  },
+  "98": {
+    "decision": "ignore",
+    "reason": "Text falls inside a logo and navigation strip"
+  },
+  "99": {
+    "decision": "background",
+    "reason": "Service area statement in the top strip"
+  },
+  "100": {
+    "decision": "background",
+    "reason": "Energy community slogan below the main title"
+  },
+  "101": {
+    "decision": "background",
+    "reason": "Church name presented as the main hero heading"
+  },
+  "102": {
+    "decision": "background",
+    "reason": "Team overview in the introduction column"
+  },
+  "103": {
+    "decision": "background",
+    "reason": "Smart home slogan below the slide heading"
+  },
+  "104": {
+    "decision": "background",
+    "reason": "Access status statement beside login heading"
+  },
+  "105": {
+    "decision": "background",
+    "reason": "Company introduction below the graphics banner"
+  },
+  "106": {
+    "decision": "background",
+    "reason": "IT services slogan over the photograph"
+  },
+  "107": {
+    "decision": "background",
+    "reason": "Agency introduction above the two action buttons"
+  },
+  "108": {
+    "decision": "background",
+    "reason": "Cookie description beside the action buttons"
+  },
+  "109": {
+    "decision": "background",
+    "reason": "Diagnostic request identifier in error footer"
+  },
+  "110": {
+    "decision": "background",
+    "reason": "Cookie description before the two yellow actions"
+  },
+  "111": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "112": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "113": {
+    "decision": "background",
+    "reason": "Recruitment company introduction above the service cards"
+  },
+  "114": {
+    "decision": "background",
+    "reason": "Waiting-time explanation under the installation warning"
+  },
+  "115": {
+    "decision": "background",
+    "reason": "Service subtitle above the orange action"
+  },
+  "116": {
+    "decision": "ignore",
+    "reason": "Shipping banner might open the shipping policy"
+  },
+  "117": {
+    "decision": "background",
+    "reason": "Description of salary coverage under the hero heading"
+  },
+  "118": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "119": {
+    "decision": "background",
+    "reason": "Domain transfer explanation beneath the three icons"
+  },
+  "120": {
+    "decision": "ignore",
+    "reason": "Challenge prompt next to verification control"
+  },
+  "121": {
+    "decision": "background",
+    "reason": "Feed formulation description below the product heading"
+  },
+  "122": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "123": {
+    "decision": "background",
+    "reason": "Agency mission paragraph beside the large headline"
+  },
+  "124": {
+    "decision": "background",
+    "reason": "Two-line ceramics headline above the red action"
+  },
+  "125": {
+    "decision": "background",
+    "reason": "Business consulting introduction above the portfolio grid"
+  },
+  "126": {
+    "decision": "background",
+    "reason": "Explanatory event paragraph above the action"
+  },
+  "127": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "128": {
+    "decision": "background",
+    "reason": "Injury care headline over two people above separate action"
+  },
+  "129": {
+    "decision": "background",
+    "reason": "Copyright footer below the login action"
+  },
+  "130": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "131": {
+    "decision": "background",
+    "reason": "Classic car product description above the search module"
+  },
+  "132": {
+    "decision": "ignore",
+    "reason": "Footer region includes a follow-us invitation"
+  },
+  "133": {
+    "decision": "background",
+    "reason": "Company capabilities paragraph beneath heading"
+  },
+  "134": {
+    "decision": "background",
+    "reason": "Security service explanation above verification widget"
+  },
+  "135": {
+    "decision": "ignore",
+    "reason": "Label appears in the active product filter bar"
+  },
+  "136": {
+    "decision": "background",
+    "reason": "Launch announcement subtitle above the form"
+  },
+  "137": {
+    "decision": "background",
+    "reason": "Service explanation above a separate action"
+  },
+  "138": {
+    "decision": "background",
+    "reason": "Critical-error status message"
+  },
+  "139": {
+    "decision": "background",
+    "reason": "Program description above the orange consultation button"
+  },
+  "140": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "141": {
+    "decision": "background",
+    "reason": "Hero headline over the portrait"
+  },
+  "142": {
+    "decision": "background",
+    "reason": "Marketplace pricing disclosure in the top strip"
+  },
+  "143": {
+    "decision": "background",
+    "reason": "Support paragraph in the middle feature column"
+  },
+  "144": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "145": {
+    "decision": "background",
+    "reason": "Cookie disclosure above the login form"
+  },
+  "146": {
+    "decision": "ignore",
+    "reason": "Cookie notice mentions a policy link inside its region"
+  },
+  "147": {
+    "decision": "background",
+    "reason": "Subtitle under the food-site heading"
+  },
+  "148": {
+    "decision": "background",
+    "reason": "Fundraising headline on the gray hero panel"
+  },
+  "149": {
+    "decision": "background",
+    "reason": "Company and industry description over the landscape"
+  },
+  "150": {
+    "decision": "ignore",
+    "reason": "Service title in a grid of product options"
+  },
+  "151": {
+    "decision": "background",
+    "reason": "Waiting-list announcement above the business information"
+  },
+  "152": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "153": {
+    "decision": "background",
+    "reason": "Community membership description below the green banner"
+  },
+  "154": {
+    "decision": "background",
+    "reason": "Statistic caption under the itinerary count"
+  },
+  "155": {
+    "decision": "ignore",
+    "reason": "Service caption inside a product category tile"
+  },
+  "156": {
+    "decision": "background",
+    "reason": "Copyright notice in the footer"
+  },
+  "157": {
+    "decision": "background",
+    "reason": "Consultancy description under the hero heading"
+  },
+  "158": {
+    "decision": "background",
+    "reason": "Introductory headline above the editorial columns"
+  },
+  "159": {
+    "decision": "ignore",
+    "reason": "Service title in a carousel with navigation controls"
+  },
+  "160": {
+    "decision": "background",
+    "reason": "Company mission in a text panel above partner logos"
+  },
+  "161": {
+    "decision": "ignore",
+    "reason": "Challenge prompt beside verification control"
+  },
+  "162": {
+    "decision": "background",
+    "reason": "Headline above the green recruitment button"
+  },
+  "163": {
+    "decision": "background",
+    "reason": "Pub introduction below the building photo"
+  },
+  "164": {
+    "decision": "background",
+    "reason": "Healthcare headline above the white action"
+  },
+  "165": {
+    "decision": "ignore",
+    "reason": "Address in an apartment listing"
+  },
+  "166": {
+    "decision": "ignore",
+    "reason": "Caption on a navigable media gallery"
+  },
+  "167": {
+    "decision": "background",
+    "reason": "Company introduction beside group photograph"
+  },
+  "168": {
+    "decision": "background",
+    "reason": "Research team description beneath section title"
+  },
+  "169": {
+    "decision": "background",
+    "reason": "Regional development mission under the hero heading"
+  },
+  "170": {
+    "decision": "background",
+    "reason": "Copyright notice at the page bottom"
+  },
+  "171": {
+    "decision": "background",
+    "reason": "Advisory description above the blue action"
+  },
+  "172": {
+    "decision": "background",
+    "reason": "Clinic introduction next to the building photograph"
+  },
+  "173": {
+    "decision": "background",
+    "reason": "Cookie-use heading above the choices"
+  },
+  "174": {
+    "decision": "background",
+    "reason": "Explanation of the agency name in a text column"
+  },
+  "175": {
+    "decision": "background",
+    "reason": "Facial recognition subtitle above the yellow action"
+  },
+  "176": {
+    "decision": "background",
+    "reason": "Studio slogan above the circular arrow"
+  },
+  "177": {
+    "decision": "background",
+    "reason": "Plan administration heading above three service tiles"
+  },
+  "178": {
+    "decision": "background",
+    "reason": "About section heading separating hero and body"
+  },
+  "179": {
+    "decision": "background",
+    "reason": "Studio description beneath the heading"
+  },
+  "180": {
+    "decision": "ignore",
+    "reason": "Form label may focus its text area"
+  },
+  "181": {
+    "decision": "background",
+    "reason": "Section eyebrow above manufacturer logos"
+  },
+  "182": {
+    "decision": "background",
+    "reason": "Company paragraph above two separate actions"
+  },
+  "183": {
+    "decision": "background",
+    "reason": "Equipment company description under main title"
+  },
+  "184": {
+    "decision": "background",
+    "reason": "Care quality slogan beneath the organization name"
+  },
+  "185": {
+    "decision": "background",
+    "reason": "Blocked-site explanation below the red heading"
+  },
+  "186": {
+    "decision": "background",
+    "reason": "Security check explanation above verification control"
+  },
+  "187": {
+    "decision": "background",
+    "reason": "Service area subtitle above the red action"
+  },
+  "188": {
+    "decision": "background",
+    "reason": "Anniversary paragraph above two separate actions"
+  },
+  "189": {
+    "decision": "ignore",
+    "reason": "Address in the navigation bar may open a map"
+  },
+  "190": {
+    "decision": "background",
+    "reason": "Cookie disclosure above the acceptance button"
+  },
+  "191": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "192": {
+    "decision": "background",
+    "reason": "Compliance headline above bullet points"
+  },
+  "193": {
+    "decision": "background",
+    "reason": "Product section description above the offerings"
+  },
+  "194": {
+    "decision": "ignore",
+    "reason": "Plant category label in the navigation"
+  },
+  "195": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "196": {
+    "decision": "background",
+    "reason": "Consultancy subtitle underneath service heading"
+  },
+  "197": {
+    "decision": "background",
+    "reason": "Cookie disclosure beside the choice buttons"
+  },
+  "198": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "199": {
+    "decision": "background",
+    "reason": "Section heading above the contact details"
+  },
+  "200": {
+    "decision": "background",
+    "reason": "Cookie disclosure above two blue action buttons"
+  },
+  "201": {
+    "decision": "ignore",
+    "reason": "Yellow delivery promotion in the storefront header"
+  },
+  "202": {
+    "decision": "ignore",
+    "reason": "Architecture project caption in a linked project grid"
+  },
+  "203": {
+    "decision": "background",
+    "reason": "Accounting subtitle above the separate action"
+  },
+  "204": {
+    "decision": "ignore",
+    "reason": "Event listing title next to the festival advertisement"
+  },
+  "205": {
+    "decision": "ignore",
+    "reason": "Shipping promotion in the store navigation"
+  },
+  "206": {
+    "decision": "background",
+    "reason": "Copyright notice beside the studio credit"
+  },
+  "207": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "208": {
+    "decision": "background",
+    "reason": "Company background paragraph above the hero buttons"
+  },
+  "209": {
+    "decision": "ignore",
+    "reason": "Real estate masthead could be a home link"
+  },
+  "210": {
+    "decision": "background",
+    "reason": "OCR explanation below the article illustration"
+  },
+  "211": {
+    "decision": "background",
+    "reason": "Premium-domain description between heading and search field"
+  },
+  "212": {
+    "decision": "background",
+    "reason": "Manufacturer subtitle above the samples"
+  },
+  "213": {
+    "decision": "ignore",
+    "reason": "Scrolling promotion above the dealer navigation"
+  },
+  "214": {
+    "decision": "ignore",
+    "reason": "Track title inside a radio control"
+  },
+  "215": {
+    "decision": "ignore",
+    "reason": "Address beside a location pin may open a map"
+  },
+  "216": {
+    "decision": "background",
+    "reason": "Catering supply description above the hero actions"
+  },
+  "217": {
+    "decision": "ignore",
+    "reason": "Recognition label in the top navigation bar"
+  },
+  "218": {
+    "decision": "background",
+    "reason": "Welcome text in the header separate from contact buttons"
+  },
+  "219": {
+    "decision": "background",
+    "reason": "Cookie usage description beside the choices"
+  },
+  "220": {
+    "decision": "ignore",
+    "reason": "Feature teaser in a row of navigation cards"
+  },
+  "221": {
+    "decision": "ignore",
+    "reason": "Store description in the navigation header"
+  },
+  "222": {
+    "decision": "ignore",
+    "reason": "No isolated inactive source element"
+  },
+  "223": {
+    "decision": "ignore",
+    "reason": "News headline inside a recent article card"
+  },
+  "224": {
+    "decision": "ignore",
+    "reason": "Contact phone number within the proposed region"
+  },
+  "225": {
+    "decision": "ignore",
+    "reason": "Shipping promotion in the navigation strip"
+  },
+  "226": {
+    "decision": "ignore",
+    "reason": "Currency selector label"
+  },
+  "227": {
+    "decision": "ignore",
+    "reason": "Sports schedule link in a radio sidebar"
+  },
+  "228": {
+    "decision": "ignore",
+    "reason": "Source item is occluded by the cookie notice"
+  },
+  "229": {
+    "decision": "ignore",
+    "reason": "Geographic prompt and region selection share the region"
+  },
+  "230": {
+    "decision": "background",
+    "reason": "Organization description below the hero section"
+  },
+  "231": {
+    "decision": "ignore",
+    "reason": "Article teaser underneath a linked headline"
+  },
+  "232": {
+    "decision": "ignore",
+    "reason": "Municipal service shortcut with a trash icon"
+  },
+  "233": {
+    "decision": "background",
+    "reason": "Service description between the heading and blue button"
+  },
+  "234": {
+    "decision": "ignore",
+    "reason": "Newsletter invitation beside signup controls"
+  },
+  "235": {
+    "decision": "ignore",
+    "reason": "Source slogan in the narrow promotional header"
+  },
+  "236": {
+    "decision": "ignore",
+    "reason": "Chat message inside an active assistant widget"
+  },
+  "237": {
+    "decision": "background",
+    "reason": "Contractor description above the red action"
+  },
+  "238": {
+    "decision": "background",
+    "reason": "Credit union headline above the dark action"
+  }
+}

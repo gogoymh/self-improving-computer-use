@@ -69,6 +69,10 @@ fn parse_dtype(name: &str) -> Option<DType> {
 }
 
 impl TensorFile {
+    pub fn contains(&self, name: &str) -> bool {
+        self.0.entries.contains_key(name)
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_inner(path).with_context(|| format!("failed to open {}", path.display()))
     }

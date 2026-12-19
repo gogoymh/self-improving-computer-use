@@ -107,6 +107,8 @@ pub struct Located {
     #[serde(skip)]
     no_elements: bool,
     pub selected: usize,
+    #[serde(skip)]
+    pub before_verification: Option<usize>,
     pub generation_ms: f64,
 }
 
@@ -193,8 +195,13 @@ pub fn locate_with_ocr(
     locate_with_provider(backend, req, cancel, budget, provider)
 }
 
+enum DetectorModel {
+    Anchor(ScreenBbox),
+    Dense(sicu_engine::dense_bbox::DenseBBox),
+}
+
 pub struct BboxDetector {
-    model: ScreenBbox,
+    model: DetectorModel,
     fingerprint: String,
 }
 
@@ -202,7 +209,12 @@ impl BboxDetector {
     pub fn load(path: &Path, choice: DeviceChoice) -> Result<Self> {
         let device = choice.select()?.device;
         // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
-        let model = ScreenBbox::load(path, &device)?;
+        let header = sicu_engine::tensor_file::TensorFile::open(path)?;
+        let model = if header.contains("dense_v1.stride4") {
+            DetectorModel::Dense(sicu_engine::dense_bbox::DenseBBox::load(path, &device)?)
+        } else {
+            DetectorModel::Anchor(ScreenBbox::load(path, &device)?)
+        };
         Ok(Self {
             model,
             fingerprint: sha256_file(path)?,
@@ -217,7 +229,10 @@ impl BboxDetector {
         if let Some(why) = screenshot_problem(image) {
             anyhow::bail!(why);
         }
-        self.model.detect(image, &bbox_anchors(image), budget)
+        match &self.model {
+            DetectorModel::Anchor(model) => model.detect(image, &bbox_anchors(image), budget),
+            DetectorModel::Dense(model) => model.detect(image, budget),
+        }
     }
 }
 
@@ -231,6 +246,27 @@ pub fn locate_with_detector(
     locate_with_provider(backend, req, cancel, budget, Provider::Bbox(detector))
 }
 
+/// Reuse the selector with frozen, pixel-derived candidates for controlled offline comparisons.
+pub fn locate_fixed(
+    backend: &mut dyn Backend,
+    request: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    name: &str,
+    candidates: Vec<Detection>,
+) -> Result<Located> {
+    anyhow::ensure!(
+        candidates.len() <= MAX_PROPOSALS,
+        "too many diagnostic candidates"
+    );
+    locate_with_provider(
+        backend,
+        request,
+        cancel,
+        MAX_PROPOSALS,
+        Provider::Fixed(name, candidates),
+    )
+}
+
 type OcrProvider<'a> = Box<dyn FnOnce(&DynamicImage) -> Result<Vec<Word>> + 'a>;
 
 enum Provider<'a> {
@@ -241,6 +277,7 @@ enum Provider<'a> {
         recognize: OcrProvider<'a>,
     },
     Bbox(&'a BboxDetector),
+    Fixed(&'a str, Vec<Detection>),
 }
 
 fn locate_with_provider(
@@ -333,6 +370,7 @@ fn locate_with_provider(
     // 2. Proposals inside the region.
     let tile = matches!(&provider, Provider::Tile);
     let generator = match &provider {
+        Provider::Fixed(name, _) => format!("locate,fixed={name},budget={budget}"),
         Provider::Icons => format!("locate,icons=omniparser640,budget={budget}"),
         Provider::Screen { name, .. } => format!("locate,screen={name}+edges1-3,budget={budget}"),
         Provider::Tile => format!(
@@ -340,7 +378,11 @@ fn locate_with_provider(
          proposals=edges{budget}"
         ),
         Provider::Bbox(detector) => format!(
-            "locate,bbox=screen-bbox-v1,sha256={},budget={budget}",
+            "locate,bbox={},sha256={},budget={budget}",
+            match detector.model {
+                DetectorModel::Anchor(_) => "screen-bbox-v1",
+                DetectorModel::Dense(_) => "dense-bbox-v1",
+            },
             detector.fingerprint()
         ),
     };
@@ -361,6 +403,18 @@ fn locate_with_provider(
                 .map(|p| (p.bbox, p.source))
                 .unzip()
         }
+        Provider::Fixed(name, candidates) => candidates
+            .into_iter()
+            .map(|candidate| {
+                scores.push(candidate.confidence);
+                Ok((
+                    bbox_from_1000(candidate.bbox).map_err(anyhow::Error::msg)?,
+                    name.to_string(),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .unzip(),
         Provider::Bbox(detector) => detector
             .detect(&crop, budget)?
             .into_iter()
@@ -369,7 +423,11 @@ fn locate_with_provider(
                 // The detector returns already-validated coordinates in capture space.
                 Ok((
                     bbox_from_1000(candidate.bbox).map_err(anyhow::Error::msg)?,
-                    "screen_bbox_v1".to_string(),
+                    match detector.model {
+                        DetectorModel::Anchor(_) => "screen_bbox_v1",
+                        DetectorModel::Dense(_) => "dense_bbox_v1",
+                    }
+                    .to_string(),
                 ))
             })
             .collect::<Result<Vec<_>>>()?
@@ -417,6 +475,7 @@ fn locate_with_provider(
         point: click(chosen),
         no_elements,
         selected: d.best(),
+        before_verification: d.before_verification,
         generation_ms,
         trace: boxes
             .iter()

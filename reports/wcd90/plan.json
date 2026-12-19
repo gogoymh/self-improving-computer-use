@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "baseline_commit": "5dba011",
+  "training_source": [
+    "docling-project/screenparse",
+    "bc0113f94e262ac39bf881c60547a09b5b4e4462"
+  ],
+  "evaluation_source_candidate": [
+    "showlab/ShowUI-web",
+    "bee5990bfb31515ba3492fe74e85569448fea03c"
+  ],
+  "training_conditions": {
+    "A": "one fixed uniformly sampled positive per screen, 2000 screens",
+    "B": "all confirmed positives, same 2000 screens",
+    "C": "B plus reviewed background",
+    "D": "C rules on 10000 screens including the original 2000",
+    "E": "dense detector on D screens and annotations"
+  },
+  "training_seeds": [
+    17,
+    42,
+    87
+  ],
+  "pilot_screens": 512,
+  "exposures_per_run": 10000,
+  "validation_interval": 2000,
+  "secondary_budget": {
+    "condition": "E",
+    "seed": 42,
+    "exposures": 20000,
+    "selection_eligible": false
+  },
+  "representative_order": [
+    "median development hit count",
+    "lower p95 latency",
+    "lower seed"
+  ],
+  "selection_order": [
+    "highest representative development hit count",
+    "lower p95 latency",
+    "alphabetical condition"
+  ],
+  "selector": "preconquer/computer-use-2b-v1",
+  "candidate_limit": 48,
+  "shortlist_limit": 8,
+  "primary_comparison": [
+    "selected_detector",
+    "tile"
+  ],
+  "bootstrap": {
+    "unit": "site or prefrozen similarity cluster",
+    "weight": "item",
+    "repetitions": 10000,
+    "seed": 87,
+    "quantiles": [
+      0.025,
+      0.975
+    ],
+    "interpolation": "linear"
+  },
+  "adoption": "powered test and paired difference >= 0.05 and lower confidence limit > 0",
+  "primary_training_settings": {
+    "micro_batch": 1,
+    "accumulation": 1,
+    "schedule_exposures": 10000,
+    "warmup": 200,
+    "learning_rate": 0.0003,
+    "negative_limit_per_anchor_screen": 32,
+    "anchor_initial_checkpoint": "target/wcd87/initial.safetensors",
+    "negative_order": "first eligible in production anchor order",
+    "center_collision": "smallest positive area first, stable label order",
+    "dense_canvas": 192,
+    "device": "cpu",
+    "threads": 4,
+    "memory_mib": 4096,
+    "optimizer": "AdamW",
+    "beta1": 0.9,
+    "beta2": 0.999,
+    "epsilon": 1e-08,
+    "weight_decay": 0.0,
+    "max_global_gradient_norm": 1.0,
+    "anchor_loss": "Mean squared sigmoid confidence error over supervised anchors plus squared delta error summed over positives and divided by four times the positive count (floor one)."
+  },
+  "pilot_scope": "CPU and Metal pilot uses positive-only partial annotations, constant learning rate; excluded from all primary runs.",
+  "classification_rules": {
+    "exclude": "inverted, empty or off-screen positive boxes; duplicate normalized instructions; non-ASCII or no English UI word for evaluation",
+    "coordinate_units": "ScreenParse xywh pixels from upper left; ShowUI normalized xyxy from upper left",
+    "public_sources": "Report measurements and anonymized coordinates. Keep source screenshots and raw prompts in private archive.",
+    "transparency": "Exclude PNGs whose alpha channel changes visible color; re-encode opaque RGB pixels as lossless PNG without metadata.",
+    "page_language": "During pre-prediction target review an English source instruction appeared on a Chinese page and another on a Dutch page. Before allocating any evaluation row, apply langid 1.1.6 to distinct native page labels after excluding browser shortcuts, URLs and overly long strings. Require English, >=12 words, >=50 letters/spaces and <=5% code points over U+00FF. Preserve all overlap edges before language filtering.",
+    "visible_crop": "Before partitioning, reject a target less than eight native pixels on either side, or with less than 16 luminance levels between its 2.5th and 97.5th percentiles after a two-pixel border trim. Remaining visually unclear targets get their own development type."
+  },
+  "seed_control": "Conditions A-D use identical WCD-84 initialized weights. Their seed changes permutation only. In E it changes weights and permutation.",
+  "dense_supervision": {
+    "foreground_focal_weight": 0.25,
+    "background_focal_weight": 0.75,
+    "focal_gamma": 2,
+    "normalization": "mean over supervised foreground and reviewed background separately",
+    "localization": "mean one minus distance-box IoU, positive cells only",
+    "small_targets": "skip target when no positive four-distance encoding exists at assigned stride-4 center",
+    "padding": "exclude cell centers outside resized content"
+  },
+  "interval_metric": "At exposures 2000, 4000, 6000 and 8000, reload each detector and count development screens with a top-48 proposal center in the target. At 10000 run the full fixed 2B selector on all 300 screens for model selection.",
+  "power_design": {
+    "initial_discordance": 0.35,
+    "two_sided_alpha": 0.05,
+    "power": 0.8,
+    "absolute_difference": 0.05,
+    "minimum_test_screens": 1200,
+    "reestimate": "Estimate tuned\u2013Tile disagreement before primary training and freeze the ordered eligible reserve. After representative selection, use selected detector\u2013Tile development disagreements and nonnegative cluster ICC to fix the final test prefix. Withhold adoption if the available reserve falls short."
+  },
+  "timing": {
+    "device": "Apple Metal public BF16 selector; CPU proposal detectors; four Rust threads",
+    "warmup": "one explicit unscored pilot image per inference process",
+    "order": [
+      "initial",
+      "tile",
+      "screen",
+      "tuned",
+      "selected_detector"
+    ],
+    "start": "before PNG decode",
+    "end": "after locate returns gate and point",
+    "screen_ocr": "English Tesseract only for screen strategy; record actual OCR and decision calls for every row"
+  },
+  "sources_checked_before_prediction": {
+    "historical_websites": 63,
+    "original_evaluation_sites": 22,
+    "websites_shared_with_previous_experiments": [
+      "airbnb.com",
+      "apple.com",
+      "booking.com",
+      "espn.com",
+      "store.steampowered.com"
+    ],
+    "reserve_assessment": "Assess GUIAct web-single as an additional supply of sourced English single-click questions if the eligible ShowUI site or screen count is insufficient. Do not infer on reserve data before source, cohort and power locks.",
+    "supplemental_regions": {
+      "repo": "yiye2023/GUIAct",
+      "revision": "9f3341d4670624aa6bf4a6eb71544d1b09961c0e",
+      "candidate_splits": [
+        "web-single_test",
+        "web-single_train"
+      ],
+      "decision": "ShowUI has at most 17 nonhistorical sites before training and visual exclusions. Enlarge the pool before any development inference using publicly sourced GUIAct single-click questions on recognized English web pages. Use the same source, ID, website and perceptual overlap exclusion over the combined pool. The GUIAct source split name is provenance only.",
+      "inclusion": "An original unique English question, one click, a valid native absolute box, an English page with a recognized navigation layout and reviewed wordmark. No coordinate hints, generated questions or model outputs enter extraction. Cap at 240 screens per supplemental site under the fixed SHA ordering. Exclude unidentified sites.",
+      "inference_fields": "Only anonymous RGB PNG, random ID and original instruction. Native navigation roots are used only to identify websites before splitting. Source action type is used only by the scorer."
+    }
+  }
+}

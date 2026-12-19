@@ -54,6 +54,7 @@ pub struct EngineBackend {
     model_dir: Option<PathBuf>,
     options: EngineOptions,
     engine: Option<DecisionEngine>,
+    decision_calls: u64,
     gates: Book,
     /// Fingerprint of `model_dir`, computed once per checkpoint.
     fingerprint: Option<String>,
@@ -67,10 +68,16 @@ impl EngineBackend {
             model_dir,
             options,
             engine: None,
+            decision_calls: 0,
             gates,
             fingerprint: None,
             resolved: Default::default(),
         }
+    }
+
+    /// Attempts to answer a question, including calls that returned an error.
+    pub fn decision_calls(&self) -> u64 {
+        self.decision_calls
     }
 
     /// Full-content fingerprint of the served checkpoint (seconds for a 4 GB model, then kept).
@@ -117,6 +124,7 @@ impl Backend for EngineBackend {
         question: &DecisionQuestion,
         image: Option<&DynamicImage>,
     ) -> Result<Answer> {
+        self.decision_calls += 1;
         let engine = self.load()?;
         anyhow::ensure!(
             image.is_none() || engine.model.vision.is_some(),

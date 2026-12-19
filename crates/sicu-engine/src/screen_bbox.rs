@@ -38,6 +38,17 @@ pub struct Detection {
     pub confidence: f32,
 }
 
+#[derive(Debug, Serialize)]
+pub struct CandidateTrace {
+    pub anchor_id: usize,
+    pub original: Rect,
+    pub corrected: Rect,
+    pub rounded: [f32; 4],
+    pub confidence: f32,
+    pub valid: bool,
+    pub suppressed_by: Option<usize>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
@@ -51,6 +62,26 @@ struct Example {
     image: PathBuf,
     coverage: Coverage,
     boxes: Vec<Label>,
+    review: Option<Review>,
+    sha256: Option<String>,
+    dimensions: Option<[u32; 2]>,
+    #[serde(skip)]
+    identity: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Review {
+    background: Vec<Background>,
+    ignore: Vec<[f32; 4]>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Background {
+    bbox: [f32; 4],
+    reason: String,
+    source: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -72,7 +103,10 @@ impl Dataset {
         let mut dataset: Self = serde_json::from_reader(BufReader::new(File::open(path)?))
             .with_context(|| format!("invalid screen box dataset {}", path.display()))?;
         ensure!(
-            dataset.schema == "sicu-screen-bbox/1",
+            matches!(
+                dataset.schema.as_str(),
+                "sicu-screen-bbox/1" | "sicu-screen-bbox/2"
+            ),
             "unknown screen box dataset schema"
         );
         ensure!(
@@ -80,11 +114,69 @@ impl Dataset {
             "no images in screen box dataset"
         );
         let root = path.parent().unwrap_or_else(|| Path::new("."));
+        let mut identities = std::collections::HashSet::new();
         for row in &mut dataset.images {
+            ensure!(
+                row.review.is_some() == (dataset.schema == "sicu-screen-bbox/2"),
+                "review must be supplied only for schema 2"
+            );
+            if let Some(review) = &row.review {
+                let mut occupied = Vec::new();
+                for b in &review.background {
+                    ensure!(
+                        !b.reason.trim().is_empty() && !b.source.trim().is_empty(),
+                        "background needs a reason and source"
+                    );
+                    let rect = bbox_from_1000(b.bbox).map_err(anyhow::Error::msg)?;
+                    ensure!(!occupied.contains(&b.bbox), "duplicate background");
+                    occupied.push(b.bbox);
+                    for other in row.boxes.iter().map(|l| &l.bbox).chain(&review.ignore) {
+                        ensure!(
+                            rect.iou(bbox_from_1000(*other).map_err(anyhow::Error::msg)?) == 0.,
+                            "conflicting background annotation"
+                        );
+                    }
+                }
+                for b in &review.ignore {
+                    bbox_from_1000(*b).map_err(anyhow::Error::msg)?;
+                }
+            }
             ensure!(!row.image.as_os_str().is_empty(), "empty image path");
             row.image = root.join(&row.image);
             ensure!(
-                row.coverage == Coverage::Exhaustive || !row.boxes.is_empty(),
+                row.review.is_some() || (row.sha256.is_none() && row.dimensions.is_none()),
+                "source identities require schema 2"
+            );
+            if row.review.is_some() {
+                let fingerprint = crate::sha256_file(&row.image)?;
+                ensure!(
+                    row.sha256.as_ref().is_none_or(|v| v == &fingerprint),
+                    "training source hash mismatch"
+                );
+                if let Some([width, height]) = row.dimensions {
+                    let size = image::ImageReader::open(&row.image)?
+                        .with_guessed_format()?
+                        .into_dimensions()?;
+                    ensure!(size == (width, height), "training image dimensions differ");
+                }
+                ensure!(
+                    identities.insert(fingerprint.clone()),
+                    "repeated training image"
+                );
+                row.identity = Some(fingerprint);
+                let mut positives = Vec::new();
+                for label in &row.boxes {
+                    ensure!(!positives.contains(&label.bbox), "duplicate positive box");
+                    positives.push(label.bbox);
+                }
+            }
+            ensure!(
+                row.coverage == Coverage::Exhaustive
+                    || !row.boxes.is_empty()
+                    || row
+                        .review
+                        .as_ref()
+                        .is_some_and(|r| !r.background.is_empty()),
                 "partial image {} has no approved boxes",
                 row.image.display()
             );
@@ -147,6 +239,17 @@ impl ScreenBbox {
         Ok(Self { weights: seeded })
     }
 
+    pub(crate) fn load_trainable(path: &Path, device: &Device) -> Result<(Self, Vec<Var>)> {
+        let mut model = Self::load(path, device)?;
+        let mut vars = Vec::new();
+        for weight in &mut model.weights {
+            let var = Var::from_tensor(weight)?;
+            *weight = var.as_tensor().clone();
+            vars.push(var);
+        }
+        Ok((model, vars))
+    }
+
     pub fn load(path: &Path, device: &Device) -> Result<Self> {
         let file = TensorFile::open(path)?;
         Ok(Self {
@@ -189,7 +292,26 @@ impl ScreenBbox {
         anchors: &[Rect],
         budget: usize,
     ) -> Result<Vec<Detection>> {
-        ensure!((1..=512).contains(&budget), "budget must be 1..=512");
+        self.detect_impl(image, anchors, Some(budget), None)
+    }
+
+    pub fn trace(&self, image: &DynamicImage, anchors: &[Rect]) -> Result<Vec<CandidateTrace>> {
+        let mut trace = Vec::new();
+        self.detect_impl(image, anchors, None, Some(&mut trace))?;
+        Ok(trace)
+    }
+
+    fn detect_impl(
+        &self,
+        image: &DynamicImage,
+        anchors: &[Rect],
+        budget: Option<usize>,
+        mut trace: Option<&mut Vec<CandidateTrace>>,
+    ) -> Result<Vec<Detection>> {
+        ensure!(
+            budget.is_none_or(|n| (1..=512).contains(&n)),
+            "budget must be 1..=512"
+        );
         if let Some(why) = screenshot_problem(image) {
             anyhow::bail!(why);
         }
@@ -203,37 +325,54 @@ impl ScreenBbox {
             let mut ranked = anchors
                 .iter()
                 .zip(output.to_vec2::<f32>()?)
-                .map(|(&anchor, row)| {
+                .enumerate()
+                .map(|(id, (&anchor, row))| {
                     ensure!(
                         row.iter().all(|v| v.is_finite()),
                         "non-finite box prediction"
                     );
-                    Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp())))
+                    Ok((decode(anchor, &row[1..]), 1. / (1. + (-row[0]).exp()), id))
                 })
                 .collect::<Result<Vec<_>>>()?;
             ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let mut boxes: Vec<Rect> = Vec::new();
+            let mut boxes: Vec<(Rect, usize)> = Vec::new();
             let mut found = Vec::new();
-            for (bbox, confidence) in ranked {
-                let rounded = [bbox.x1, bbox.y1, bbox.x2, bbox.y2].map(|v| (v * 1000.).round());
-                let Ok(bbox) = bbox_from_1000(rounded) else {
-                    continue;
-                };
-                let center = bbox.center();
-                if boxes.iter().any(|b| {
-                    let other = b.center();
-                    b.iou(bbox) > 0.55
-                        || ((center.x - other.x).abs() < 0.004
-                            && (center.y - other.y).abs() < 0.004)
-                }) {
+            for (corrected, confidence, id) in ranked {
+                let rounded = [corrected.x1, corrected.y1, corrected.x2, corrected.y2]
+                    .map(|v| (v * 1000.).round());
+                let bbox = bbox_from_1000(rounded).ok();
+                let suppressed_by = bbox.and_then(|rect| {
+                    boxes
+                        .iter()
+                        .find(|(b, _)| {
+                            let a = rect.center();
+                            let other = b.center();
+                            b.iou(rect) > 0.55
+                                || ((a.x - other.x).abs() < 0.004 && (a.y - other.y).abs() < 0.004)
+                        })
+                        .map(|(_, id)| *id)
+                });
+                if let Some(rows) = trace.as_mut() {
+                    rows.push(CandidateTrace {
+                        anchor_id: id,
+                        original: anchors[id],
+                        corrected,
+                        rounded,
+                        confidence,
+                        valid: bbox.is_some(),
+                        suppressed_by,
+                    });
+                }
+                let Some(bbox) = bbox else { continue };
+                if suppressed_by.is_some() {
                     continue;
                 }
-                boxes.push(bbox);
+                boxes.push((bbox, id));
                 found.push(Detection {
                     bbox: rounded,
                     confidence,
                 });
-                if found.len() == budget {
+                if Some(found.len()) == budget {
                     break;
                 }
             }
@@ -279,14 +418,18 @@ impl ScreenBbox {
             let start_updates = report.updates;
             for example in &dataset.images {
                 with_autorelease_pool(|| -> Result<()> {
-                    let image = open_screenshot(&example.image)?;
+                    let image = example.open_image()?;
                     let labels = example
                         .boxes
                         .iter()
                         .map(|label| bbox_from_1000(label.bbox).map_err(anyhow::Error::msg))
                         .collect::<Result<Vec<_>>>()?;
-                    let supervision =
-                        Supervision::match_anchors(propose(&image), &labels, example.coverage);
+                    let supervision = Supervision::match_anchors(
+                        propose(&image),
+                        &labels,
+                        example.coverage,
+                        example.review.as_ref(),
+                    )?;
                     if supervision.anchors.is_empty() {
                         return Ok(());
                     }
@@ -445,7 +588,22 @@ struct Supervision {
 }
 
 impl Supervision {
-    fn match_anchors(anchors: Vec<Rect>, labels: &[Rect], coverage: Coverage) -> Self {
+    fn match_anchors(
+        anchors: Vec<Rect>,
+        labels: &[Rect],
+        coverage: Coverage,
+        review: Option<&Review>,
+    ) -> Result<Self> {
+        let mut background = Vec::new();
+        let mut ignored = Vec::new();
+        if let Some(r) = review {
+            for b in &r.background {
+                background.push(bbox_from_1000(b.bbox).map_err(anyhow::Error::msg)?);
+            }
+            for b in &r.ignore {
+                ignored.push(bbox_from_1000(*b).map_err(anyhow::Error::msg)?);
+            }
+        }
         let mut result = Self {
             anchors: Vec::new(),
             confidences: Vec::new(),
@@ -454,6 +612,9 @@ impl Supervision {
             positives: 0,
         };
         for anchor in anchors {
+            if ignored.iter().any(|&r| anchor.iou(r) > 0.) {
+                continue;
+            }
             let best = labels
                 .iter()
                 .map(|&label| (anchor.iou(label), label))
@@ -464,17 +625,28 @@ impl Supervision {
                 result.deltas.extend(encode(anchor, label));
                 result.mask.push(1.);
                 result.positives += 1;
-            } else if coverage == Coverage::Exhaustive && best.is_none_or(|(iou, _)| iou < 0.05) {
+            } else if (review.is_none() && coverage == Coverage::Exhaustive
+                || background.iter().any(|r| {
+                    r.x1 <= anchor.x1 && r.y1 <= anchor.y1 && r.x2 >= anchor.x2 && r.y2 >= anchor.y2
+                }))
+                && best.is_none_or(|(iou, _)| iou < 0.05)
+                && (review.is_none() || result.anchors.len() - result.positives < 32)
+            {
                 result.anchors.push(anchor);
                 result.confidences.push(0.);
                 result.deltas.extend([0.; 4]);
                 result.mask.push(0.);
             }
         }
-        result
+        Ok(result)
     }
 
     fn loss(&self, output: &Tensor) -> Result<Tensor> {
+        let (score, regression) = self.components(output)?;
+        Ok((score + regression)?)
+    }
+
+    fn components(&self, output: &Tensor) -> Result<(Tensor, Tensor)> {
         let (n, _) = output.dims2()?;
         let device = output.device();
         let confidence = Tensor::from_slice(&self.confidences, (n, 1), device)?;
@@ -485,6 +657,100 @@ impl Supervision {
             .mean_all()?;
         let error = (output.narrow(1, 1, 4)? - deltas)?.broadcast_mul(&mask)?;
         let box_loss = (error.sqr()?.sum_all()? / (4 * self.positives.max(1)) as f64)?;
-        Ok((score_loss + box_loss)?)
+        Ok((score_loss, box_loss))
+    }
+}
+
+impl Dataset {
+    pub fn image_fingerprint(&self) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for row in &self.images {
+            hasher.update(
+                row.identity
+                    .as_ref()
+                    .context("experiment requires schema 2")?
+                    .as_bytes(),
+            );
+        }
+        Ok(hex::encode(hasher.finalize()))
+    }
+    pub fn len(&self) -> usize {
+        self.images.len()
+    }
+
+    pub fn dense_loss(
+        &self,
+        index: usize,
+        model: &crate::dense_bbox::DenseBBox,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let example = self
+            .images
+            .get(index)
+            .context("invalid dense training index")?;
+        let review = example
+            .review
+            .as_ref()
+            .context("dense training requires v2 reviewed regions")?;
+        let image = example.open_image()?;
+        let positives = example.boxes.iter().map(|b| b.bbox).collect::<Vec<_>>();
+        let background = review.background.iter().map(|b| b.bbox).collect::<Vec<_>>();
+        model.loss_details(&image, &positives, &background, &review.ignore)
+    }
+}
+
+impl Dataset {
+    pub(crate) fn anchor_loss(
+        &self,
+        index: usize,
+        model: &ScreenBbox,
+        propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let row = self
+            .images
+            .get(index)
+            .context("invalid anchor training index")?;
+        let image = row.open_image()?;
+        let positives = row
+            .boxes
+            .iter()
+            .map(|b| bbox_from_1000(b.bbox).map_err(anyhow::Error::msg))
+            .collect::<Result<Vec<_>>>()?;
+        let supervision = Supervision::match_anchors(
+            propose(&image),
+            &positives,
+            row.coverage,
+            row.review.as_ref(),
+        )?;
+        if supervision.anchors.is_empty() {
+            return Ok(None);
+        }
+        let input = Patches::new(&image, &supervision.anchors, model.weights[0].device())?;
+        let output = forward(model.weights.each_ref(), &input)?;
+        let (classification, regression) = supervision.components(&output)?;
+        Ok(Some(crate::bbox_train::ScreenLoss {
+            classification: classification.to_scalar::<f32>()?,
+            regression: regression.to_scalar::<f32>()?,
+            total: (classification + regression)?,
+            positives: supervision.positives,
+            background: supervision.anchors.len() - supervision.positives,
+        }))
+    }
+}
+
+impl Example {
+    fn open_image(&self) -> Result<DynamicImage> {
+        if let Some(expected) = &self.identity {
+            use sha2::{Digest, Sha256};
+            let bytes = std::fs::read(&self.image)?;
+            ensure!(
+                hex::encode(Sha256::digest(&bytes)) == *expected,
+                "training pixels changed: {}",
+                self.image.display()
+            );
+            sicu_core::screen::decode_screenshot(&bytes)
+        } else {
+            open_screenshot(&self.image)
+        }
     }
 }

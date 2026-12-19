@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Publish WCD-87 cards with optimistic parent checks and verify immutable revisions."""
+import hashlib
 import json
+import subprocess
 from urllib.parse import quote
 
 from check_hf_sync import fetch
@@ -41,7 +43,7 @@ def head(repo):
     return json.loads(fetch(f"{ENDPOINT}/api/models/{repo}")[0])["sha"]
 
 
-def verify_receipt(repo, receipt):
+def verify_receipt(repo, receipt, *, historical=False):
     previous = tree(repo, receipt["parent"])
     current = tree(repo, receipt["revision"])
     excluded = ALLOWED[repo]
@@ -49,11 +51,15 @@ def verify_receipt(repo, receipt):
         k: v for k, v in previous.items() if k not in excluded
     }, repo
     assert current.keys() == previous.keys() | excluded, repo
+    assert receipt["sha256"].keys() == excluded, repo
     for name in excluded:
         path = PACKAGES[repo] / name
         body, _ = fetch(f"{ENDPOINT}/{repo}/resolve/{receipt['revision']}/{quote(name)}")
-        assert body == path.read_bytes() and receipt["sha256"][name] == digest(path), name
-    assert head(repo) == receipt["revision"], repo
+        expected = (subprocess.check_output(["git", "show", f"5dba011f9d8bc30d5a610013ec3f8d006ac380cc:{path}"])
+                    if historical else path.read_bytes())
+        assert body == expected and receipt["sha256"][name] == hashlib.sha256(expected).hexdigest(), name
+    if not historical:
+        assert head(repo) == receipt["revision"], repo
     if repo == BBOX_ID:
         assert not any(name.endswith((".safetensors", ".bin", ".onnx", ".gguf")) for name in current)
     else:
@@ -65,8 +71,18 @@ def verify_receipt(repo, receipt):
 def verify_hub():
     receipts = read(RECEIPTS)
     assert receipts.keys() == PACKAGES.keys()
+    successors_path = ROOT.parent / "wcd90/hub.json"
+    successors = read(successors_path) if successors_path.is_file() else {}
+    assert successors.keys() <= PACKAGES.keys()
+    assert digest(RECEIPTS) == "fe33faa795f20c5a868c40fd16d6c9748ee8ff4304b57d6b00ac6d89530e5900"
     for repo, receipt in receipts.items():
-        verify_receipt(repo, receipt)
+        if repo in successors:
+            successor = successors[repo]
+            assert successor["parent"] == receipt["revision"] != successor["revision"], repo
+            verify_receipt(repo, receipt, historical=True)
+            verify_receipt(repo, successor)
+        else:
+            verify_receipt(repo, receipt)
 
 
 def publish():

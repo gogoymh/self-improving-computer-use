@@ -1,0 +1,43 @@
+{
+  "admission_sha256": "691dce70c131a8f880ceaa073f06e09e92600ad16d9bb384163edbf6f6313ed0",
+  "archive": "/Users/minhyeong/Preconquer/archive/wcd90-sources",
+  "candidate_review_sha256": "ea34f191767197c32954faa4e2a729445eee2a061f49f429413c28122b27b675",
+  "counts": {
+    "dev": 300,
+    "test": 1664,
+    "train": 10000
+  },
+  "dev_truth_sha256": "55e6b1ff41b96af85ae781729063aa20dce19c863c185352832d6e6742c886f8",
+  "history_sha256": "d6fe6e7c49a9a0eae472db0563b0b9a195a37c5139661ed153237d526b37a2fc",
+  "identity_sha256": {
+    "dev": "ba5a3f697a86f2790f678c28d94c0a9f6f1c958b6511f861fd060cd9fab5fed6",
+    "test": "03ae2368774bfeb04ce7a1ac8eb1fb14b2fbd4ebed4bedc95eb99fd4acbdd707",
+    "train": "6911e529db067af23387dde2a6166308adc44f4e92370fe81b990455cbcd5f6a"
+  },
+  "partition_sha256": "bb2d9869bbdf938fccf18bdc59a02193201ea3adf76d9b521def54fd2003d6f6",
+  "power": {
+    "design_effect": 12.288499353484776,
+    "development_discordance": 0.37,
+    "frozen_groups": 108,
+    "frozen_screens": 1664,
+    "icc": 0.08476868715566747,
+    "independent_item_target": 1162,
+    "powered": false,
+    "required_groups": 927,
+    "required_screens": 14280
+  },
+  "private_dev_sha256": "4364411ba16b96accfc1cb2dcec0ddb863db0b2766975ea23933919ccd162d96",
+  "random_sample_sha256": "07c73088057d11313c3622aa8add417de9419c8e0e71a353f15572b291844ae1",
+  "reserve_sha256": "c34430c1bb94bd0e66125df86f4ab95a9873fe6047d80a21a710fe8e9a06d230",
+  "review_sha256": "94691b4af028da6bed4585e40b7b864ba8a0f4e84a5a77e3085331f7db80ecb9",
+  "site_review_sha256": "43dbc9f5a1712da2946013b2475dc4bf5e7a29c81abc204c8c12132e9a649b62",
+  "sources_sha256": "96e2dd9e4273b164638f05576e203e062ff07dd88d726b708a6f1b0ccbec1b93",
+  "supply_audit_sha256": "c57bf7b1fdc3a35ef94ac102c70af8c1acd734165045ae58d5b7aedd8e4f3075",
+  "supply_protocol_sha256": "dbfdcefa2c1f67d764b02ba268c767beaf63b61f62c7037ead0fa93be5d6b32e",
+  "training_inputs": {
+    "A": "fca34419eeb1337f095a4e3f17f6aceb40b3e70df181bcd84518690234244174",
+    "B": "f39469538c942359ef07e89907b29604fd800ebf590539d1727a980ed3da249e",
+    "C": "53381e45d948e8d44981ae3484dbce16333803a6d582f2fbf3683e64246490f1",
+    "D": "7caabb0ed60f84c7c7f64f7c8de415961b14b6f03718c2c12f187a9e91ba71ee"
+  }
+}
