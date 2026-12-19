@@ -197,6 +197,7 @@ pub fn locate_with_ocr(
 }
 
 enum DetectorModel {
+    YoloxS(sicu_engine::yolox::YoloxS),
     Anchor(ScreenBbox),
     Dense(sicu_engine::dense_bbox::DenseBBox),
 }
@@ -212,7 +213,9 @@ impl BboxDetector {
         let device = choice.select()?.device;
         // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
         let header = sicu_engine::tensor_file::TensorFile::open(path)?;
-        let model = if header.contains("dense_v1.stride4")
+        let model = if header.contains(sicu_engine::yolox::SIGNATURE) {
+            DetectorModel::YoloxS(sicu_engine::yolox::YoloxS::load(path, &device)?)
+        } else if header.contains("dense_v1.stride4")
             || header.contains("dense_v2.stride4")
             || header.contains("dense_v2_compact.stride4")
         {
@@ -250,6 +253,7 @@ impl BboxDetector {
                 model.detect_grouped(image, &anchors, contours, budget)
             }
             DetectorModel::Dense(model) => model.detect(image, budget),
+            DetectorModel::YoloxS(model) => model.detect(image, budget),
         }
     }
 }
@@ -400,6 +404,7 @@ fn locate_with_provider(
             match detector.model {
                 DetectorModel::Anchor(_) => "screen-bbox-v1",
                 DetectorModel::Dense(_) => "dense-bbox-v1",
+                DetectorModel::YoloxS(_) => "yolox-s-v1",
             },
             detector.fingerprint()
         ),
@@ -444,6 +449,7 @@ fn locate_with_provider(
                     match detector.model {
                         DetectorModel::Anchor(_) => "screen_bbox_v1",
                         DetectorModel::Dense(_) => "dense_bbox_v1",
+                        DetectorModel::YoloxS(_) => "yolox_s_v1",
                     }
                     .to_string(),
                 ))

@@ -1,4 +1,5 @@
 //! Trainable pixel features, objectness and box regression for screen region proposals.
+mod mosaic;
 use crate::{
     bbox_augmentation::{Augmentation, Transform},
     bbox_train::{AccumulatedGradients, DetectorTrainer, Parameters},
@@ -835,13 +836,11 @@ impl Dataset {
         let row = self.images.get(index).context("invalid dense index")?;
         row.dense_loss(&row.open_image()?, model, 192)
     }
-    pub(crate) fn training_loss(
+    fn augmented_example(
         &self,
         index: usize,
-        model: &DetectorTrainer,
         t: Transform,
-        propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
-    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+    ) -> Result<(Example, DynamicImage, Vec<usize>, Vec<String>)> {
         let mut row = self
             .images
             .get(index)
@@ -862,7 +861,7 @@ impl Dataset {
         } else {
             t
         };
-        let mut image = t.image(row.open_image()?);
+        let image = t.image(row.open_image()?);
         let mut ignore = Vec::new();
         let mut kept = Vec::new();
         let mut outcomes = Vec::new();
@@ -917,7 +916,26 @@ impl Dataset {
                 .chain(ignore)
                 .collect();
         }
+        Ok((row, image, kept, outcomes))
+    }
+    pub(crate) fn training_loss(
+        &self,
+        index: usize,
+        model: &DetectorTrainer,
+        t: Transform,
+        propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
+    ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
+        let (row, mut image, kept, mut outcomes) = self.augmented_example(index, t)?;
         let mut result = match model {
+            DetectorTrainer::YoloxS(m) => {
+                let review = row
+                    .review
+                    .as_ref()
+                    .context("YOLOX training requires reviewed regions")?;
+                let labels = row.boxes.iter().map(|r| r.bbox).collect::<Vec<_>>();
+                let background = review.background.iter().map(|r| r.bbox).collect::<Vec<_>>();
+                m.loss(&image, &labels, &background, &review.ignore)
+            }
             DetectorTrainer::Dense(m) => {
                 row.dense_loss(&image, m, t.resolution.unwrap_or(192) as usize)
             }

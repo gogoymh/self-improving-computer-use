@@ -138,6 +138,15 @@ enum Command {
         preview: bool,
         #[arg(long)]
         anchor_checkpoint: Option<PathBuf>,
+        /// Seeded one-class YOLOX-S initialization exported from the official model.
+        #[arg(long, conflicts_with_all=["wide","compact","anchor_checkpoint"])]
+        yolox_checkpoint: Option<PathBuf>,
+        /// Enable 2x2 mosaic on alternating inputs starting at this exposure cursor.
+        #[arg(long, requires = "yolox_checkpoint")]
+        mosaic_from: Option<usize>,
+        /// Run one YOLOX forward/backward on the whole effective batch.
+        #[arg(long, requires = "yolox_checkpoint")]
+        concurrent_batch: bool,
         #[arg(long)]
         dataset: PathBuf,
         #[arg(long)]
@@ -333,6 +342,9 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             order_seed,
             preview,
             anchor_checkpoint,
+            yolox_checkpoint,
+            mosaic_from,
+            concurrent_batch,
             dataset,
             output,
             exposures,
@@ -360,7 +372,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
             let order_seed = order_seed.unwrap_or(seed);
             config["augmentation"] = serde_json::to_value(&augmentation)?;
-            config["concurrent_images"] = 1.into();
+            config["concurrent_images"] = if concurrent_batch { accumulation } else { 1 }.into();
             config["device_reason"] = selected.reason.into();
             config["threads"] = sicu_engine::threads::current().into();
             config["order_seed"] = order_seed.into();
@@ -378,7 +390,20 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             if wide {
                 config["architecture"] = "dense_v2".into();
             }
-            let model_kind = if anchor_checkpoint.is_some() {
+            if let Some(path) = &yolox_checkpoint {
+                config["architecture"] = "yolox_s_v1".into();
+                config["initial_yolox_sha256"] = sha256_file(path)?.into();
+            }
+            if let Some(start) = mosaic_from {
+                ensure!(
+                    augmentation.enabled && data.len() >= 4,
+                    "mosaic requires augmentation and four training screens"
+                );
+                config["mosaic_from"] = start.into();
+            }
+            let model_kind = if yolox_checkpoint.is_some() {
+                "yolox-s-v1"
+            } else if anchor_checkpoint.is_some() {
                 "screen-bbox-v1"
             } else if compact {
                 "dense-bbox-v2-compact"
@@ -413,6 +438,23 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                             state["config"][field] = config[field].clone();
                         }
                         state["valid_samples"] = state["updates"].clone();
+                    }
+                    // Allow a newly requested phase only at the exact saved optimizer boundary.
+                    if let Some(cursor) = mosaic_from {
+                        if state["config"].get("mosaic_from").is_none()
+                            && state["exposures"].as_u64() == Some(cursor as u64)
+                            && cursor % accumulation == 0
+                        {
+                            state["config"]["mosaic_from"] = cursor.into();
+                        }
+                    }
+                    if concurrent_batch
+                        && state["config"]["concurrent_images"] == 1
+                        && state["exposures"]
+                            .as_u64()
+                            .is_some_and(|n| n % accumulation as u64 == 0)
+                    {
+                        state["config"]["concurrent_images"] = accumulation.into();
                     }
                     ensure!(state["config"] == config, "resume configuration mismatch");
                     for (key, file) in [
@@ -490,7 +532,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         )
                     }
                 } else {
-                    let model = if compact {
+                    let model = if let Some(path) = &yolox_checkpoint {
+                        DetectorTrainer::YoloxS(sicu_engine::yolox::YoloxS::load(
+                            path,
+                            &selected.device,
+                        )?)
+                    } else if compact {
                         DetectorTrainer::Dense(sicu_engine::dense_bbox::DenseBBox::compact(
                             &selected.device,
                             seed,
@@ -528,10 +575,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let clock = std::time::Instant::now();
             let mut cursor = start;
             let mut tail = None;
-            for step in start..exposures {
+            let width = if concurrent_batch { accumulation } else { 1 };
+            for first in (start..exposures).step_by(width) {
+                let end = first.saturating_add(width).min(exposures);
                 // Save the state before a terminal partial batch. An extension can
                 // replay its prefix and take the same update as uninterrupted training.
-                if step % accumulation == 0 && exposures - step < accumulation {
+                if first % accumulation == 0 && exposures - first < accumulation {
                     let weights = stage.path().join("tail-base.safetensors");
                     let moments = stage.path().join("tail-optimizer.safetensors");
                     model.save(&weights)?;
@@ -542,11 +591,17 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         valid_samples,
                     ));
                 }
-                let epoch = step / data.len();
-                if order.is_empty() || step % data.len() == 0 {
-                    order = sicu_engine::bbox_train::epoch_order(order_seed, epoch, data.len());
+                let mut indices = Vec::with_capacity(end - first);
+                for step in first..end {
+                    if order.is_empty() || step % data.len() == 0 {
+                        order = sicu_engine::bbox_train::epoch_order(
+                            order_seed,
+                            step / data.len(),
+                            data.len(),
+                        );
+                    }
+                    indices.push(order[step % data.len()]);
                 }
-                let index = order[step % data.len()];
                 let now = std::time::Instant::now();
                 let lr = if let Some(total) = schedule_exposures {
                     let total = total.div_ceil(accumulation);
@@ -560,50 +615,98 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 } else {
                     learning_rate
                 };
-                let boundary = (step + 1) % accumulation == 0 || step + 1 == exposures;
-                let (details, norm) = with_autorelease_pool(|| -> Result<_> {
-                    let value = if let Some(loss) = model.training_loss(
-                        &data,
-                        index,
-                        augmentation.sample(step, index),
-                        bbox_anchors,
-                    )? {
-                        let value = loss.total.to_scalar::<f32>()?;
-                        accumulated.add(&model, &loss.total)?;
-                        Some((
-                            value,
-                            loss.classification,
-                            loss.regression,
-                            loss.positives,
-                            loss.background,
-                            loss.label_outcomes,
-                        ))
+                let boundary = end % accumulation == 0 || end == exposures;
+                let (batch, norm) = with_autorelease_pool(|| -> Result<_> {
+                    let samples = if concurrent_batch {
+                        let DetectorTrainer::YoloxS(detector) = &model else {
+                            anyhow::bail!("concurrent batch requires YOLOX-S")
+                        };
+                        data.yolox_batch_loss(
+                            detector,
+                            &indices,
+                            first,
+                            &augmentation,
+                            mosaic_from,
+                        )?
                     } else {
-                        None
+                        let index = indices[0];
+                        let sample = if mosaic_from
+                            .is_some_and(|start| first >= start && (first - start) % 2 == 0)
+                        {
+                            let DetectorTrainer::YoloxS(detector) = &model else {
+                                anyhow::bail!("mosaic requires YOLOX-S")
+                            };
+                            let mosaic = data.mosaic(index, first, &augmentation)?;
+                            (mosaic.loss(detector)?, Some(mosaic.sources))
+                        } else {
+                            (
+                                model.training_loss(
+                                    &data,
+                                    index,
+                                    augmentation.sample(first, index),
+                                    bbox_anchors,
+                                )?,
+                                None,
+                            )
+                        };
+                        vec![sample]
                     };
-                    let norm = if boundary {
-                        accumulated.apply(&model, &mut optimizer, lr)?
+                    let mut totals = Vec::new();
+                    let mut details = Vec::with_capacity(samples.len());
+                    for (loss, sources) in samples {
+                        let detail = if let Some(loss) = loss {
+                            let value = loss.total.to_scalar::<f32>()?;
+                            totals.push(loss.total);
+                            Some((
+                                value,
+                                loss.classification,
+                                loss.regression,
+                                loss.positives,
+                                loss.background,
+                                loss.label_outcomes,
+                            ))
+                        } else {
+                            None
+                        };
+                        details.push((detail, sources));
+                    }
+                    let norm = if concurrent_batch {
+                        model.update_batch(&totals, &mut optimizer, lr)?
                     } else {
-                        None
+                        if let Some(loss) = totals.first() {
+                            accumulated.add(&model, loss)?;
+                        }
+                        if boundary {
+                            accumulated.apply(&model, &mut optimizer, lr)?
+                        } else {
+                            None
+                        }
                     };
-                    Ok((value, norm))
+                    Ok((details, norm))
                 })?;
-                valid_samples += usize::from(details.is_some());
-                if step < logged_through {
-                    continue;
-                }
-                updates += usize::from(norm.is_some());
-                let value = details.as_ref().map(|d| d.0);
-                let measurement = value.zip(norm);
-                cursor = step + 1;
+                let elapsed_ms = now.elapsed().as_secs_f64() * 1000.;
                 let rss = sicu_core::current_rss_bytes();
-                writeln!(
-                    log,
-                    "{}",
-                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.as_ref().map(|d|d.1),"regression":details.as_ref().map(|d|d.2),
+                for (offset, (index, (details, mosaic_sources))) in
+                    indices.into_iter().zip(batch).enumerate()
+                {
+                    let step = first + offset;
+                    let norm = norm.filter(|_| step + 1 == end);
+                    valid_samples += usize::from(details.is_some());
+                    if step < logged_through {
+                        continue;
+                    }
+                    updates += usize::from(norm.is_some());
+                    let value = details.as_ref().map(|d| d.0);
+                    let measurement = value.zip(norm);
+                    cursor = step + 1;
+                    writeln!(
+                        log,
+                        "{}",
+                        json!({"exposure":step+1,"index":index,"mosaic_sources":mosaic_sources,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.as_ref().map(|d|d.1),"regression":details.as_ref().map(|d|d.2),
                     "positives":details.as_ref().map_or(0,|d|d.3),"background":details.as_ref().map_or(0,|d|d.4),
-                    "optimizer_steps":updates,"label_outcomes":details.as_ref().map(|d|&d.5),"skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"peak_rss_bytes":sicu_core::peak_rss_bytes(),"device_allocated_bytes":model.device_bytes(),"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
-                )?;
+                    "optimizer_steps":updates,"label_outcomes":details.as_ref().map(|d|&d.5),"skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"peak_rss_bytes":sicu_core::peak_rss_bytes(),"device_allocated_bytes":model.device_bytes(),"batch_inputs":end-first,"elapsed_ms":elapsed_ms/(end-first) as f64})
+                    )?;
+                }
                 ensure!(
                     memory_mib.is_none_or(|m| rss <= m.saturating_mul(1048576)),
                     "training exceeded memory budget after exposure {cursor}"
