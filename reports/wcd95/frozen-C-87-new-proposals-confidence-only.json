@@ -1,0 +1,12 @@
+{
+  "hits": {
+    "8": 18,
+    "16": 33,
+    "32": 42,
+    "48": 52
+  },
+  "predictions": "19e2d85b5a2db259040e610427b7c5cbddab59f5b5713fab0723f34ccee8e8b8",
+  "screens": 300,
+  "trace": "44eae06b840ac4206940b9fcb39b12376133c0b8284650ec709d5d6d1d8c3b47",
+  "weights": "4166ee84ee12de4cb221e7e58151190197e43f3e48e4d8d983d40aed1de70a0b"
+}

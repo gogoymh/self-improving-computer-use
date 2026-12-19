@@ -5,8 +5,29 @@ import json
 import subprocess
 from pathlib import Path
 
-from run_bbox_repair import OUTPUT as o
+from check_bbox_repair import dev_truth, verify_predictions
+from run_bbox_repair import OUTPUT as o, PROJECT, digest
 from bbox_repair_paths import seal
+
+
+def evaluate(path):
+    binary = PROJECT / "target/release/examples/bbox_standalone"
+    weights = path / "model.safetensors"
+    state = json.loads((path / "state.json").read_bytes())
+    if state["weights"] != digest(weights):
+        raise ValueError("Checkpoint fingerprint differs from its training state")
+    predictions = path / "development-boxes.jsonl"
+    if not predictions.exists():
+        subprocess.run(
+            [binary, "--checkpoint", weights, "--inputs", o / "dev-inputs.jsonl",
+             "--output", predictions, "--device", state["config"]["device"]],
+            check=True,
+        )
+    result = dict(
+        score=verify_predictions(predictions, dev_truth(), state["weights"]),
+        predictions=digest(predictions), weights=state["weights"], predictor=digest(binary),
+    )
+    seal(path / "development.json", (json.dumps(result, sort_keys=True) + "\n").encode())
 
 
 def run(resume):
@@ -69,6 +90,7 @@ def run(resume):
                 print(f"Training {cursor} to {target}", flush=True)
                 with (directory / f"{target}.log").open("a") as log:
                     subprocess.run(command, stdout=log, stderr=log, check=True)
+            evaluate(path)
             resume, cursor = path, target
         print(f"Epoch {epoch} training complete", flush=True)
 

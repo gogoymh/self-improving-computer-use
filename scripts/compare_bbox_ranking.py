@@ -7,7 +7,7 @@ from run_bbox_repair import CACHE, OUTPUT, PUBLIC, REPORT, digest, rows, score
 
 
 def compare():
-    binary = OUTPUT / "grouped-target/release/examples/bbox_standalone"
+    binary = OUTPUT / "ranking-bin/bbox_standalone"
     checkpoints = {"frozen-C-87": CACHE / "runs/C-87/10000/model.safetensors"}
     for seed in (17, 42, 87):
         checkpoints[f"anchor-C-{seed}-epoch1"] = (

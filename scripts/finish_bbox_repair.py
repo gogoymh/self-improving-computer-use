@@ -32,7 +32,7 @@ def ranking_choice(winner, generate=False):
     """Compare the two fixed rankings at the same selected epoch across all seeds."""
     if not winner.name.startswith("anchor-"):
         return DETECT, []
-    grouped = OUTPUT / "grouped-target/release/examples/bbox_standalone"
+    grouped = OUTPUT / "ranking-bin/bbox_standalone"
     epoch = winner.name.split("-")[-1]
     results = []
     truth = dev_truth()
@@ -258,7 +258,7 @@ def render():
         "",
         "The 50 extension screens include desktop icons, desktop applications and long web pages. Six previously unused native OmniAct desktop screenshots survived historical overlap checks. A single holdout miss moves Recall@48 by 16.7 percentage points. The original 1,664-screen test already had recorded predictions and was excluded. Partial annotations support target recall and center coverage.",
         "",
-        "Reproduce the original matching and stage counts with `python3 scripts/replay_bbox_baseline.py --traces`. Rebuild the old detector with `sh scripts/build_bbox_baseline.sh`. Use `python3 scripts/prepare_bbox_repair.py` and `python3 scripts/prepare_bbox_repair_splits.py` before training. Build the primary study training and inference binaries with `sh scripts/build_bbox_study.sh`. Build the later ranking experiment with `CARGO_TARGET_DIR=$PWD/data/cache/wcd95/grouped-target cargo build --locked --release -p sicu-cli --features metal --example bbox_standalone` and measure it with `python3 scripts/compare_bbox_ranking.py`. Run `python3 scripts/run_bbox_repair.py wide` and `python3 scripts/run_bbox_repair.py anchor`. Freeze the representative checkpoint with `python3 scripts/finish_bbox_repair.py lock` before `python3 scripts/finish_bbox_repair.py measure`. Recount the saved records with `python3 scripts/check_bbox_repair.py evaluation`.",
+        "Reproduce the original matching and stage counts with `python3 scripts/replay_bbox_baseline.py --traces`. Rebuild the old detector with `sh scripts/build_bbox_baseline.sh`. Use `python3 scripts/prepare_bbox_repair.py` and `python3 scripts/prepare_bbox_repair_splits.py` before training. Build the primary study training and inference binaries with `sh scripts/build_bbox_study.sh`. Build the later ranking experiment with `CARGO_TARGET_DIR=$PWD/data/cache/wcd95/grouped-target cargo build --locked --release -p sicu-cli --features metal --example bbox_standalone` and archive that binary as `data/cache/wcd95/ranking-bin/bbox_standalone` before measuring it with `python3 scripts/compare_bbox_ranking.py`. Run `python3 scripts/run_bbox_repair.py wide` and `python3 scripts/run_bbox_repair.py anchor`. Freeze the representative checkpoint with `python3 scripts/finish_bbox_repair.py lock` before `python3 scripts/finish_bbox_repair.py measure`. Recount the saved records with `python3 scripts/check_bbox_repair.py evaluation`.",
         "",
     ]
     content += [

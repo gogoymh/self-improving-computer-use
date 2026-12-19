@@ -216,7 +216,7 @@ def verify_controls(truth):
         runtime["cli_sha256"] == digest(CLI)
         and runtime["predictor_sha256"] == digest(DETECT)
         and runtime["grouped_sha256"]
-        == digest(OUTPUT / "grouped-target/release/examples/bbox_standalone")
+        == digest(OUTPUT / "ranking-bin/bbox_standalone")
         and runtime["cargo_lock"] == digest(PROJECT / "Cargo.lock"),
         "experiment binary or dependency fingerprint differs",
     )
@@ -339,7 +339,7 @@ def verify_controls(truth):
             result["weights"] == weight
             and result["predictions"] == digest(path)
             and result["predictor"]
-            == digest(OUTPUT / "grouped-target/release/examples/bbox_standalone")
+            == digest(OUTPUT / "ranking-bin/bbox_standalone")
             and result["before_recall48"] == before
             and result["after"] == verify_predictions(path, truth, weight),
             "source quota comparison differs",
