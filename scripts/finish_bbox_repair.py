@@ -271,6 +271,23 @@ def render():
     content.append(
         f"Training used {runtime['host']} with {runtime['ram_bytes'] / 2**30:g} GiB unified memory, macOS {runtime['system']}, {runtime['rust']} and {runtime['device']}. The private study binaries and the compiler, Cargo lock and predictor fingerprints are listed in `reports/wcd95/runtime.json`."
     )
+    content.extend(["", runtime["reproduction_note"], ""])
+    from collections import Counter
+
+    ext = rows(PUBLIC / "extension-truth.jsonl")
+    counts = Counter(r["source"] for r in ext)
+    content.append(
+        "Extension sources: "
+        + ", ".join(f"{k} ({n} screens)" for k, n in sorted(counts.items()))
+        + f". Widths span {min(r['width'] for r in ext)}–{max(r['width'] for r in ext)} pixels and heights span {min(r['height'] for r in ext)}–{max(r['height'] for r in ext)} pixels."
+    )
+    content.extend(
+        [
+            "",
+            "Reproduce the control checkpoints with `python3 scripts/bbox_repair_controls.py`, `python3 scripts/bbox_repair_overfit.py`, `python3 scripts/bbox_repair_supervision.py` and `python3 scripts/bbox_repair_capacity.py`. Recount with `python3 scripts/audit_bbox_transforms.py`, `python3 scripts/audit_bbox_repair.py`, `python3 scripts/audit_bbox_checkpoint.py` and `python3 scripts/audit_bbox_proposal_sources.py`. Replay the historical three-seed comparator with `python3 scripts/replay_bbox_conditions.py`. Each primary training command is archived beside its checkpoint as `<run>-command.json`.",
+            "",
+        ]
+    )
     overfit = json.loads((PUBLIC / "overfit.json").read_bytes())
     for name, result in overfit.items():
         matched = round(result["recall48"] * result["labels"])

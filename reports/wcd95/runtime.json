@@ -7,9 +7,11 @@
   "host": "Apple M5 Max",
   "machine": "arm64",
   "predictor_sha256": "2af58c1cebab47f2334721474dffb23d14973b59f263afbb348665dfe00498e6",
-  "primary_training_source": "7d1bc04",
+  "primary_rebuild_revision": "1019202",
+  "primary_source_base": "7d1bc04",
   "ram_bytes": 38654705664,
   "ranking_source": "1c40e80",
+  "reproduction_note": "The captured study executables include uncommitted changes between these revisions. Use the archived binaries for exact historical execution. The later revision also contains the dense crop fallback for unreachable targets.",
   "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
   "system": "26.7.3"
 }

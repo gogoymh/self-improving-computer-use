@@ -5,7 +5,7 @@ import statistics
 import subprocess
 
 from replay_bbox_baseline import iou
-from run_bbox_repair import DETECT, OUTPUT, PUBLIC, digest, rows
+from run_bbox_repair import CLI, DETECT, OUTPUT, PUBLIC, digest, rows
 
 
 def audit(replay=False):
@@ -68,6 +68,35 @@ def audit(replay=False):
 
 
 if __name__ == "__main__":
+    for rate in (0.0003, 0.001):
+        path = OUTPUT / f"wide-pilot-{rate}"
+        if not path.exists():
+            subprocess.run(
+                [
+                    CLI,
+                    "screen_bbox",
+                    "experiment-train",
+                    "--wide",
+                    "--device",
+                    "auto",
+                    "--seed",
+                    "42",
+                    "--threads",
+                    "18",
+                    "--accumulation",
+                    "8",
+                    "--exposures",
+                    "128",
+                    "--no-augmentation",
+                    "--learning-rate",
+                    str(rate),
+                    "--dataset",
+                    OUTPUT / "pilot-data.json",
+                    "--output",
+                    path,
+                ],
+                check=True,
+            )
     (PUBLIC / "overfit.json").write_text(
         json.dumps(audit(replay=True), sort_keys=True, indent=2) + "\n"
     )

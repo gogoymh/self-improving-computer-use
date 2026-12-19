@@ -3,7 +3,7 @@
 import json
 from collections import Counter, defaultdict
 
-from run_bbox_repair import OUTPUT, PUBLIC, rows
+from run_bbox_repair import OUTPUT, PUBLIC, rows, train
 
 
 def summary(path, dataset):
@@ -62,6 +62,16 @@ def measure():
 
 
 if __name__ == "__main__":
+    train(
+        "anchor-paired-supervision",
+        OUTPUT / "C.json",
+        "anchor",
+        87,
+        0.0003,
+        2000,
+        10000,
+        extra=["--no-augmentation"],
+    )
     (PUBLIC / "supervision.json").write_text(
         json.dumps(measure(), sort_keys=True, indent=2) + "\n"
     )
