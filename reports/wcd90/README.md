@@ -1,6 +1,17 @@
 # WCD-90 detector experiment
 
-The independent final comparison is pending. The historical replay and the engineering pilot below have different denominators from the planned English-web test.
+The experiment closed after detector training at the user's request. The independent 2B comparison stopped before scoring or publication. The historical replay and the engineering pilot below have different denominators from the planned English-web test.
+
+## Trained detector
+
+Development selection chose condition B, seed 87 (122/300 development clicks). The terminal checkpoint is `~/Preconquer/archive/wcd90-sources/runs/B-87/10000/model.safetensors`, SHA-256 `5ad6f7e5e072245330f106c1c6158a61b5950c2e7cdef5e5c4ec26617dbb56d9`. Its optimizer and resume metadata are in the same directory. The CPU standalone prediction reproduced the checkpoint fingerprint and returned 48 candidates from the pilot screen.
+
+```sh
+cache="$HOME/Preconquer/archive/wcd90-sources"
+target/release/sicu --threads 4 screen_bbox predict --device cpu --budget 48 --checkpoint "$cache/runs/B-87/10000/model.safetensors" --image "$cache/pilot/002ec83eabaf49ddb8e7b6f270c1d6ecdf3653e2abfb068f55dd5ac2eca96518.png"
+```
+
+All 15 primary checkpoint directories are retained under `$cache/runs`. Interrupted test outputs are private under `$cache/runs/closed-rows` and `$cache/interrupted-final`. No test endpoint or adoption decision was produced.
 
 ## Historical replay
 
