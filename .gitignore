@@ -6,6 +6,8 @@
 *.safetensors
 !tests/**/*.safetensors
 data/cache/
+# Private WCD-90 source images, annotations and training checkpoints
+/data/cache/wcd90-sources/
 data/benchmarks/
 data/benchmarks_v2/
 artifacts/**/model.safetensors

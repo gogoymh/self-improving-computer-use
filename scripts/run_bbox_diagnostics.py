@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import uuid
 
+from wcd90_paths import recorded_path
 from bbox_development import predict, rows, lines
 from check_bbox_diagnostics import trace_counts
 from collections import Counter
@@ -24,6 +25,8 @@ def main(cache, report, paddle_python, paddle_dir):
         or sha(report / "dev-truth.jsonl") != lock["truth_sha256"]
     ):
         raise ValueError("development inputs changed")
+    for row in inputs:
+        row["image"] = str(recorded_path(row["image"]))
     detector = Path("artifacts/screen-bbox-v1/model.safetensors")
     modes = [
         ("initial", "bbox", Path("target/wcd87/initial.safetensors")),

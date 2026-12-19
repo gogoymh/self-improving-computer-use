@@ -3,10 +3,12 @@
 import gzip
 import json
 from pathlib import Path
+
 import math
 import re
 from collections import defaultdict
 
+from wcd90_paths import recorded_path
 from bbox_frozen import checked_bytes
 
 
@@ -90,7 +92,7 @@ def verify_data(report):
             or index.matches(row["aspect"], int(row["dhash"], 16))
         ):
             raise ValueError("historical overlap")
-    archive = Path(lock["archive"]).expanduser()
+    archive = recorded_path(lock["archive"])
     from run_bbox_blind import sha
 
     from freeze_bbox_data import power_for

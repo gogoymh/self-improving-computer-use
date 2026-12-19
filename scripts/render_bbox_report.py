@@ -1,8 +1,8 @@
 """Render stage, power, training and latency tables from sealed experiment rows."""
 
 import json
-from pathlib import Path
 
+from wcd90_paths import recorded_path
 from bbox_frozen import ROOT, checked_bytes, indexed, read_closed
 from bbox_metrics import score
 from render_bbox_cards import LABELS
@@ -74,7 +74,7 @@ def render(report):
     for arm, seed in zip("ABCDE", runs["representatives"]):
         run = next(r for r in runs["runs"] if r["condition"] == arm and r["seed"] == seed)
         checkpoint = run["segments"][-1]
-        path = Path(runs["archive"]) / checkpoint["path"] / "state.json"
+        path = recorded_path(runs["archive"]) / checkpoint["path"] / "state.json"
         state = json.loads(checked_bytes(path, checkpoint["state_sha256"]))
         lines.append(f"| `{checkpoint['path']}` | `{state['weights']}` | `{state['optimizer']}` | "
                      f"`{checkpoint['state_sha256']}` |")

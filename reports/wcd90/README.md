@@ -1,13 +1,16 @@
 # WCD-90 detector experiment
 
+The main checkout stores the private dataset at `data/cache/wcd90-sources/`. The integration worktree links to the same directory. Condition C annotations are in `training/C.json` under that directory. From the project root, run `python3 scripts/check_wcd90_storage.py verify` to check the training images, annotations and terminal checkpoints against the frozen receipts.
+
+
 The experiment closed after detector training at the user's request. The independent 2B comparison stopped before scoring or publication. The historical replay and the engineering pilot below have different denominators from the planned English-web test.
 
 ## Trained detector
 
-Development selection chose condition B, seed 87 (122/300 development clicks). The terminal checkpoint is `~/Preconquer/archive/wcd90-sources/runs/B-87/10000/model.safetensors`, SHA-256 `5ad6f7e5e072245330f106c1c6158a61b5950c2e7cdef5e5c4ec26617dbb56d9`. Its optimizer and resume metadata are in the same directory. The CPU standalone prediction reproduced the checkpoint fingerprint and returned 48 candidates from the pilot screen.
+Development selection chose condition B, seed 87 (122/300 development clicks). The terminal checkpoint is `data/cache/wcd90-sources/runs/B-87/10000/model.safetensors`, SHA-256 `5ad6f7e5e072245330f106c1c6158a61b5950c2e7cdef5e5c4ec26617dbb56d9`. Its optimizer and resume metadata are in the same directory. The CPU standalone prediction reproduced the checkpoint fingerprint and returned 48 candidates from the pilot screen.
 
 ```sh
-cache="$HOME/Preconquer/archive/wcd90-sources"
+cache="data/cache/wcd90-sources"
 target/release/sicu --threads 4 screen_bbox predict --device cpu --budget 48 --checkpoint "$cache/runs/B-87/10000/model.safetensors" --image "$cache/pilot/002ec83eabaf49ddb8e7b6f270c1d6ecdf3653e2abfb068f55dd5ac2eca96518.png"
 ```
 
@@ -36,7 +39,7 @@ The first pinned ScreenParse shard contains 1,000 decoded image headers and 17,7
 All runs used F32, seed 17, four CPU threads, a 192-pixel letterbox, an effective batch of one and learning rate 0.0003. Fifteen screens had no usable positive center at stride four. Both the first convolution and output head changed. The resumed CPU run reproduced the continuous run's parameter bytes, optimizer bytes, sample order and reloaded prediction. The archive also contains a separately reloaded Metal prediction. Cross-target Cargo checks for Linux GNU and Windows GNU ran on macOS.
 
 ```sh
-cache="$HOME/Preconquer/archive/wcd90-sources"
+cache="data/cache/wcd90-sources"
 python3 scripts/check_bbox_experiment.py pilot
 cargo test --locked -p sicu-engine --test dense_bbox
 cargo test --locked -p sicu-cli --test bbox_training --test bbox_pipeline --test screen_bbox
@@ -78,7 +81,7 @@ The repeated 512-screen pilot recorded RSS on every exposure. At exposures 128 a
 To reconstruct the cohorts and run the original review decisions on the pinned source files:
 
 ```sh
-cache="$HOME/Preconquer/archive/wcd90-sources"
+cache="data/cache/wcd90-sources"
 python3 scripts/fetch_bbox_shards.py "$cache" --count 12
 python3 scripts/fetch_bbox_evaluation.py "$cache" --workers 12
 uv run --no-project --with pillow --with pyarrow python scripts/prepare_bbox_history.py "$cache"

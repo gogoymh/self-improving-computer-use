@@ -3,8 +3,8 @@
 import json
 import math
 import subprocess
-from pathlib import Path
 
+from wcd90_paths import recorded_path
 from bbox_frozen import checked_bytes, indexed
 from run_bbox_blind import atomic_new, sha
 
@@ -44,7 +44,8 @@ def evaluate(cache, report, binary, model, dest):
     if not output.exists():
         rows = []
         for key, item in inputs.items():
-            checked_bytes(Path(item["image"]), lock["pixels"][key])
+            image = recorded_path(item["image"])
+            checked_bytes(image, lock["pixels"][key])
             data = subprocess.check_output(
                 [
                     str(binary),
@@ -55,7 +56,7 @@ def evaluate(cache, report, binary, model, dest):
                     "--checkpoint",
                     str(model),
                     "--image",
-                    item["image"],
+                    image,
                     "--budget",
                     "48",
                     "--device",
