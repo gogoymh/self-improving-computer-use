@@ -69,6 +69,8 @@ pub struct ScreenLoss {
     pub total: Tensor,
     pub classification: f32,
     pub regression: f32,
+    pub label_indices: Vec<usize>,
+    pub label_outcomes: Vec<String>,
     pub positives: usize,
     pub background: usize,
 }

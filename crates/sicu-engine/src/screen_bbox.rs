@@ -352,21 +352,37 @@ impl ScreenBbox {
             ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
             let mut boxes: Vec<(Rect, usize)> = Vec::new();
             let mut found = Vec::new();
-            for (corrected, confidence, id) in ranked {
+            let mut coverage = [0usize; 48];
+            let stratum = |rect: Rect| {
+                let center = rect.center();
+                let tile =
+                    ((center.y * 4.) as usize).min(3) * 4 + ((center.x * 4.) as usize).min(3);
+                let area = rect.width() * rect.height();
+                tile + 16 * usize::from(area >= 0.003) + 16 * usize::from(area >= 0.04)
+            };
+            while !ranked.is_empty() {
+                let priority = |(rect, score, id): &(Rect, f32, usize)| {
+                    let quality = 0.9 + 0.1 * anchors[*id].iou(*rect);
+                    score * quality / (1. + 0.04 * coverage[stratum(*rect)] as f32)
+                };
+                let next = ranked
+                    .iter()
+                    .enumerate()
+                    .max_by(|(_, a), (_, b)| {
+                        priority(a)
+                            .total_cmp(&priority(b))
+                            .then_with(|| b.2.cmp(&a.2))
+                    })
+                    .unwrap()
+                    .0;
+                let (corrected, confidence, id) = ranked.swap_remove(next);
                 let rounded = [corrected.x1, corrected.y1, corrected.x2, corrected.y2]
                     .map(|v| (v * 1000.).round());
                 let bbox = bbox_from_1000(rounded).ok();
-                let suppressed_by = bbox.and_then(|rect| {
-                    boxes
-                        .iter()
-                        .find(|(b, _)| {
-                            let a = rect.center();
-                            let other = b.center();
-                            b.iou(rect) > 0.55
-                                || ((a.x - other.x).abs() < 0.004 && (a.y - other.y).abs() < 0.004)
-                        })
-                        .map(|(_, id)| *id)
-                });
+                let suppressed_by = boxes
+                    .iter()
+                    .find(|(other, _)| other.iou(corrected) > 0.55)
+                    .map(|(_, id)| *id);
                 if let Some(rows) = trace.as_mut() {
                     rows.push(CandidateTrace {
                         anchor_id: id,
@@ -378,11 +394,14 @@ impl ScreenBbox {
                         suppressed_by,
                     });
                 }
-                let Some(bbox) = bbox else { continue };
+                if bbox.is_none() {
+                    continue;
+                }
                 if suppressed_by.is_some() {
                     continue;
                 }
-                boxes.push((bbox, id));
+                coverage[stratum(corrected)] += 1;
+                boxes.push((corrected, id));
                 found.push(Detection {
                     bbox: rounded,
                     confidence,
@@ -601,6 +620,7 @@ struct Supervision {
     deltas: Vec<f32>,
     mask: Vec<f32>,
     positives: usize,
+    label_indices: Vec<usize>,
 }
 
 impl Supervision {
@@ -626,16 +646,35 @@ impl Supervision {
             deltas: Vec::new(),
             mask: Vec::new(),
             positives: 0,
+            label_indices: vec![],
         };
+        let mut used = vec![false; labels.len()];
+        // Reviewed background rectangles can supervise a patch even without a contour.
+        let mut anchors = anchors;
+        for &region in &background {
+            if !anchors.contains(&region) {
+                anchors.insert(0, region);
+            }
+        }
         for anchor in anchors {
             if ignored.iter().any(|&r| anchor.iou(r) > 0.) {
                 continue;
             }
             let best = labels
                 .iter()
-                .map(|&label| (anchor.iou(label), label))
+                .enumerate()
+                .map(|(index, &label)| (anchor.iou(label), index))
                 .max_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((iou, label)) = best.filter(|(iou, _)| *iou >= MIN_MATCH) {
+            if let Some((iou, index)) = best.filter(|(iou, index)| {
+                let offsets = encode(anchor, labels[*index]);
+                *iou >= MIN_MATCH
+                    && offsets
+                        .iter()
+                        .zip([0.75, 0.75, 1.4, 1.4])
+                        .all(|(d, limit)| d.abs() <= limit)
+            }) {
+                used[index] = true;
+                let label = labels[index];
                 result.anchors.push(anchor);
                 result.confidences.push(0.5 + 0.5 * iou);
                 result.deltas.extend(encode(anchor, label));
@@ -646,13 +685,27 @@ impl Supervision {
                     r.x1 <= anchor.x1 && r.y1 <= anchor.y1 && r.x2 >= anchor.x2 && r.y2 >= anchor.y2
                 }))
                 && best.is_none_or(|(iou, _)| iou < 0.05)
-                && (review.is_none() || result.anchors.len() - result.positives < 32)
             {
                 result.anchors.push(anchor);
                 result.confidences.push(0.);
                 result.deltas.extend([0.; 4]);
                 result.mask.push(0.);
             }
+        }
+        for (index, (&label, matched)) in labels.iter().zip(used).enumerate() {
+            if matched {
+                result.label_indices.push(index);
+            }
+            if matched || ignored.iter().any(|&r| label.iou(r) > 0.) {
+                continue;
+            }
+            // Supervised ROI for a missed label. It never enters proposal inference.
+            result.label_indices.push(index);
+            result.anchors.push(label);
+            result.confidences.push(1.);
+            result.deltas.extend([0.; 4]);
+            result.mask.push(1.);
+            result.positives += 1;
         }
         Ok(result)
     }
@@ -663,9 +716,30 @@ impl Supervision {
         let confidence = Tensor::from_slice(&self.confidences, (n, 1), device)?;
         let deltas = Tensor::from_slice(&self.deltas, (n, 4), device)?;
         let mask = Tensor::from_slice(&self.mask, (n, 1), device)?;
-        let score_loss = (sigmoid(&output.narrow(1, 0, 1)?)? - confidence)?
-            .sqr()?
-            .mean_all()?;
+        let squared = (sigmoid(&output.narrow(1, 0, 1)?)? - confidence)?.sqr()?;
+        // Select reviewed false positives by detached current score. Keep both
+        // classes represented even on heavily annotated pages.
+        let mut negatives: Vec<_> = self
+            .mask
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| **v == 0.)
+            .map(|(i, _)| i)
+            .collect();
+        let values = squared.detach().flatten_all()?.to_vec1::<f32>()?;
+        negatives.sort_by(|a, b| values[*b].total_cmp(&values[*a]));
+        negatives.truncate(self.positives.clamp(1, 32));
+        let mut weights: Vec<_> = self
+            .mask
+            .iter()
+            .map(|v| *v / self.positives.max(1) as f32)
+            .collect();
+        for &i in &negatives {
+            weights[i] = 1. / negatives.len() as f32;
+        }
+        let classes = usize::from(self.positives > 0) + usize::from(!negatives.is_empty());
+        let score_loss =
+            ((squared * Tensor::from_vec(weights, (n, 1), device)?)?.sum_all()? / classes as f64)?;
         let error = (output.narrow(1, 1, 4)? - deltas)?.broadcast_mul(&mask)?;
         let box_loss = (error.sqr()?.sum_all()? / (4 * self.positives.max(1)) as f64)?;
         Ok((score_loss, box_loss))
@@ -710,18 +784,44 @@ impl Dataset {
             .get(index)
             .context("invalid training index")?
             .clone();
+        let t = if !row.boxes.is_empty()
+            && row
+                .boxes
+                .iter()
+                .all(|b| !matches!(t.bbox(b.bbox), Some((_, false))))
+        {
+            Transform {
+                zoom: 1.,
+                dx: 0.,
+                dy: 0.,
+                ..t
+            }
+        } else {
+            t
+        };
         let mut image = t.image(row.open_image()?);
         let mut ignore = Vec::new();
-        row.boxes.retain_mut(|label| match t.bbox(label.bbox) {
-            Some((b, false)) => {
-                label.bbox = b;
-                true
+        let mut kept = Vec::new();
+        let mut outcomes = Vec::new();
+        row.boxes.retain_mut(|label| {
+            let index = outcomes.len();
+            match t.bbox(label.bbox) {
+                Some((b, false)) => {
+                    kept.push(index);
+                    outcomes.push("unmatched".to_string());
+                    label.bbox = b;
+                    true
+                }
+                Some((b, true)) => {
+                    outcomes.push("clipped".into());
+                    ignore.push(b);
+                    false
+                }
+                None => {
+                    outcomes.push("outside".into());
+                    false
+                }
             }
-            Some((b, true)) => {
-                ignore.push(b);
-                false
-            }
-            None => false,
         });
         if row.review.is_none() && (t.zoom != 1. || t.dx != 0. || t.dy != 0.) {
             let background = if row.coverage == Coverage::Exhaustive {
@@ -754,7 +854,7 @@ impl Dataset {
                 .chain(ignore)
                 .collect();
         }
-        match model {
+        let mut result = match model {
             DetectorTrainer::Dense(m) => {
                 row.dense_loss(&image, m, t.resolution.unwrap_or(192) as usize)
             }
@@ -764,7 +864,15 @@ impl Dataset {
                 }
                 row.anchor_loss(&image, model, propose)
             }
+        }?;
+        if let Some(loss) = &mut result {
+            for index in &mut loss.label_indices {
+                *index = kept[*index];
+                outcomes[*index] = "loss".into();
+            }
+            loss.label_outcomes = outcomes;
         }
+        Ok(result)
     }
 }
 impl Example {
@@ -809,8 +917,11 @@ impl Example {
             classification: classification.to_scalar::<f32>()?,
             regression: regression.to_scalar::<f32>()?,
             total: (classification + regression)?,
+            label_indices: supervision.label_indices,
+            label_outcomes: vec![],
             positives: supervision.positives,
-            background: supervision.anchors.len() - supervision.positives,
+            background: (supervision.anchors.len() - supervision.positives)
+                .min(supervision.positives.clamp(1, 32)),
         }))
     }
 }

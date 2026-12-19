@@ -118,6 +118,10 @@ enum Command {
         training: TrainingOptions,
         #[arg(long)]
         schedule_exposures: Option<usize>,
+        #[arg(long, conflicts_with = "anchor_checkpoint")]
+        wide: bool,
+        #[arg(long, conflicts_with_all=["wide","anchor_checkpoint"])]
+        compact: bool,
         #[arg(long, default_value_t = 0)]
         warmup: usize,
         #[arg(long)]
@@ -147,6 +151,8 @@ enum Command {
     },
     /// Trace every anchor through rounding and suppression on an offline screen.
     Trace {
+        #[arg(long, default_value = "auto")]
+        device: String,
         #[arg(long)]
         checkpoint: PathBuf,
         #[arg(long)]
@@ -304,6 +310,8 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
         }
         Command::DenseTrain {
             training,
+            wide,
+            compact,
             schedule_exposures,
             warmup,
             time_limit_seconds,
@@ -350,8 +358,18 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             if let Some(path) = &anchor_checkpoint {
                 config["initial_anchor_sha256"] = sha256_file(path)?.into();
             }
+            if compact {
+                config["architecture"] = "dense_v2_compact".into();
+            }
+            if wide {
+                config["architecture"] = "dense_v2".into();
+            }
             let model_kind = if anchor_checkpoint.is_some() {
                 "screen-bbox-v1"
+            } else if compact {
+                "dense-bbox-v2-compact"
+            } else if wide {
+                "dense-bbox-v2"
             } else {
                 "dense-bbox-v1"
             };
@@ -458,11 +476,24 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         )
                     }
                 } else {
-                    let model = DetectorTrainer::initialize(
-                        &selected.device,
-                        seed,
-                        anchor_checkpoint.as_deref(),
-                    )?;
+                    let model = if compact {
+                        DetectorTrainer::Dense(sicu_engine::dense_bbox::DenseBBox::compact(
+                            &selected.device,
+                            seed,
+                        )?)
+                    } else if wide {
+                        DetectorTrainer::Dense(sicu_engine::dense_bbox::DenseBBox::with_capacity(
+                            &selected.device,
+                            seed,
+                            true,
+                        )?)
+                    } else {
+                        DetectorTrainer::initialize(
+                            &selected.device,
+                            seed,
+                            anchor_checkpoint.as_deref(),
+                        )?
+                    };
                     let optimizer = model.optimizer()?;
                     (model, optimizer, 0, 0, 0, 0)
                 };
@@ -504,10 +535,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 let index = order[step % data.len()];
                 let now = std::time::Instant::now();
                 let lr = if let Some(total) = schedule_exposures {
-                    if step < warmup {
-                        learning_rate * (step + 1) as f64 / warmup as f64
+                    let total = total.div_ceil(accumulation);
+                    let warmup = warmup.div_ceil(accumulation);
+                    if updates < warmup {
+                        learning_rate * (updates + 1) as f64 / warmup as f64
                     } else {
-                        let phase = (step - warmup) as f64 / (total - warmup) as f64;
+                        let phase = (updates - warmup) as f64 / (total - warmup).max(1) as f64;
                         learning_rate * 0.5 * (1. + (std::f64::consts::PI * phase).cos())
                     }
                 } else {
@@ -529,6 +562,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                             loss.regression,
                             loss.positives,
                             loss.background,
+                            loss.label_outcomes,
                         ))
                     } else {
                         None
@@ -545,16 +579,16 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                     continue;
                 }
                 updates += usize::from(norm.is_some());
-                let value = details.map(|d| d.0);
+                let value = details.as_ref().map(|d| d.0);
                 let measurement = value.zip(norm);
                 cursor = step + 1;
                 let rss = sicu_core::current_rss_bytes();
                 writeln!(
                     log,
                     "{}",
-                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.map(|d|d.1),"regression":details.map(|d|d.2),
-                    "positives":details.map_or(0,|d|d.3),"background":details.map_or(0,|d|d.4),
-                    "skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"peak_rss_bytes":sicu_core::peak_rss_bytes(),"device_allocated_bytes":model.device_bytes(),"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
+                    json!({"exposure":step+1,"index":index,"loss_gradient_norm":measurement,"loss":value,"gradient_norm":norm,"learning_rate":lr,"classification":details.as_ref().map(|d|d.1),"regression":details.as_ref().map(|d|d.2),
+                    "positives":details.as_ref().map_or(0,|d|d.3),"background":details.as_ref().map_or(0,|d|d.4),
+                    "optimizer_steps":updates,"label_outcomes":details.as_ref().map(|d|&d.5),"skip_reason":if details.is_none(){Some("no eligible supervision")}else{None},"rss_bytes":rss,"peak_rss_bytes":sicu_core::peak_rss_bytes(),"device_allocated_bytes":model.device_bytes(),"elapsed_ms":now.elapsed().as_secs_f64()*1000.})
                 )?;
                 ensure!(
                     memory_mib.is_none_or(|m| rss <= m.saturating_mul(1048576)),
@@ -595,8 +629,12 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             std::fs::rename(stage.path(), &output)?;
             println!("{}", state);
         }
-        Command::Trace { checkpoint, image } => {
-            let device = DeviceChoice::Cpu.select()?.device;
+        Command::Trace {
+            checkpoint,
+            image,
+            device,
+        } => {
+            let device = DeviceChoice::from_str_name(&device)?.select()?.device;
             let detector = ScreenBbox::load(&checkpoint, &device)?;
             let frame = open_screenshot(&image)?;
             let anchors = bbox_anchors(&frame);

@@ -57,3 +57,21 @@ fn ocr_confidence_filters_lines_before_matching_the_instruction() {
     assert_eq!(proposals.len(), 1);
     assert_eq!(proposals[0].bbox, words[1].bbox);
 }
+
+#[test]
+fn low_contrast_geometry_covers_nested_card_field_and_edge_icon() {
+    let screen = DynamicImage::new_rgb8(800, 600);
+    let anchors = sicu_mcp::locate::bbox_anchors(&screen);
+    assert!(anchors.len() <= 276);
+    for expected in [
+        Box2::from_pixels(0., 0., 28., 25., 800, 600),
+        Box2::from_pixels(0., 0., 255., 32., 800, 600),
+        Box2::from_pixels(0., 0., 268., 285., 800, 600),
+        Box2::from_pixels(774., 574., 800., 600., 800, 600),
+    ] {
+        assert!(
+            anchors.iter().any(|r| r.iou(expected) > 0.6),
+            "{expected:?}"
+        );
+    }
+}

@@ -194,9 +194,7 @@ def main():
     import shutil
     import sys
 
-    if sys.argv[1:2] == ["reproduce-wcd90"] or (
-        len(sys.argv) == 3 and Path(sys.argv[2], "plan.json").is_file()
-    ):
+    if sys.argv[1:2] == ["reproduce-wcd90"]:
         parser = argparse.ArgumentParser(description="Replay the frozen WCD-90 conditions")
         parser.add_argument("cache", type=Path)
         parser.add_argument("report", type=Path)

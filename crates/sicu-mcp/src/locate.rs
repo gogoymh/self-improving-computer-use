@@ -210,7 +210,10 @@ impl BboxDetector {
         let device = choice.select()?.device;
         // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
         let header = sicu_engine::tensor_file::TensorFile::open(path)?;
-        let model = if header.contains("dense_v1.stride4") {
+        let model = if header.contains("dense_v1.stride4")
+            || header.contains("dense_v2.stride4")
+            || header.contains("dense_v2_compact.stride4")
+        {
             DetectorModel::Dense(sicu_engine::dense_bbox::DenseBBox::load(path, &device)?)
         } else {
             DetectorModel::Anchor(ScreenBbox::load(path, &device)?)

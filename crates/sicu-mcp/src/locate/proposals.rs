@@ -83,6 +83,25 @@ pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
             anchors.push(bbox);
         }
     }
+    // Bound contour work and reserve space for regions with little or no edge contrast.
+    anchors.truncate(192);
+    let aspect = image.width() as f32 / image.height().max(1) as f32;
+    for (cols, rows, width, height) in [
+        (4, 3, 0.34, 0.48),
+        (4, 6, 0.32, 0.055),
+        (8, 6, 0.04 / aspect, 0.04),
+    ] {
+        for y in 0..rows {
+            for x in 0..cols {
+                let left = (1. - width) * x as f32 / (cols - 1) as f32;
+                let top = (1. - height) * y as f32 / (rows - 1) as f32;
+                let rect = Rect::new(left, top, left + width, top + height);
+                if !anchors.iter().any(|other| other.iou(rect) > 0.85) {
+                    anchors.push(rect);
+                }
+            }
+        }
+    }
     anchors
 }
 
