@@ -5,8 +5,8 @@ import json
 import math
 import struct
 from collections import Counter, defaultdict
-from pathlib import Path
 
+from wcd90_paths import recorded_path
 from bbox_metrics import score
 from bbox_frozen import checked_bytes, indexed
 from check_bbox_diagnostics import center_hit
@@ -15,7 +15,7 @@ from check_wcd87 import iou
 
 def recount(report):
     lock = json.loads((report / "diagnostics-lock.json").read_bytes())
-    root = Path(lock["archive"]).expanduser() / "diagnostics"
+    root = recorded_path(lock["archive"]) / "diagnostics"
     truth = indexed(checked_bytes(report / "dev-truth.jsonl", lock["truth_sha256"]))
     models = {
         arm: indexed(checked_bytes(root / arm / "predictions.jsonl", digest))

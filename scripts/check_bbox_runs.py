@@ -5,8 +5,8 @@ import json
 import math
 import re
 import struct
-from pathlib import Path
 
+from wcd90_paths import recorded_path
 from bbox_frozen import checked_bytes
 
 
@@ -113,7 +113,7 @@ def monitored_samples(rows):
 
 def verify_pilot(report):
     receipt = read(report / "pilot.json")
-    root = Path(receipt["archive"]).expanduser()
+    root = recorded_path(receipt["archive"])
     config = receipt["config"]
     dataset = json.loads(checked_bytes(root / "pilot/dataset.json", config["dataset"]))
     require(len(dataset["images"]) == 512, "pilot must contain 512 screens")
@@ -251,7 +251,7 @@ def choose_representatives(runs):
 
 def verify_training(report):
     receipt = read(report / "training.json")
-    root = Path(receipt["archive"]).expanduser()
+    root = recorded_path(receipt["archive"])
     runs = []
     total = 0
     checked_bytes(root / receipt["binary_path"], receipt["binary_sha256"])

@@ -6,6 +6,8 @@ import math
 import re
 from pathlib import Path
 
+from wcd90_paths import recorded_path
+
 from bbox_paired import compare
 
 
@@ -48,7 +50,7 @@ def verify_inference_inputs(root):
 
     lock = json.loads((root / "test-lock.json").read_bytes())
     data = json.loads((root / "data-lock.json").read_bytes())
-    cache = Path(data["archive"]).expanduser()
+    cache = recorded_path(data["archive"])
     checked_bytes(root / "plan.json", lock["plan_sha256"])
     training = json.loads(checked_bytes(root / "training.json", lock["training_sha256"]))
     if training["winner"] != lock["winner"]:
@@ -58,8 +60,10 @@ def verify_inference_inputs(root):
     checkpoint = json.loads(checked_bytes(cache / state["path"] / "state.json", state["state_sha256"]))
     if checkpoint["weights"] != lock["arms"]["selected_detector"]["sha256"]:
         raise ValueError("test did not use the selected final checkpoint")
+    from wcd90_paths import verify_frozen_script
+
     for name, digest in {**lock["scorer_hashes"], **lock["extraction_sha256"]}.items():
-        checked_bytes(root.parents[1] / "scripts" / name, digest)
+        verify_frozen_script(root.parents[1] / "scripts" / name, digest, lock["git_head"])
     reserve = indexed(checked_bytes(cache / "test-pool-private.jsonl", data["reserve_sha256"]))
     power = power_for(cache, root, root / run["development_path"])
     if lock["power"] != power or lock["powered"] != power["powered"]:
@@ -97,10 +101,10 @@ def read_closed(root):
     from run_bbox_blind import sha
 
     for path, expected in [
-        (Path(lock["binary"]), lock["binary_sha256"]),
-        *((Path(lock["selector_dir"]) / n, v) for n, v in lock["selector_files"].items()),
+        (recorded_path(lock["binary"]), lock["binary_sha256"]),
+        *((recorded_path(lock["selector_dir"]) / n, v) for n, v in lock["selector_files"].items()),
         *(
-            (Path(arm["checkpoint"]), arm["sha256"])
+            (recorded_path(arm["checkpoint"]), arm["sha256"])
             for arm in lock["arms"].values()
             if arm["source"] == "bbox"
         ),

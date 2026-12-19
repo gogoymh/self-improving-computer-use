@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import shutil
 
+from wcd90_paths import recorded_path
 from bbox_frozen import checked_bytes, indexed
 from bbox_metrics import score
 from run_bbox_blind import atomic_new, png_size, sha
@@ -131,16 +132,17 @@ def predict(cache, report, source, detector, dest):
     lock = json.loads((report / "development-lock.json").read_bytes())
     if measurement_environment() != lock["environment"]:
         raise ValueError("development measurement environment changed")
-    if sha(Path(lock["binary"])) != lock["binary_sha256"]:
+    if sha(recorded_path(lock["binary"])) != lock["binary_sha256"]:
         raise ValueError("development binary changed")
     for name, expected in lock["selector_files"].items():
-        if sha(Path(lock["selector_dir"]) / name) != expected:
+        if sha(recorded_path(lock["selector_dir"]) / name) != expected:
             raise ValueError("development selector changed")
     inputs = indexed(checked_bytes(cache / "development-inputs.jsonl", lock["inputs_sha256"]))
     truth = indexed(checked_bytes(report / "dev-truth.jsonl", lock["truth_sha256"]))
     for key, row in inputs.items():
+        row["image"] = str(recorded_path(row["image"]))
         checked_bytes(Path(row["image"]), lock["pixels"][key])
-    command = [lock["binary"], "--source", source, "--model", lock["selector_dir"]]
+    command = [recorded_path(lock["binary"]), "--source", source, "--model", recorded_path(lock["selector_dir"])]
     fingerprint = None
     if detector:
         fingerprint = sha(detector)
@@ -158,7 +160,7 @@ def predict(cache, report, source, detector, dest):
     missing = [r for key, r in inputs.items() if not (closed / (key + ".json")).exists()]
     if missing:
         path = dest / "remaining.jsonl"
-        warmup = lock["warmup"]
+        warmup = dict(lock["warmup"], image=str(recorded_path(lock["warmup"]["image"])))
         checked_bytes(Path(warmup["image"]), lock["warmup_sha256"])
         path.write_bytes(lines([warmup, *missing]))
         with subprocess.Popen(
