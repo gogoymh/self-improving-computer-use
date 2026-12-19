@@ -1,0 +1,25 @@
+{
+  "anchor-C-17-epoch1": {
+    "clipped": 1990,
+    "ignored_overlap": 270,
+    "loss_ids": 13253,
+    "outside": 2363,
+    "reverted_screens": 261,
+    "screens": 2000,
+    "visible": 13253
+  },
+  "anchor-paired-supervision": {
+    "loss_ids": 17876,
+    "screens": 2000,
+    "visible": 17876
+  },
+  "wide-D-42-epoch1": {
+    "clipped": 10552,
+    "ignored_overlap": 1315,
+    "loss_ids": 67809,
+    "outside": 11154,
+    "reverted_screens": 1133,
+    "screens": 10000,
+    "visible": 67809
+  }
+}

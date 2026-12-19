@@ -1,0 +1,10 @@
+{
+  "reports/wcd95/protocol.json": "5a4d9d3821573b4d4632588aab18df5a52f343d3d7b9ac8a11341466d86a6d82",
+  "reports/wcd95/extension-truth.jsonl": "522678e42d5e307576f055f73dc587a93b47e10866cfc73ef6806d295ce082cc",
+  "reports/wcd95/holdout-truth.jsonl": "e58ed2e8985a4edc002ad75170623d79e9293985378b94e5a80b2943a9d7189b",
+  "reports/wcd95/background-review.json": "fda7b89dba278064593f0156c2a5d4ad2e43f902638af62bf01ee79b310ee1c9",
+  "reports/wcd95/extension-review.json": "fabb9efae7029e3b7dca0ef1d744ff3d7524f6021052c30363e66ea83cba0ec9",
+  "reports/wcd90/dev-truth.jsonl": "55e6b1ff41b96af85ae781729063aa20dce19c863c185352832d6e6742c886f8",
+  "reports/wcd90/test-identities.jsonl": "03ae2368774bfeb04ce7a1ac8eb1fb14b2fbd4ebed4bedc95eb99fd4acbdd707",
+  "reports/wcd90/train-identities.jsonl": "6911e529db067af23387dde2a6166308adc44f4e92370fe81b990455cbcd5f6a"
+}

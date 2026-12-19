@@ -1,0 +1,182 @@
+[
+  {
+    "source": "C",
+    "id": 0,
+    "annotation": 0,
+    "bbox": [
+      0.1546875,
+      0.4203703703703704,
+      0.5453125,
+      0.5722222222222222
+    ],
+    "observation": "Partly occluded by a language modal; the source button extends into dimmed content."
+  },
+  {
+    "source": "C",
+    "id": 1,
+    "annotation": 0,
+    "bbox": [
+      0.23854166666666665,
+      0.6777777777777778,
+      0.3442708333333333,
+      0.7351851851851852
+    ],
+    "observation": "Full yellow READ MORE button including fill."
+  },
+  {
+    "source": "C",
+    "id": 2,
+    "annotation": 0,
+    "bbox": [
+      0.04758418740849195,
+      0.7942708333333334,
+      0.06076134699853587,
+      0.8151041666666666
+    ],
+    "observation": "Small four-point utility icon, not the surrounding hero."
+  },
+  {
+    "source": "C",
+    "id": 3,
+    "annotation": 0,
+    "bbox": [
+      0.015625,
+      0.19270833333333334,
+      0.0390625,
+      0.22395833333333334
+    ],
+    "observation": "Circular menu icon with its background."
+  },
+  {
+    "source": "C",
+    "id": 4,
+    "annotation": 0,
+    "bbox": [
+      0.19270833333333334,
+      0.95,
+      0.20572916666666666,
+      0.9731481481481482
+    ],
+    "observation": "Low-contrast previous-arrow control."
+  },
+  {
+    "source": "C",
+    "id": 5,
+    "annotation": 0,
+    "bbox": [
+      0.014583333333333334,
+      0.9344444444444444,
+      0.03819444444444444,
+      0.9722222222222222
+    ],
+    "observation": "Circular cookie settings icon."
+  },
+  {
+    "source": "dev",
+    "id": "03e324f8405a56b21b279d67",
+    "annotation": "target",
+    "bbox": [
+      0.2705078125,
+      0.13411458333333334,
+      0.4208984375,
+      0.18880208333333334
+    ],
+    "observation": "Whole Accept all control including its outline."
+  },
+  {
+    "source": "dev",
+    "id": "006b1560e9c7d3c0bbbb827a",
+    "annotation": "target",
+    "bbox": [
+      0.7520833333333333,
+      0.6407407407407407,
+      0.9453125,
+      0.6925925925925925
+    ],
+    "observation": "Full red Buy now button including rounded ends."
+  },
+  {
+    "source": "dev",
+    "id": "0983588da7a7a4bd4cb6fe5d",
+    "annotation": "target",
+    "bbox": [
+      0.21011904761904762,
+      0.02761904761904762,
+      0.25535714285714284,
+      0.049523809523809526
+    ],
+    "observation": "Features navigation text and dropdown indicator."
+  },
+  {
+    "source": "dev",
+    "id": "0ba02077bb3fc001f7c010ab",
+    "annotation": "target",
+    "bbox": [
+      0.8041666666666667,
+      0.862037037037037,
+      0.9020833333333333,
+      0.9027777777777778
+    ],
+    "observation": "Whole outlined cookie confirmation button."
+  },
+  {
+    "source": "dev",
+    "id": "02d0a5a115c8f470d2481ef8",
+    "annotation": "target",
+    "bbox": [
+      0.7451388888888889,
+      0.0,
+      0.8159722222222222,
+      0.06666666666666667
+    ],
+    "observation": "Log in navigation label with padding."
+  },
+  {
+    "source": "dev",
+    "id": "00198a792a4ce5cbe95668b1",
+    "annotation": "target",
+    "bbox": [
+      0.521875,
+      0.0,
+      0.56640625,
+      0.08
+    ],
+    "observation": "About Us navigation label with vertical padding."
+  },
+  {
+    "source": "dev",
+    "id": "42684c98a140c08af846cc68",
+    "annotation": "target",
+    "bbox": [
+      0.575,
+      0.1962962962962963,
+      0.7145833333333333,
+      0.6361111111111111
+    ],
+    "observation": "Product tile includes image and text/price underneath; card-level target."
+  },
+  {
+    "source": "dev",
+    "id": "39e148a865f4fd47818cda30",
+    "annotation": "target",
+    "bbox": [
+      0.6552083333333333,
+      0.45,
+      0.8010416666666667,
+      0.8472222222222222
+    ],
+    "observation": "Product tile includes image and text/price underneath; card-level target."
+  },
+  {
+    "source": "dev",
+    "id": "2f345a9e4b0e53ef3bbc1b64",
+    "annotation": "target",
+    "bbox": [
+      0.5,
+      0.5398148148148149,
+      0.6453125,
+      0.9361111111111111
+    ],
+    "observation": "Product tile includes image and text/price underneath; card-level target."
+  }
+]

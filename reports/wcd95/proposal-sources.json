@@ -1,0 +1,30 @@
+{
+  "anchor-C-17-epoch2": {
+    "counts": {
+      "any_contour_hit_in_top48": 47,
+      "any_grid_hit_in_top48": 0,
+      "contour_slots": 3791,
+      "first48_surviving_contours_hit": 113,
+      "grid_slots": 10609,
+      "hits": 47,
+      "screens": 300,
+      "slots": 14400
+    },
+    "historical": "662211246e76fe3c507ebdfdd10c1a4094a7764904fb89940f83d657c5075ce6",
+    "measured": "4a8ae01ee92c5a9b05bcea02b5a916036a5677055e7d078a2fdcfd74c3d9100e"
+  },
+  "frozen-C-87-new-proposals": {
+    "counts": {
+      "any_contour_hit_in_top48": 54,
+      "any_grid_hit_in_top48": 2,
+      "contour_slots": 5137,
+      "first48_surviving_contours_hit": 105,
+      "grid_slots": 9263,
+      "hits": 56,
+      "screens": 300,
+      "slots": 14400
+    },
+    "historical": "662211246e76fe3c507ebdfdd10c1a4094a7764904fb89940f83d657c5075ce6",
+    "measured": "44eae06b840ac4206940b9fcb39b12376133c0b8284650ec709d5d6d1d8c3b47"
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "checkpoint": "838fba24296e43d24be0c7982d9384cba45332135c52bc86f97f38176ab31d29",
+  "counts": {
+    "all": {
+      "candidates": 73869,
+      "corrected": 157,
+      "deduplicated": 159,
+      "missing_at_025": 66,
+      "original": 126,
+      "rounded": 160,
+      "screens": 300,
+      "top48": 47
+    },
+    "icon": {
+      "candidates": 775,
+      "corrected": 1,
+      "deduplicated": 1,
+      "missing_at_025": 3,
+      "original": 1,
+      "rounded": 1,
+      "screens": 4,
+      "top48": 0
+    },
+    "mixed": {
+      "candidates": 11948,
+      "corrected": 6,
+      "deduplicated": 6,
+      "missing_at_025": 11,
+      "original": 5,
+      "rounded": 6,
+      "screens": 46,
+      "top48": 1
+    },
+    "text": {
+      "candidates": 59766,
+      "corrected": 150,
+      "deduplicated": 152,
+      "missing_at_025": 47,
+      "original": 120,
+      "rounded": 153,
+      "screens": 245,
+      "top48": 46
+    },
+    "unclear": {
+      "candidates": 1380,
+      "corrected": 0,
+      "deduplicated": 0,
+      "missing_at_025": 5,
+      "original": 0,
+      "rounded": 0,
+      "screens": 5,
+      "top48": 0
+    }
+  },
+  "failures": [
+    {
+      "best": {
+        "corrected": 0.858042355043903,
+        "deduplicated": 0.7646062540242431,
+        "original": 0.6902120350527602,
+        "rounded": 0.8424670653585036,
+        "top48": 0.0
+      },
+      "id": "0983588da7a7a4bd4cb6fe5d",
+      "type": "mixed"
+    },
+    {
+      "best": {
+        "corrected": 0.6217540352624987,
+        "deduplicated": 0.6188685125065575,
+        "original": 0.822125941455082,
+        "rounded": 0.6188685125065575,
+        "top48": 0.0
+      },
+      "id": "0ba02077bb3fc001f7c010ab",
+      "type": "text"
+    },
+    {
+      "best": {
+        "corrected": 0.6958691509429346,
+        "deduplicated": 0.6864410147839873,
+        "original": 0.640568235549177,
+        "rounded": 0.6864410147839873,
+        "top48": 0.0
+      },
+      "id": "0d93bd871a5696f257908265",
+      "type": "icon"
+    },
+    {
+      "best": {
+        "corrected": 0.7593481523419879,
+        "deduplicated": 0.7543934021889939,
+        "original": 0.8346158677288519,
+        "rounded": 0.7543934021889939,
+        "top48": 0.08660733666160199
+      },
+      "id": "3d26bb55ed209e8eaa245102",
+      "type": "text"
+    },
+    {
+      "best": {
+        "corrected": 0.6217540352624987,
+        "deduplicated": 0.6188685125065575,
+        "original": 0.822125941455082,
+        "rounded": 0.6188685125065575,
+        "top48": 0.0
+      },
+      "id": "119f6034d49527943127946d",
+      "type": "text"
+    },
+    {
+      "best": {
+        "corrected": 0.50579395733939,
+        "deduplicated": 0.5032892249527408,
+        "original": 0.5671073384069929,
+        "rounded": 0.5032892249527408,
+        "top48": 0.10770942479071018
+      },
+      "id": "037a1cc84ea275ab1fd51e05",
+      "type": "mixed"
+    },
+    {
+      "best": {
+        "corrected": 0.7948719208882195,
+        "deduplicated": 0.7931772716105709,
+        "original": 0.8663415150526121,
+        "rounded": 0.7931772716105709,
+        "top48": 0.02772824148579878
+      },
+      "id": "4e7ce79481c544b5acc3e00a",
+      "type": "text"
+    },
+    {
+      "best": {
+        "corrected": 0.6483242033630819,
+        "deduplicated": 0.6503431416860802,
+        "original": 0.7504276044784216,
+        "rounded": 0.6503431416860802,
+        "top48": 0.0
+      },
+      "id": "1047acaf09a40c5138e42391",
+      "type": "text"
+    }
+  ],
+  "trace": "4a8ae01ee92c5a9b05bcea02b5a916036a5677055e7d078a2fdcfd74c3d9100e"
+}
