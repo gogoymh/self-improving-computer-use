@@ -104,3 +104,32 @@ fn released_checkpoint_reproduces_frozen_contours_and_ranking() {
         ]
     );
 }
+
+#[test]
+fn bbox_detector_loads_both_yolox_v1_and_yolox_relu2_checkpoints() {
+    use sicu_engine::{
+        yolox::{Activation, YoloxS},
+        DeviceChoice,
+    };
+    use sicu_mcp::locate::BboxDetector;
+
+    let dir = tempfile::tempdir().unwrap();
+    let cpu = DeviceChoice::Cpu.select().unwrap().device;
+    let base = YoloxS::seeded(&cpu, 17, Activation::SquaredRelu).unwrap();
+    let relu2_path = dir.path().join("yolox-relu2.safetensors");
+    let silu_path = dir.path().join("yolox-silu.safetensors");
+    base.save(&relu2_path).unwrap();
+    base.with_activation(Activation::Silu)
+        .save(&silu_path)
+        .unwrap();
+
+    let image = DynamicImage::ImageRgb8(RgbImage::from_fn(160, 120, |x, y| {
+        Rgb([(x % 200) as u8, (y % 200) as u8, 120])
+    }));
+    let det_relu2 = BboxDetector::load(&relu2_path, DeviceChoice::Cpu).unwrap();
+    let det_silu = BboxDetector::load(&silu_path, DeviceChoice::Cpu).unwrap();
+    assert_ne!(det_relu2.fingerprint(), det_silu.fingerprint());
+    let boxes_relu2 = det_relu2.detect(&image, 8).unwrap();
+    let boxes_silu = det_silu.detect(&image, 8).unwrap();
+    assert!(boxes_relu2.len() <= 8 && boxes_silu.len() <= 8);
+}

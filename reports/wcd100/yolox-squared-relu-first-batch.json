@@ -1,0 +1,239 @@
+{
+  "delta_relu2_minus_silu": {
+    "canonical_elapsed_ms_per_image": -621.7098021249999,
+    "canonical_elapsed_pct": -50.56884735736013,
+    "device_allocated_bytes": -41943040,
+    "device_allocated_gib": -0.0390625,
+    "device_allocated_pct": -0.18459164506487746,
+    "gradient_norm": -56.796044290065765,
+    "last_exposure_loss": 0.028129100799560547,
+    "mean_loss": -0.32672494649887085,
+    "median_elapsed_ms_per_image": -84.99928124999997,
+    "median_elapsed_pct": -12.270332693608953,
+    "peak_rss_bytes": 163840
+  },
+  "fused_squared_relu": {
+    "activation": "squared-relu",
+    "architecture": "yolox_s_relu2_v1",
+    "changed_convolutions": 63,
+    "changed_trainable_tensors": 201,
+    "checked_optimizer_scalars": 17875365,
+    "checked_weight_scalars": 8960786,
+    "device": "metal",
+    "device_allocated_bytes": 22680125440,
+    "device_reason": "metal (bf16)",
+    "elapsed_ms_batch_total": 4861.780916,
+    "elapsed_ms_per_image": 607.7226145,
+    "exposures": 8,
+    "gradient_norm": 0.8395605683326721,
+    "has_nan_or_inf": false,
+    "last_exposure_loss": 5.021309852600098,
+    "mean_classification_loss": 4.6052082777023315,
+    "mean_loss": 5.3069265484809875,
+    "mean_regression_loss": 0.7017182484269142,
+    "median_elapsed_ms_per_image": 607.7226145,
+    "model_kind": "yolox-s-relu2-v1",
+    "optimizer_sha256": "320a0f7815e017e39862cbcecd04e68950d634c680bb6d999e8c43c40709ad30",
+    "peak_rss_bytes": 224034816,
+    "per_exposure_loss": [
+      5.181685447692871,
+      5.69763708114624,
+      5.208287239074707,
+      5.315151214599609,
+      5.3168625831604,
+      5.574284553527832,
+      5.140194416046143,
+      5.021309852600098
+    ],
+    "rss_bytes": 77955072,
+    "tensor_prefix": "yolox_s_relu2_v1.",
+    "total_convolutions": 74,
+    "total_trainable_tensors": 240,
+    "trials_device_allocated_bytes": [
+      22680125440,
+      22680125440,
+      22680125440
+    ],
+    "trials_elapsed_ms_per_image": [
+      607.7226145,
+      665.05703125,
+      607.031026
+    ],
+    "updates": 1,
+    "valid_samples": 8,
+    "weights_sha256": "38978179a1b0802e2b36bb719b2f2fd9473128aab79976fe93687668b9acd9f3"
+  },
+  "protocol": {
+    "binary_sha256": "4f76eb25617c70acd17a0a05aa928c43eae94419add33a825b0335aba42038b4",
+    "concurrent_images": 8,
+    "dataset_sha256": "7b5ab0da273389568a52e89dad1692d2c897a5a3c835e9f378542aa866edbe7f",
+    "device": "metal",
+    "effective_batch": 8,
+    "exposures": 8,
+    "initial_yolox_sha256": "b62afdf711d3372fced47f1366b8513c1a573953212200a272e85fb0b0192ae2",
+    "learning_rate_base": 0.0003,
+    "learning_rate_step1": 1.2e-05,
+    "mosaic_from": 0,
+    "optimizer_steps": 1,
+    "order_seed": 42,
+    "schedule_exposures": 50000,
+    "seed": 42,
+    "threads": 4,
+    "timed_trials_per_arm": 3,
+    "warmup": 200,
+    "warmup_runs_per_arm": 1
+  },
+  "schema": "sicu-wcd100-yolox-activation-comparison/1",
+  "shared_batch": {
+    "indices": [
+      5962,
+      8016,
+      9533,
+      460,
+      4065,
+      1186,
+      5532,
+      6297
+    ],
+    "mosaic_sources": [
+      [
+        [
+          4200,
+          2
+        ],
+        [
+          3411,
+          8
+        ],
+        [
+          5962,
+          10
+        ],
+        [
+          2721,
+          5
+        ]
+      ],
+      null,
+      [
+        [
+          9533,
+          19
+        ],
+        [
+          409,
+          16
+        ],
+        [
+          2857,
+          21
+        ],
+        [
+          9627,
+          7
+        ]
+      ],
+      null,
+      [
+        [
+          7539,
+          2
+        ],
+        [
+          4065,
+          11
+        ],
+        [
+          9800,
+          14
+        ],
+        [
+          6449,
+          11
+        ]
+      ],
+      null,
+      [
+        [
+          9680,
+          14
+        ],
+        [
+          5532,
+          7
+        ],
+        [
+          1092,
+          7
+        ],
+        [
+          3375,
+          7
+        ]
+      ],
+      null
+    ],
+    "positives": [
+      21,
+      4,
+      47,
+      10,
+      31,
+      1,
+      18,
+      10
+    ]
+  },
+  "silu": {
+    "activation": "silu",
+    "architecture": "yolox_s_v1",
+    "changed_convolutions": 63,
+    "changed_trainable_tensors": 201,
+    "checked_optimizer_scalars": 17875365,
+    "checked_weight_scalars": 8960786,
+    "device": "metal",
+    "device_allocated_bytes": 22722068480,
+    "device_reason": "metal (bf16)",
+    "elapsed_ms_batch_total": 9835.459332999999,
+    "elapsed_ms_per_image": 1229.4324166249999,
+    "exposures": 8,
+    "gradient_norm": 57.63560485839844,
+    "has_nan_or_inf": false,
+    "last_exposure_loss": 4.993180751800537,
+    "mean_classification_loss": 4.731418788433075,
+    "mean_loss": 5.633651494979858,
+    "mean_regression_loss": 0.9022327102720737,
+    "median_elapsed_ms_per_image": 692.7218957499999,
+    "model_kind": "yolox-s-v1",
+    "optimizer_sha256": "dc2939e3ca0619df7d9ccfb3ff8a14ec3c8ccb2e004e354b9b1ebeed5bec9a76",
+    "peak_rss_bytes": 223870976,
+    "per_exposure_loss": [
+      5.690197944641113,
+      6.660495281219482,
+      5.2824387550354,
+      5.85797643661499,
+      5.393932819366455,
+      5.965019226074219,
+      5.22597074508667,
+      4.993180751800537
+    ],
+    "rss_bytes": 62013440,
+    "tensor_prefix": "yolox_s_v1.",
+    "total_convolutions": 74,
+    "total_trainable_tensors": 240,
+    "trials_device_allocated_bytes": [
+      22722068480,
+      22722068480,
+      22722068480
+    ],
+    "trials_elapsed_ms_per_image": [
+      1229.4324166249999,
+      672.322338625,
+      692.7218957499999
+    ],
+    "updates": 1,
+    "valid_samples": 8,
+    "weights_sha256": "c9f31278bba6f5d3242008a35da4c81a1847cecae50b7b207d339acb0440588d"
+  },
+  "ticket": "WCD-100"
+}
