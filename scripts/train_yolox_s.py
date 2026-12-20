@@ -46,7 +46,10 @@ def default_output_dir(activation):
     raise ValueError(f"unsupported YOLOX activation: {activation}")
 
 
-def run(resume, activation="squared-relu", output_dir=None):
+def run(resume, activation="squared-relu", output_dir=None, micro_batch=None,
+        dtype="f32", accumulation=8):
+    if accumulation < 1 or (micro_batch is not None and not 1 <= micro_batch <= accumulation):
+        raise ValueError("expected a positive accumulation and a micro-batch within it")
     model_kind = expected_model_kind(activation)
     directory = output_dir if output_dir is not None else default_output_dir(activation)
     frozen_dir = (o / "yolox-mosaic-batched").resolve()
@@ -60,7 +63,9 @@ def run(resume, activation="squared-relu", output_dir=None):
         state = json.loads((resume / "state.json").read_bytes())
         cursor = state["exposures"]
         saved_act = state.get("activation") or state["config"].get("activation", "silu")
-        if cursor % 8 or state["model_kind"] != model_kind or saved_act != activation:
+        transition = "mosaic_from" not in state["config"]
+        if ((transition and cursor % accumulation) or state["model_kind"] != model_kind
+                or saved_act != activation):
             raise ValueError(
                 "mosaic transition requires a completed YOLOX-S optimizer batch with matching activation"
             )
@@ -70,7 +75,7 @@ def run(resume, activation="squared-relu", output_dir=None):
         while cursor < end:
             # Save the first real mixed-batch update, then checkpoint in blocks.
             target = min(
-                cursor + 8 if cursor == origin else (cursor // 1024 + 1) * 1024, end
+                cursor + accumulation if cursor == origin else (cursor // 1024 + 1) * 1024, end
             )
             path = directory / str(target)
             if path.resolve() == frozen_step:
@@ -93,7 +98,7 @@ def run(resume, activation="squared-relu", output_dir=None):
                 "4",
                 "--concurrent-batch",
                 "--accumulation",
-                "8",
+                str(accumulation),
                 "--seed",
                 "42",
                 "--learning-rate",
@@ -109,6 +114,10 @@ def run(resume, activation="squared-relu", output_dir=None):
                 "--mosaic-from",
                 str(origin),
             ]
+            if micro_batch is not None:
+                command += ["--micro-batch", str(micro_batch)]
+            if dtype != "f32":
+                command += ["--dtype", dtype]
             if resume:
                 command += ["--resume", str(resume)]
             seal(directory / f"{target}-command.json", json.dumps(command).encode())
@@ -130,5 +139,9 @@ if __name__ == "__main__":
         default="squared-relu",
     )
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--accumulation", type=int, default=8)
+    parser.add_argument("--micro-batch", type=int)
+    parser.add_argument("--dtype", choices=("f32", "bf16"), default="f32")
     parsed = parser.parse_args()
-    run(parsed.resume, activation=parsed.activation, output_dir=parsed.output_dir)
+    run(parsed.resume, activation=parsed.activation, output_dir=parsed.output_dir,
+        micro_batch=parsed.micro_batch, dtype=parsed.dtype, accumulation=parsed.accumulation)

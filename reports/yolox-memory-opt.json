@@ -1,0 +1,120 @@
+{
+  "device": "Apple M5 Max",
+  "build": "cargo build --locked --release -p sicu-cli --features metal",
+  "baseline_revision": "2ec7a28",
+  "runs_per_condition": 1,
+  "effective_batch": 8,
+  "seed": 42,
+  "mosaic_from": 0,
+  "warmup": 200,
+  "schedule_exposures": 50000,
+  "learning_rate": 0.0003,
+  "threads": 4,
+  "activation": "squared-relu",
+  "metrics": "device_allocated_bytes is the maximum allocator reading after a microbatch, peak_rss_bytes is process high-water RSS sampled there, elapsed_ms_per_image is the arithmetic mean across the eight logged exposures. Changed convolution tensors include the prediction heads.",
+  "runs": [
+    {
+      "arm": "base",
+      "micro_batch": 8,
+      "dtype": "F32",
+      "dtype_reason": null,
+      "loss": 5.3069265484809875,
+      "gradient_norm": 0.8395605683326721,
+      "changed_convolution_weights": 69,
+      "total_convolution_weights": 83,
+      "device_allocated_bytes": 22680125440,
+      "peak_rss_bytes": 220708864,
+      "elapsed_ms_per_image": 625.474375,
+      "weights_sha256": "38978179a1b0802e2b36bb719b2f2fd9473128aab79976fe93687668b9acd9f3",
+      "optimizer_sha256": "320a0f7815e017e39862cbcecd04e68950d634c680bb6d999e8c43c40709ad30"
+    },
+    {
+      "arm": "f32-8",
+      "micro_batch": 8,
+      "dtype": "F32",
+      "dtype_reason": null,
+      "loss": 5.3069265484809875,
+      "gradient_norm": 0.8395605087280273,
+      "changed_convolution_weights": 69,
+      "total_convolution_weights": 83,
+      "device_allocated_bytes": 21414182912,
+      "peak_rss_bytes": 222445568,
+      "elapsed_ms_per_image": 566.433171875,
+      "weights_sha256": "048cbfba017f89b20164ddc190e831bec905877d09dc4323c7d79d42e62cb3e5",
+      "optimizer_sha256": "7f4d27b687ed81dce3033f16d082d35bc873d68e7635ab23cad785fe0c97c411"
+    },
+    {
+      "arm": "f32-4",
+      "micro_batch": 4,
+      "dtype": "F32",
+      "dtype_reason": null,
+      "loss": 5.30696964263916,
+      "gradient_norm": 0.7742588520050049,
+      "changed_convolution_weights": 69,
+      "total_convolution_weights": 83,
+      "device_allocated_bytes": 11859771392,
+      "peak_rss_bytes": 239288320,
+      "elapsed_ms_per_image": 508.65369262499996,
+      "weights_sha256": "9170f23f7942af2844aa9f87623ca8a27606ba355c6183988d9c844f16556b3e",
+      "optimizer_sha256": "191bc2d9809accd788588c2d864d46046d855a5052b6a768f875c89e53d2eff6"
+    },
+    {
+      "arm": "f32-2",
+      "micro_batch": 2,
+      "dtype": "F32",
+      "dtype_reason": null,
+      "loss": 5.307043254375458,
+      "gradient_norm": 8.72889518737793,
+      "changed_convolution_weights": 69,
+      "total_convolution_weights": 83,
+      "device_allocated_bytes": 6042222592,
+      "peak_rss_bytes": 212402176,
+      "elapsed_ms_per_image": 849.7136666250001,
+      "weights_sha256": "26c341e46e9c43e49efe2c4f4495cb4adf6f600991f08cd645eab92cdbe0280b",
+      "optimizer_sha256": "d8e503eae64c364d70faf53d022c17545eacff528d3fd58890dc4c2018463ff2"
+    },
+    {
+      "arm": "bf16",
+      "micro_batch": 8,
+      "dtype": "BF16",
+      "dtype_reason": "BF16 convolution forward and backward probe passed",
+      "loss": 5.306936860084534,
+      "gradient_norm": 0.7748927474021912,
+      "changed_convolution_weights": 69,
+      "total_convolution_weights": 83,
+      "device_allocated_bytes": 16267575296,
+      "peak_rss_bytes": 218906624,
+      "elapsed_ms_per_image": 815.3776355,
+      "weights_sha256": "9df677514d993bc5456ad1f0de5c0a6b9c961588cf8c1063c66c9fe6ccdae495",
+      "optimizer_sha256": "bf0a23ffd21789155c605dbba3a1955a5a0eac6bad5eae045d2000a45ef65e3d"
+    }
+  ],
+  "command_template": "sicu screen_bbox experiment-train --dataset D.json --yolox-checkpoint yolox-s-42.safetensors --output <new-dir> --device metal --threads 4 --concurrent-batch --accumulation 8 --seed 42 --learning-rate 0.0003 --exposures 8 --schedule-exposures 50000 --warmup 200 --mosaic-from 0",
+  "arm_options": "Baseline uses the template at WCD-100. Each fused arm adds --micro-batch and --dtype with the values recorded below.",
+  "indices": [
+    5962,
+    8016,
+    9533,
+    460,
+    4065,
+    1186,
+    5532,
+    6297
+  ],
+  "initial_weights_sha256": "b62afdf711d3372fced47f1366b8513c1a573953212200a272e85fb0b0192ae2",
+  "dataset_sha256": "7b5ab0da273389568a52e89dad1692d2c897a5a3c835e9f378542aa866edbe7f",
+  "resume_validation": [
+    {
+      "arm": "f32-4",
+      "saved_after_exposures": 5,
+      "resumed_to_exposures": 8,
+      "weights_and_optimizer_match": true
+    },
+    {
+      "arm": "bf16",
+      "saved_after_exposures": 5,
+      "resumed_to_exposures": 8,
+      "weights_and_optimizer_match": true
+    }
+  ]
+}

@@ -92,6 +92,17 @@ pub struct AccumulatedGradients {
 
 impl AccumulatedGradients {
     pub fn add(&mut self, model: &impl Parameters, loss: &Tensor) -> Result<()> {
+        self.add_sum(model, loss, 1)
+    }
+
+    pub fn add_batch(&mut self, model: &impl Parameters, losses: &[Tensor]) -> Result<()> {
+        if losses.is_empty() {
+            return Ok(());
+        }
+        self.add_sum(model, &Tensor::stack(losses, 0)?.sum_all()?, losses.len())
+    }
+
+    fn add_sum(&mut self, model: &impl Parameters, loss: &Tensor, valid: usize) -> Result<()> {
         ensure!(
             loss.to_scalar::<f32>()?.is_finite(),
             "non-finite training loss"
@@ -109,7 +120,7 @@ impl AccumulatedGradients {
                 });
             }
         }
-        self.count += 1;
+        self.count += valid;
         Ok(())
     }
 
@@ -291,4 +302,33 @@ pub fn epoch_order(seed: u64, epoch: usize, count: usize) -> Vec<usize> {
     let mut order: Vec<_> = (0..count).collect();
     order.sort_by_cached_key(|index| Sha256::digest(format!("{seed}/{epoch}/{index}").as_bytes()));
     order
+}
+
+#[cfg(test)]
+mod micro_batch_tests {
+    use super::*;
+    struct Scalar(Var);
+    impl Parameters for Scalar {
+        fn parameters(&self) -> Vec<&Var> {
+            vec![&self.0]
+        }
+    }
+
+    #[test]
+    fn micro_batch_weights_only_valid_samples() -> Result<()> {
+        let model = Scalar(Var::new(1f32, &Device::Cpu)?);
+        let mut optimizer = model.optimizer()?;
+        let mut grads = AccumulatedGradients::default();
+        grads.add_batch(&model, &[])?;
+        assert_eq!(grads.apply(&model, &mut optimizer, 0.01)?, None);
+        grads.add_batch(
+            &model,
+            &[(model.0.as_tensor() * 1.)?, (model.0.as_tensor() * 2.)?],
+        )?;
+        grads.add_batch(&model, &[])?;
+        grads.add_batch(&model, &[(model.0.as_tensor() * 9.)?])?;
+        assert_eq!(grads.apply(&model, &mut optimizer, 0.01)?, Some(4.0));
+        assert_eq!(optimizer.steps(), 1);
+        Ok(())
+    }
 }
