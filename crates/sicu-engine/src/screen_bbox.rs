@@ -94,6 +94,7 @@ struct Background {
 #[serde(rename_all = "snake_case")]
 enum Coverage {
     Partial,
+    #[serde(alias = "complete")]
     Exhaustive,
 }
 
@@ -840,18 +841,65 @@ impl Dataset {
         &self,
         index: usize,
         t: Transform,
-    ) -> Result<(Example, DynamicImage, Vec<usize>, Vec<String>)> {
+        tile_seed: Option<usize>,
+    ) -> Result<(
+        Example,
+        DynamicImage,
+        Vec<usize>,
+        Vec<String>,
+        Option<[f32; 4]>,
+    )> {
         let mut row = self
             .images
             .get(index)
             .context("invalid training index")?
             .clone();
+        let mut image = row.open_image()?;
+        let mut crop = None;
+        if let Some(seed) = tile_seed {
+            let (w, h) = (image.width(), image.height());
+            let mut eligible = crate::yolox::tiles(w, h);
+            eligible.retain(|tile| {
+                row.boxes.is_empty()
+                    || row.boxes.iter().any(|label| {
+                        let region = tile.unproject([0., 0., 1., 1.], w, h).map(|p| p * 1000.);
+                        (0..4).all(|i| {
+                            if i < 2 {
+                                label.bbox[i] >= region[i]
+                            } else {
+                                label.bbox[i] <= region[i]
+                            }
+                        })
+                    })
+            });
+            if !eligible.is_empty() {
+                let tile = eligible[seed % eligible.len()];
+                crop = Some((tile, w, h));
+                image = tile.crop(&image);
+            }
+        }
+        let cropped_box = |b: [f32; 4]| {
+            let Some((tile, w, h)) = crop else {
+                return Some((b, false));
+            };
+            let projected: [f32; 4] = std::array::from_fn(|i| {
+                if i % 2 == 0 {
+                    (b[i] * w as f32 - tile.x as f32 * 1000.) / tile.w as f32
+                } else {
+                    (b[i] * h as f32 - tile.y as f32 * 1000.) / tile.h as f32
+                }
+            });
+            let clipped = projected.map(|p| p.clamp(0., 1000.));
+            (clipped[0] < clipped[2] && clipped[1] < clipped[3])
+                .then_some((clipped, projected != clipped))
+        };
         let t = if !row.boxes.is_empty()
-            && row
-                .boxes
-                .iter()
-                .all(|b| !matches!(t.bbox(b.bbox), Some((_, false))))
-        {
+            && row.boxes.iter().all(|b| {
+                !matches!(
+                    cropped_box(b.bbox).and_then(|(b, c)| t.bbox(b).map(|(a, d)| (a, c || d))),
+                    Some((_, false))
+                )
+            }) {
             Transform {
                 zoom: 1.,
                 dx: 0.,
@@ -861,13 +909,18 @@ impl Dataset {
         } else {
             t
         };
-        let image = t.image(row.open_image()?);
+        let project = |b| {
+            let (b, clipped_by_tile) = cropped_box(b)?;
+            t.bbox(b)
+                .map(|(b, clipped)| (b, clipped || clipped_by_tile))
+        };
+        let image = t.image(image);
         let mut ignore = Vec::new();
         let mut kept = Vec::new();
         let mut outcomes = Vec::new();
         row.boxes.retain_mut(|label| {
             let index = outcomes.len();
-            match t.bbox(label.bbox) {
+            match project(label.bbox) {
                 Some((b, false)) => {
                     kept.push(index);
                     outcomes.push("unmatched".to_string());
@@ -902,7 +955,7 @@ impl Dataset {
         }
         if let Some(r) = &mut row.review {
             r.background.retain_mut(|bg| {
-                if let Some((b, _)) = t.bbox(bg.bbox) {
+                if let Some((b, _)) = project(bg.bbox) {
                     bg.bbox = b;
                     true
                 } else {
@@ -912,11 +965,14 @@ impl Dataset {
             r.ignore = r
                 .ignore
                 .iter()
-                .filter_map(|b| t.bbox(*b).map(|x| x.0))
+                .filter_map(|b| project(*b).map(|x| x.0))
                 .chain(ignore)
                 .collect();
         }
-        Ok((row, image, kept, outcomes))
+        let complete_region = (row.coverage == Coverage::Exhaustive)
+            .then(|| t.bbox([0., 0., 1000., 1000.]).map(|(b, _)| b))
+            .flatten();
+        Ok((row, image, kept, outcomes, complete_region))
     }
     pub(crate) fn training_loss(
         &self,
@@ -925,7 +981,8 @@ impl Dataset {
         t: Transform,
         propose: impl FnOnce(&DynamicImage) -> Vec<Rect>,
     ) -> Result<Option<crate::bbox_train::ScreenLoss>> {
-        let (row, mut image, kept, mut outcomes) = self.augmented_example(index, t)?;
+        let (row, mut image, kept, mut outcomes, complete) =
+            self.augmented_example(index, t, None)?;
         let mut result = match model {
             DetectorTrainer::YoloxS(m) => {
                 let review = row
@@ -934,7 +991,13 @@ impl Dataset {
                     .context("YOLOX training requires reviewed regions")?;
                 let labels = row.boxes.iter().map(|r| r.bbox).collect::<Vec<_>>();
                 let background = review.background.iter().map(|r| r.bbox).collect::<Vec<_>>();
-                m.loss(&image, &labels, &background, &review.ignore)
+                m.loss_with_coverage(
+                    &image,
+                    &labels,
+                    &background,
+                    &review.ignore,
+                    complete.as_slice(),
+                )
             }
             DetectorTrainer::Dense(m) => {
                 row.dense_loss(&image, m, t.resolution.unwrap_or(192) as usize)

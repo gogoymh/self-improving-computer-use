@@ -222,22 +222,24 @@ pub struct BboxDetector {
     historical: bool,
     model: DetectorModel,
     fingerprint: String,
+    selection: sicu_engine::runtime::DeviceSelection,
 }
 
 impl BboxDetector {
     pub fn load(path: &Path, choice: DeviceChoice) -> Result<Self> {
-        let device = choice.select()?.device;
+        let selection = choice.select()?;
+        let device = &selection.device;
         // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
         let header = sicu_engine::tensor_file::TensorFile::open(path)?;
         let model = if sicu_engine::yolox::is_yolox_checkpoint(&header) {
-            DetectorModel::YoloxS(sicu_engine::yolox::YoloxS::load(path, &device)?)
+            DetectorModel::YoloxS(sicu_engine::yolox::YoloxS::load(path, device)?)
         } else if header.contains("dense_v1.stride4")
             || header.contains("dense_v2.stride4")
             || header.contains("dense_v2_compact.stride4")
         {
-            DetectorModel::Dense(sicu_engine::dense_bbox::DenseBBox::load(path, &device)?)
+            DetectorModel::Dense(sicu_engine::dense_bbox::DenseBBox::load(path, device)?)
         } else {
-            DetectorModel::Anchor(ScreenBbox::load(path, &device)?)
+            DetectorModel::Anchor(ScreenBbox::load(path, device)?)
         };
         let fingerprint = sha256_file(path)?;
         let shipped: serde_json::Value = serde_json::from_str(include_str!(
@@ -249,6 +251,7 @@ impl BboxDetector {
             model,
             fingerprint,
             historical,
+            selection,
         })
     }
 
@@ -256,7 +259,39 @@ impl BboxDetector {
         &self.fingerprint
     }
 
+    pub fn device_name(&self) -> &str {
+        &self.selection.name
+    }
+
+    pub fn device_allocated_bytes(&self) -> Option<u64> {
+        sicu_engine::bbox_train::device_allocated_bytes(&self.selection.device)
+    }
+
+    pub fn decoded_yolox_candidates(
+        &self,
+        image: &DynamicImage,
+        tiled: bool,
+    ) -> Result<Vec<Detection>> {
+        if let Some(why) = screenshot_problem(image) {
+            anyhow::bail!(why);
+        }
+        let DetectorModel::YoloxS(model) = &self.model else {
+            anyhow::bail!("decoded diagnostics require YOLOX");
+        };
+        model.decoded_candidates(image, tiled)
+    }
+
     pub fn detect(&self, image: &DynamicImage, budget: usize) -> Result<Vec<Detection>> {
+        self.detect_with_tiles(image, budget, None)
+    }
+
+    /// Override the YOLOX tiling policy for a controlled detector measurement.
+    pub fn detect_with_tiles(
+        &self,
+        image: &DynamicImage,
+        budget: usize,
+        tiled: Option<bool>,
+    ) -> Result<Vec<Detection>> {
         if let Some(why) = screenshot_problem(image) {
             anyhow::bail!(why);
         }
@@ -269,7 +304,10 @@ impl BboxDetector {
                 model.detect_grouped(image, &anchors, contours, budget)
             }
             DetectorModel::Dense(model) => model.detect(image, budget),
-            DetectorModel::YoloxS(model) => model.detect(image, budget),
+            DetectorModel::YoloxS(model) => match tiled {
+                Some(enabled) => model.detect_with_tiles(image, budget, enabled),
+                None => model.detect(image, budget),
+            },
         }
     }
 }
