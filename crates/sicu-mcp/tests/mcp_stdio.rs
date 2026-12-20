@@ -1204,7 +1204,7 @@ fn locate_with_a_screen_bbox_checkpoint_returns_a_diagnostic_click() {
             "--model-dir",
             model.to_str().unwrap(),
             "--device",
-            "cpu",
+            "auto",
             "--screen-bbox-checkpoint",
             bbox.to_str().unwrap(),
         ],
@@ -1223,5 +1223,264 @@ fn locate_with_a_screen_bbox_checkpoint_returns_a_diagnostic_click() {
         .as_str()
         .unwrap()
         .contains(&sicu_engine::sha256_file(&bbox).unwrap()));
+    c.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn target_and_observe_switch_apps_invalidate_captures_and_redact_screens() {
+    let dir = tempfile::tempdir().unwrap();
+    // Without an external driver: no_driver, while simulated cu_observe works.
+    let mut no_drv = Client::start(&dir.path().join("nodrv"), &["--demo"]);
+    let list = no_drv.request("tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    let find_tool = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap();
+    assert_eq!(find_tool("cu_observe")["annotations"]["readOnlyHint"], true);
+    assert_eq!(find_tool("cu_target")["annotations"]["readOnlyHint"], false);
+
+    assert_eq!(
+        no_drv.call("cu_target", json!({"app": "Notes"}))["reason"],
+        "no_driver"
+    );
+    assert!(no_drv.try_call("cu_target", json!({"app": "   "})).is_err());
+    assert!(no_drv
+        .try_call("cu_target", json!({"app": "Bad\nApp"}))
+        .is_err());
+    assert!(no_drv
+        .try_call("cu_target", json!({"app": "a".repeat(257)}))
+        .is_err());
+    assert_eq!(no_drv.call("cu_observe", json!({}))["reason"], "no_driver");
+    let sim = no_drv.call("cu_observe", json!({"simulated": true}));
+    assert_eq!(sim["sensitive"], false);
+    assert!(!sim["elements"].as_array().unwrap().is_empty());
+    no_drv.finish();
+
+    let shot = dir.path().join("capture.png");
+    write_screen(&shot, 400, 300, &[[40, 40, 120, 80]]);
+    let script = dir.path().join("multi_app_driver.py");
+    std::fs::write(
+        &script,
+        r#"
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+app = "Finder"
+for line in sys.stdin:
+    req = json.loads(line)
+    op = req["op"]
+    if op == "target":
+        if req["app"] == "CrashApp":
+            sys.exit(1)
+        app = req["app"]
+        print(json.dumps({"ok": True}), flush=True)
+    elif op == "observe_coordinates":
+        print(json.dumps({
+            "ok": True,
+            "observation": {
+                "simulated": True,
+                "app": app,
+                "state": f"{app} ready",
+                "surface_id": f"surf-{app}",
+                "capture_bounds": [0, 0, 400, 300],
+                "image_path": str(root / "capture.png"),
+                "elements": [{"id": "c1", "label": "Canvas", "bbox": [50, 50, 500, 500]}]
+            }
+        }), flush=True)
+    elif op == "observe":
+        if app == "Vault":
+            obs = {
+                "app": "Vault",
+                "window": "Login",
+                "state": "Enter your password",
+                "elements": [{"id": "p", "label": "Master password", "role": "password", "value": "topsecret"}]
+            }
+        else:
+            obs = {
+                "app": app,
+                "window": f"{app} - user@example.com",
+                "state": f"Viewing {app} for user@example.com",
+                "dialog": "Token npm_1234567890abcdef123456",
+                "elements": [{
+                    "id": "e1",
+                    "label": "Mail user@example.com",
+                    "role": "textbox",
+                    "bbox": [10, 20, 200, 60],
+                    "enabled": True,
+                    "checked": False,
+                    "value": "RAW_FIELD_VALUE_MUST_NOT_APPEAR",
+                    "help": "RAW_HELP_TEXT"
+                }]
+            }
+        print(json.dumps({"ok": True, "observation": obs}), flush=True)
+    elif op == "act_at":
+        print(json.dumps({"ok": True, "result": "executed"}), flush=True)
+    else:
+        print(json.dumps({"ok": False, "error": "unknown op"}), flush=True)
+"#,
+    )
+    .unwrap();
+    let command = json!(["python3", script, dir.path()]).to_string();
+    let mut c = Client::start(
+        &dir.path().join("state"),
+        &["--demo", "--driver-cmd", &command],
+    );
+    let old_cap = capture(&mut c);
+    let switched = c.call("cu_target", json!({"app": "Notes"}));
+    assert_eq!(switched, json!({"ok": true, "app": "Notes"}));
+
+    // Old capture lease from Finder must be invalidated immediately on cu_target.
+    let stale = c.call(
+        "cu_run_task",
+        coordinate_plan(
+            old_cap,
+            json!({"point": [200, 200]}),
+            "Canvas",
+            json!({"type": "click"}),
+            "Changed",
+        ),
+    );
+    assert_eq!(stale["reason"], "stale_capture", "{stale}");
+
+    // Normal screen: field values stripped and PII/secrets masked.
+    let obs = c.call("cu_observe", json!({}));
+    assert_eq!(obs["sensitive"], false);
+    assert_eq!(obs["app"], "Notes");
+    assert!(!obs.to_string().contains("user@example.com"), "{obs}");
+    assert!(!obs.to_string().contains("1234567890abcdef"), "{obs}");
+    assert!(!obs.to_string().contains("RAW_FIELD_VALUE_MUST_NOT_APPEAR"));
+    assert!(obs["elements"][0].get("value").is_none());
+    assert_eq!(obs["elements"][0]["id"], "e1");
+    assert_eq!(obs["elements"][0]["enabled"], true);
+
+    // Sensitive screen: hides all text and elements.
+    assert_eq!(c.call("cu_target", json!({"app": "Vault"}))["ok"], true);
+    let priv_obs = c.call("cu_observe", json!({}));
+    assert_eq!(
+        priv_obs,
+        json!({"sensitive": true, "reason": "sensitive_screen", "elements": []})
+    );
+
+    // Driver crash on cu_target clears self.driver so the next call spawns a fresh driver.
+    let crash = c.call("cu_target", json!({"app": "CrashApp"}));
+    assert_eq!(crash["ok"], false);
+    let recovered = c.call("cu_observe", json!({}));
+    assert_eq!(recovered["app"], "Finder", "{recovered}");
+    c.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn mixed_element_and_coordinate_task_runs_in_sequence_and_keeps_coordinate_inputs_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let shot = dir.path().join("capture.png");
+    write_screen(&shot, 400, 300, &[[40, 40, 120, 80], [200, 150, 300, 200]]);
+    let script = dir.path().join("mixed_driver.py");
+    std::fs::write(
+        &script,
+        r#"
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+log = root / "events"
+stage = 0
+for line in sys.stdin:
+    req = json.loads(line)
+    op = req["op"]
+    if op == "observe_coordinates":
+        print(json.dumps({
+            "ok": True,
+            "observation": {
+                "simulated": True,
+                "state": f"Stage {stage}",
+                "surface_id": "mixed-win",
+                "capture_bounds": [0, 0, 400, 300],
+                "image_path": str(root / "capture.png"),
+                "elements": [
+                    {"id": "ed", "label": "Title box", "role": "textbox", "bbox": [100, 100, 400, 300]},
+                    {"id": "btn", "label": "Next tab", "role": "button", "bbox": [500, 100, 800, 300]}
+                ]
+            }
+        }), flush=True)
+    elif op == "act_at":
+        kind = req["action"]["input"]["type"]
+        with log.open("a") as f:
+            f.write(f"coord:{kind}\n")
+        stage += 1
+        print(json.dumps({"ok": True, "result": "executed"}), flush=True)
+    elif op == "observe":
+        print(json.dumps({
+            "ok": True,
+            "observation": {
+                "simulated": True,
+                "state": f"Stage {stage}",
+                "elements": [
+                    {"id": "btn", "label": "Next tab", "role": "button", "bbox": [500, 100, 800, 300]}
+                ]
+            }
+        }), flush=True)
+    elif op == "act":
+        target = req["action"]["target"]
+        with log.open("a") as f:
+            f.write(f"elem:{target}\n")
+        stage += 1
+        print(json.dumps({"ok": True}), flush=True)
+    else:
+        print(json.dumps({"ok": False, "error": "unknown op"}), flush=True)
+"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("events"), "").unwrap();
+    let state_path = dir.path().join("state");
+    let command = json!(["python3", script, dir.path()]).to_string();
+    let mut c = Client::start(&state_path, &["--demo", "--driver-cmd", &command]);
+
+    // 1) Coordinate step (with capture_id + private typed text) followed by Element step.
+    let cap_id = capture(&mut c);
+    let plan = json!({
+        "goal": "Type title and advance tab",
+        "steps": [
+            {
+                "instruction": "Title box",
+                "capture_id": cap_id,
+                "target": {"point": [250, 200]},
+                "action": {"type": "type", "text": "WCD97-COORD-SECRET"},
+                "expect": "Stage 1"
+            },
+            {
+                "instruction": "Next tab",
+                "expect": "Stage 2"
+            }
+        ]
+    });
+    let out = c.call("cu_run_task", plan);
+    assert_eq!(out["status"], "completed", "{out}");
+    assert_eq!(out["next_step"], 2);
+    assert_eq!(out["executed"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("events")).unwrap(),
+        "coord:type\nelem:btn\n"
+    );
+    let traces = std::fs::read_to_string(state_path.join("traces.jsonl")).unwrap();
+    assert!(!traces.contains("WCD97-COORD-SECRET"), "{traces}");
+    assert!(!traces.contains("png_base64"), "{traces}");
+
+    // 2) Element step running first must clear any active coordinate_capture lease so a following
+    //    coordinate step cannot reuse a pre-element capture_id.
+    let stale_id = capture(&mut c);
+    let plan2 = json!({
+        "goal": "Element then stale coordinate",
+        "steps": [
+            {"instruction": "Next tab", "expect": "Stage 3"},
+            {
+                "instruction": "Title box",
+                "capture_id": stale_id,
+                "target": {"point": [250, 200]},
+                "action": {"type": "click"},
+                "expect": "Stage 4"
+            }
+        ]
+    });
+    let out2 = c.call("cu_run_task", plan2);
+    assert_eq!(out2["status"], "handed_back", "{out2}");
+    assert_eq!(out2["reason"], "stale_capture", "{out2}");
+    assert_eq!(out2["next_step"], 1, "{out2}");
     c.finish();
 }

@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 pub type Key = [u8; 32];
 
-const VISION_ENTRIES: usize = 8;
-const PREFIX_ENTRIES: usize = 4;
+const VISION_ENTRIES: usize = 16;
+const PREFIX_ENTRIES: usize = 8;
 
 /// Least-recently-used map for a handful of entries.
 struct Lru<V> {
@@ -173,5 +173,29 @@ mod tests {
         assert_ne!(image_key(&a, 10), image_key(&a, 11));
         assert_ne!(image_key(&a, 10), image_key(&b, 10));
         assert_ne!(image_key(&a, 10), image_key(&c.into(), 10));
+    }
+
+    #[test]
+    fn full_screen_survives_eight_shortlist_crops() {
+        let cache = ScreenCache::default();
+        let feat = |id: u8| VisionFeatures {
+            key: [id; 32],
+            features: Tensor::zeros((1, 4), candle_core::DType::F32, &candle_core::Device::Cpu)
+                .unwrap(),
+            merged_grid: (1, 1),
+        };
+        // Stage 1 encodes the full screen once, then Shortlist zoom-verifies up to 8 crops.
+        cache.put_vision(feat(0));
+        for crop in 1..=8 {
+            cache.put_vision(feat(crop));
+        }
+        // Immediately afterwards, visual risk checking reuses the original full screen.
+        assert!(cache.vision(&[0; 32]).is_some());
+        assert_eq!(cache.stats().vision_hits, 1);
+        assert_eq!(cache.stats().vision_misses, 0);
+        for extra in 9..=24 {
+            cache.put_vision(feat(extra));
+        }
+        assert!(cache.vision(&[1; 32]).is_none());
     }
 }

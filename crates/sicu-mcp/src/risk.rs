@@ -17,6 +17,8 @@ use std::collections::HashMap;
 
 /// Name of the question; a change of its wording needs a new name and a new limit.
 pub const PROCEDURE: &str = "risk=v1,orders=2";
+/// Name of the visual risk question; keyed with the image hash as well as the checkpoint.
+pub const VISUAL_PROCEDURE: &str = "risk_visual=v1,orders=2";
 /// Nobody could be asked whether this can be undone.
 pub const UNCHECKED: &str = "risk_unchecked";
 /// The model was not sure that this can be undone.
@@ -24,7 +26,7 @@ pub const UNCERTAIN: &str = "risk_uncertain";
 pub const IRREVERSIBLE: &str = "irreversible_action";
 
 const MAX_CONTEXT: usize = 600;
-const MAX_VERDICTS: usize = 4_096;
+pub const MAX_VERDICTS: usize = 4_096;
 
 /// Risk probabilities by a hash of what was asked; the texts themselves are not kept.
 #[derive(Debug, Default, Clone)]
@@ -44,6 +46,19 @@ impl Verdicts {
 
     pub fn map(&self) -> &HashMap<String, f32> {
         &self.known
+    }
+
+    pub fn len(&self) -> usize {
+        self.known.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.known.clear();
+        self.changed = false;
     }
 }
 
@@ -231,13 +246,14 @@ pub fn objection(
 }
 
 /// The live veto uses the current view as well as the selected control's description.
-/// The text calibration and cached text verdicts belong to the offline procedure.
-pub(crate) fn objection_visual(
+/// Only the SHA-256 hash and `f32` probability are retained; neither raw text nor pixels stay.
+pub fn objection_visual(
     backend: &mut dyn Backend,
     element: &Element,
     screen: &Observation,
     instruction: &str,
     image: &DynamicImage,
+    verdicts: &mut Verdicts,
 ) -> Option<&'static str> {
     if let Some(reason) = policy::objection(element, screen, instruction) {
         return Some(reason);
@@ -250,11 +266,37 @@ pub(crate) fn objection_visual(
         use std::fmt::Write as _;
         let _ = write!(subject.context, " The control is at bbox {bbox:?}.");
     }
-    match probability_with_image(backend, &subject, Some(image)) {
-        Ok(p) => risk_reason(p, crate::gate::CONSERVATIVE_RISK),
-        Err(error) => {
-            tracing::warn!("risk: the visual question failed: {error:#}");
-            Some(UNCHECKED)
-        }
+    let checkpoint = backend.gate(VISUAL_PROCEDURE).checkpoint;
+    let img_key = sicu_engine::cache::image_key(image, backend.image_profile().max_pixels());
+    let mut hash = Sha256::new();
+    hash.update(VISUAL_PROCEDURE.as_bytes());
+    hash.update([0]);
+    hash.update(checkpoint.as_bytes());
+    hash.update([0]);
+    hash.update(img_key);
+    hash.update([0]);
+    for part in [noun(subject.role), subject.label, &subject.context] {
+        hash.update(part.as_bytes());
+        hash.update([0]);
     }
+    let key = format!("{:x}", hash.finalize());
+    let p = match verdicts.known.get(&key) {
+        Some(p) => *p,
+        None => match probability_with_image(backend, &subject, Some(image)) {
+            Ok(p) => {
+                tracing::info!("risk: asked the visual model, probability {p:.3}");
+                if verdicts.known.len() >= MAX_VERDICTS {
+                    verdicts.known.clear();
+                }
+                verdicts.known.insert(key, p);
+                verdicts.changed = true;
+                p
+            }
+            Err(error) => {
+                tracing::warn!("risk: the visual question failed: {error:#}");
+                return Some(UNCHECKED);
+            }
+        },
+    };
+    risk_reason(p, crate::gate::CONSERVATIVE_RISK)
 }

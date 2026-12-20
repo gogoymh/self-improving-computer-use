@@ -103,6 +103,7 @@ impl Experience {
         let bytes = serde_json::to_vec(&Book {
             lessons: self.lessons.clone(),
         })?;
+        let _lock = state.lock()?;
         state.replace(FILE, &bytes)?;
         self.dirty = false;
         Ok(())
@@ -126,6 +127,23 @@ impl Experience {
     }
 
     pub fn remember(&mut self, screen: &Observation, instruction: &str, element: &Element) {
+        if crate::policy::is_private_screen(screen)
+            || policy_private(&screen.state)
+            || screen.dialog.as_deref().is_some_and(policy_private)
+            || screen.app.as_deref().is_some_and(policy_private)
+            || screen.window.as_deref().is_some_and(policy_private)
+            || screen.elements.iter().any(|e| {
+                e.sensitive
+                    || policy_private(&e.label)
+                    || e.value.as_deref().is_some_and(policy_private)
+                    || e.help.as_deref().is_some_and(policy_private)
+            })
+            || policy_private(instruction)
+            || policy_private(&element.label)
+            || element.value.as_deref().is_some_and(policy_private)
+        {
+            return;
+        }
         let app = app_of(screen);
         let structure = structure(screen);
         let instruction = mask(instruction);

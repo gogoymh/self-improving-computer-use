@@ -13,7 +13,7 @@ use crate::locate::{
 use crate::policy;
 use crate::risk;
 use crate::state::{valid_name, StateDir};
-use crate::task::{one, open_image, run_task_collecting, Task};
+use crate::task::{one, open_image, run_task_with_verdicts, Task};
 use crate::trace::{Trace, TraceLog, TTL_DAYS};
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -63,6 +63,7 @@ pub struct Tools {
     coordinate_capture: Option<crate::coordinate::CaptureLease>,
     capture_serial: u64,
     bbox_detector: Option<BboxDetector>,
+    verdicts: risk::Verdicts,
 }
 
 #[derive(Deserialize, Default)]
@@ -155,6 +156,19 @@ struct LocateArgs {
     proposal_strategy: Option<ProposalStrategy>,
     proposal_budget: Option<usize>,
     verify: Option<Verify>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TargetArgs {
+    app: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct ObserveArgs {
+    #[serde(default)]
+    simulated: bool,
 }
 
 #[derive(Deserialize)]
@@ -363,7 +377,25 @@ impl Tools {
             coordinate_capture: None,
             capture_serial: 0,
             bbox_detector: None,
+            verdicts: risk::Verdicts::default(),
         })
+    }
+
+    /// Switch the served checkpoint and drop all cached risk verdicts for the old weights.
+    pub fn switch_checkpoint(&mut self, dir: Option<PathBuf>) {
+        self.backend.switch_checkpoint(dir);
+        self.verdicts.clear();
+    }
+
+    pub fn cached_verdicts(&self) -> usize {
+        self.verdicts.len()
+    }
+
+    fn take_healthy_driver(&mut self) -> Result<SubprocessDriver> {
+        match self.driver.take() {
+            Some(driver) if !driver.is_broken() => Ok(driver),
+            _ => SubprocessDriver::start(&self.driver_command),
+        }
     }
 
     /// The device tuning runs evaluate on; the server's `--device`.
@@ -431,6 +463,8 @@ impl Tools {
                 cancel,
             ),
             "cu_capture" => self.capture(),
+            "cu_target" => self.target(&parse(args)?),
+            "cu_observe" => self.observe_screen(&parse(args)?),
             "cu_locate" => self.locate(&parse(args)?, cancel),
             "cu_record_trace" => {
                 let a: RecordArgs = parse(args)?;
@@ -559,7 +593,7 @@ impl Tools {
                     &element,
                     &screen,
                     &q.instruction,
-                    &mut Default::default(),
+                    &mut self.verdicts,
                 )
             } else {
                 image.and_then(|image| {
@@ -569,6 +603,7 @@ impl Tools {
                         &screen,
                         &q.instruction,
                         image,
+                        &mut self.verdicts,
                     )
                 })
             };
@@ -759,7 +794,7 @@ impl Tools {
                     element,
                     &observation,
                     &a.goal,
-                    &mut Default::default(),
+                    &mut self.verdicts,
                 )
             } else {
                 image.as_ref().and_then(|image| {
@@ -769,6 +804,7 @@ impl Tools {
                         &observation,
                         &a.goal,
                         image,
+                        &mut self.verdicts,
                     )
                 })
             };
@@ -797,26 +833,138 @@ impl Tools {
         }))
     }
 
+    fn target(&mut self, a: &TargetArgs) -> Result<Value> {
+        let trimmed = a.app.trim();
+        anyhow::ensure!(!trimmed.is_empty(), "app must not be empty");
+        anyhow::ensure!(
+            a.app.chars().count() <= 256,
+            "app must be at most 256 characters"
+        );
+        anyhow::ensure!(
+            !a.app.chars().any(char::is_control),
+            "app must not contain control characters"
+        );
+        // Never allow a previous app's coordinate capture to be reused after targeting a new app.
+        self.coordinate_capture = None;
+        if self.driver_command.is_empty() {
+            return Ok(json!({"ok": false, "reason": "no_driver"}));
+        }
+        let mut driver = match self.take_healthy_driver() {
+            Ok(driver) => driver,
+            Err(e) => {
+                return Ok(
+                    json!({"ok": false, "reason": "driver_error", "detail": format!("{e:#}")}),
+                );
+            }
+        };
+        match driver.target(trimmed, Duration::from_secs(15)) {
+            Ok(()) => {
+                if !driver.is_broken() {
+                    self.driver = Some(driver);
+                }
+                Ok(json!({"ok": true, "app": trimmed}))
+            }
+            Err(e) => {
+                // Leave self.driver cleared after a driver error so the next call spawns cleanly.
+                let reason = if e.downcast_ref::<crate::driver::Refused>().is_some() {
+                    "driver_refused"
+                } else {
+                    "driver_error"
+                };
+                Ok(json!({"ok": false, "reason": reason, "detail": format!("{e:#}")}))
+            }
+        }
+    }
+
+    fn observe_screen(&mut self, a: &ObserveArgs) -> Result<Value> {
+        let obs = if a.simulated {
+            SimDriver::default().observe(Duration::from_secs(15))?
+        } else if self.driver_command.is_empty() {
+            return Ok(json!({"ok": false, "reason": "no_driver", "elements": []}));
+        } else {
+            let mut driver = match self.take_healthy_driver() {
+                Ok(driver) => driver,
+                Err(e) => {
+                    self.coordinate_capture = None;
+                    return Ok(json!({
+                        "ok": false,
+                        "reason": "driver_error",
+                        "detail": format!("{e:#}"),
+                        "elements": [],
+                    }));
+                }
+            };
+            match driver.observe(Duration::from_secs(15)) {
+                Ok(obs) => {
+                    if !driver.is_broken() {
+                        self.driver = Some(driver);
+                    }
+                    obs
+                }
+                Err(e) => {
+                    self.coordinate_capture = None;
+                    return Ok(json!({
+                        "ok": false,
+                        "reason": "driver_error",
+                        "detail": format!("{e:#}"),
+                        "elements": [],
+                    }));
+                }
+            }
+        };
+        if policy::is_private_screen(&obs) || crate::task::private_observation(&obs) {
+            return Ok(json!({
+                "sensitive": true,
+                "reason": "sensitive_screen",
+                "elements": [],
+            }));
+        }
+        let mask_text = crate::trace::mask;
+        let elements: Vec<Value> = obs
+            .elements
+            .iter()
+            .filter(|e| !e.sensitive)
+            .map(|e| {
+                let bbox = e.bbox.filter(|b| b.iter().all(|v| v.is_finite()));
+                json!({
+                    "id": mask_text(&e.id),
+                    "label": mask_text(&e.label),
+                    "role": mask_text(&e.role),
+                    "bbox": bbox,
+                    "enabled": e.enabled,
+                    "checked": e.checked,
+                })
+            })
+            .collect();
+        Ok(json!({
+            "sensitive": false,
+            "app": obs.app.as_deref().map(mask_text),
+            "window": obs.window.as_deref().map(mask_text),
+            "state": mask_text(&obs.state),
+            "dialog": obs.dialog.as_deref().map(mask_text),
+            "elements": elements,
+        }))
+    }
+
     fn capture(&mut self) -> Result<Value> {
         self.coordinate_capture = None;
         if self.driver_command.is_empty() {
             return Ok(json!({"act": false, "reason": "no_driver"}));
         }
-        let mut driver = match self.driver.take() {
-            Some(driver) => driver,
-            None => SubprocessDriver::start(&self.driver_command)?,
-        };
+        let mut driver = self.take_healthy_driver()?;
         self.capture_serial += 1;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
         let id = format!("{:x}-{:x}", now.as_nanos(), self.capture_serial);
         match crate::coordinate::capture(&mut driver, id) {
             Ok((lease, response)) => {
                 self.coordinate_capture = Some(lease);
-                self.driver = Some(driver);
+                if !driver.is_broken() {
+                    self.driver = Some(driver);
+                }
                 Ok(response)
             }
             Err(reason) => {
-                if reason != "driver_error" {
+                if reason != "driver_error" && !driver.is_broken() {
                     self.driver = Some(driver);
                 }
                 Ok(json!({"act": false, "reason": reason}))
@@ -829,10 +977,7 @@ impl Tools {
         let use_driver = !task.simulated && !self.driver_command.is_empty();
         let mut external = None;
         if use_driver {
-            external = Some(match self.driver.take() {
-                Some(driver) => driver,
-                None => SubprocessDriver::start(&self.driver_command)?,
-            });
+            external = Some(self.take_healthy_driver()?);
         } else if !task.simulated {
             return Ok(json!({
                 "status": "handed_back", "reason": "no_driver", "executed": [],
@@ -840,24 +985,82 @@ impl Tools {
                            pass simulated: true to try the built-in simulated screen",
             }));
         }
-        if task
+        let any_coord = task
             .steps
             .iter()
-            .any(|s| s.action.is_some() || s.target.is_some() || s.capture_id.is_some())
-        {
+            .any(|s| s.action.is_some() || s.target.is_some() || s.capture_id.is_some());
+        let all_coord = !task.steps.is_empty() && task.steps.iter().all(|s| s.action.is_some());
+        if any_coord {
             let Some(mut driver) = external else {
                 return Ok(
                     json!({"status": "handed_back", "reason": "no_coordinate_driver", "executed": []}),
                 );
             };
-            let outcome = crate::coordinate::run_task(
-                self.backend.as_mut(),
-                &mut driver,
-                task,
-                &mut self.coordinate_capture,
-                cancel,
-            )?;
-            if outcome["reason"] != "driver_error" {
+            let outcome = if all_coord {
+                crate::coordinate::run_task(
+                    self.backend.as_mut(),
+                    &mut driver,
+                    task,
+                    &mut self.coordinate_capture,
+                    &mut self.verdicts,
+                    cancel,
+                )?
+            } else {
+                let mut element_traces = Vec::new();
+                let mut on_decision = |screen: &Observation,
+                                       instruction: &str,
+                                       label: &str,
+                                       d: &Decision,
+                                       why: Option<&str>| {
+                    let private = crate::task::private_observation(screen);
+                    element_traces.push((
+                        private,
+                        Trace {
+                            source: "cu_run_task".into(),
+                            instruction: instruction.into(),
+                            choice: label.into(),
+                            candidates: screen.elements.len(),
+                            options: screen
+                                .elements
+                                .iter()
+                                .take(400)
+                                .map(|e| e.label.clone())
+                                .collect(),
+                            probability: Some(d.top1()),
+                            margin: Some(d.margin()),
+                            local: why.is_none(),
+                            reason: why.map(str::to_string),
+                            saved_tokens: saved_tokens(d),
+                            ..Trace::default()
+                        },
+                    ));
+                };
+                let outcome = crate::coordinate::run_mixed_task(
+                    self.backend.as_mut(),
+                    &mut driver,
+                    task,
+                    &mut self.coordinate_capture,
+                    &mut self.verdicts,
+                    cancel,
+                    &mut on_decision,
+                )?;
+                let success = match outcome["status"].as_str() {
+                    Some("completed") => Some(true),
+                    Some("handed_back") => Some(false),
+                    _ => None,
+                };
+                for (private, mut trace) in element_traces {
+                    trace.success = success;
+                    if private {
+                        self.session.decisions += 1;
+                        self.session.local += usize::from(trace.local);
+                    } else {
+                        self.log(trace);
+                    }
+                }
+                outcome
+            };
+            if outcome["reason"] != "driver_error" && !driver.is_broken() {
                 self.driver = Some(driver);
             } else {
                 self.coordinate_capture = None;
@@ -907,20 +1110,23 @@ impl Tools {
                 Experience::default()
             }
         };
-        let outcome = run_task_collecting(
+        let outcome = run_task_with_verdicts(
             self.backend.as_mut(),
             driver,
             task,
             cancel,
             &mut on_decision,
             Some(&mut memory),
+            &mut self.verdicts,
             use_driver && self.collect_visual,
         )?;
         if let Err(e) = memory.save(&self.state) {
             tracing::warn!("experience was not stored: {e:#}");
         }
         // After an error the driver's state is unknown: start a new one next time.
-        if outcome.reason != Some("driver_error") {
+        if outcome.reason != Some("driver_error")
+            && external.as_ref().is_none_or(|d| !d.is_broken())
+        {
             self.driver = external;
         }
         let success = match outcome.status {
@@ -935,14 +1141,18 @@ impl Tools {
                 self.backend.codes().map_or(0, |codes| codes.len())
             };
             for click in &outcome.verified_clicks {
-                let (private, trace) = &mut traces[click.decision];
-                if !*private && trace.candidates <= code_count.min(100) {
-                    trace.state = Some(trace_states[click.decision].clone());
-                    trace.visual = Some(click.visual.clone());
-                    trace.verified_click = Some(crate::trace::VerifiedClick {
-                        option_index: click.choice,
-                        driver: "external".into(),
-                    });
+                if let (Some((private, trace)), Some(state)) = (
+                    traces.get_mut(click.decision),
+                    trace_states.get(click.decision),
+                ) {
+                    if !*private && trace.candidates <= code_count.min(100) {
+                        trace.state = Some(state.clone());
+                        trace.visual = Some(click.visual.clone());
+                        trace.verified_click = Some(crate::trace::VerifiedClick {
+                            option_index: click.choice,
+                            driver: "external".into(),
+                        });
+                    }
                 }
             }
         }
@@ -1014,13 +1224,14 @@ impl Tools {
                 ..Trace::default()
             });
         }
+        let selected_trace = found.trace.get(found.selected);
         Ok(json!({
             "point": found.point,
             "diagnostic": diagnostic,
             "procedure": found.procedure,
             "gate_reason": found.doubt(),
-            "proposal_source": found.trace[found.selected].source,
-            "detector_confidence": found.trace[found.selected].detector_confidence,
+            "proposal_source": selected_trace.map(|t| t.source.as_str()),
+            "detector_confidence": selected_trace.and_then(|t| t.detector_confidence),
             "bbox": found.bbox,
             "act": doubt.is_none(),
             "reason": doubt,
@@ -1040,15 +1251,21 @@ impl Tools {
             return None;
         }
         let timeout = Duration::from_secs(5);
-        if self.driver.is_none() {
-            match SubprocessDriver::start(&self.driver_command) {
-                Ok(driver) => self.driver = Some(driver),
-                Err(e) => return Some(json!({"ok": false, "error": format!("{e:#}")})),
+        let mut driver = match self.take_healthy_driver() {
+            Ok(driver) => driver,
+            Err(e) => return Some(json!({"ok": false, "error": format!("{e:#}")})),
+        };
+        match driver.diagnose(timeout) {
+            Ok(report) => {
+                if !driver.is_broken() {
+                    self.driver = Some(driver);
+                }
+                Some(report)
             }
-        }
-        match self.driver.as_mut().unwrap().diagnose(timeout) {
-            Ok(report) => Some(report),
-            Err(e) => Some(json!({"ok": false, "error": format!("{e:#}")})),
+            Err(e) => {
+                self.coordinate_capture = None;
+                Some(json!({"ok": false, "error": format!("{e:#}")}))
+            }
         }
     }
 
@@ -1156,10 +1373,10 @@ impl Tools {
             "min_examples must be between 1 and {MAX_BATCH}"
         );
         let _run_lock = self.state.tuning_lock()?;
-        let log = TraceLog::new(&self.state);
         let cutoff = chrono::Utc::now() - chrono::Duration::days(TTL_DAYS);
         let (mut active, mut examples) = {
             let _lock = self.state.lock()?;
+            let log = TraceLog::new(&self.state);
             log.expire()?;
             let mut active = self.state.active()?;
             active.consumed.retain(|_, at| *at >= cutoff);
@@ -1231,10 +1448,10 @@ impl Tools {
             .collect::<Result<Vec<_>>>()?;
         // Drop the resident inference model before loading training weights. The backend
         // still points at the baseline until a batch is accepted and activated.
-        self.backend.switch_checkpoint(Some(base.clone()));
+        self.switch_checkpoint(Some(base.clone()));
         let run = TuneRunner::run_local(&base, &self.data_root, &candidate, &cfg, &input)?;
         let _lock = self.state.lock()?;
-        let live: BTreeMap<_, _> = pending(log.read()?, &active.consumed)
+        let live: BTreeMap<_, _> = pending(TraceLog::new(&self.state).read()?, &active.consumed)
             .into_iter()
             .map(|ex| (ex.key, ex.at))
             .collect();
@@ -1276,7 +1493,7 @@ impl Tools {
             return Err(error);
         }
         if activated {
-            self.backend.switch_checkpoint(Some(out));
+            self.switch_checkpoint(Some(out));
         }
         Ok(result)
     }
@@ -1327,7 +1544,7 @@ impl Tools {
         if activated {
             active.history.push(Some(name.clone()));
             self.state.set_active(&active)?;
-            self.backend.switch_checkpoint(Some(out));
+            self.switch_checkpoint(Some(out));
         }
         let steps: Vec<Value> = run
             .iterations
@@ -1413,7 +1630,7 @@ impl Tools {
         if a.activate {
             active.history.push(Some(name.clone()));
             self.state.set_active(&active)?;
-            self.backend.switch_checkpoint(Some(out));
+            self.switch_checkpoint(Some(out));
         }
         Ok(json!({
             "checkpoint": name, "tensors_checked": check.total_tensors, "activated": a.activate,
@@ -1446,7 +1663,7 @@ impl Tools {
         };
         if before != now.as_deref().unwrap_or("base") {
             self.state.set_active(&active)?;
-            self.backend.switch_checkpoint(dir);
+            self.switch_checkpoint(dir);
         }
         Ok(json!({"before": before, "active": now.as_deref().unwrap_or("base")}))
     }
@@ -1635,6 +1852,25 @@ pub fn list() -> Value {
             &read
         ),
         tool(
+            "cu_target",
+            "Switch the configured external screen driver to another application and clear any active coordinate capture.",
+            schema(
+                &["app"],
+                json!({"app": {"type": "string", "minLength": 1, "maxLength": 256,
+                               "description": "Application name to target"}})
+            ),
+            &write
+        ),
+        tool(
+            "cu_observe",
+            "Observe the current screen safely: hides sensitive screens and strips field values.",
+            schema(
+                &[],
+                json!({"simulated": flag("Observe the built-in simulated screen")})
+            ),
+            &read
+        ),
+        tool(
             "cu_run_task",
             "Run a task on the screen: observe, decide, act, verify. Hands back \
               with a reason when unsure, when nothing changes, or before anything irreversible or \
@@ -1668,8 +1904,8 @@ pub fn list() -> Value {
                 with(
                     screen.clone(),
                     json!({"instruction": string("What to click"), "verify": verify,
-                    "proposal_strategy":{"type":"string","enum":["tile","screen","icons","bbox"],
-                        "description":"Default tile. Full-screen OCR + edges (screen) local OmniParser (icons), and the native screen bbox checkpoint (bbox, --screen-bbox-checkpoint) are diagnostic only."},
+                    "proposal_strategy":{"type":"string","enum":["tile","beam","screen","icons","bbox"],
+                        "description":"Default tile. Multi-threshold two-tile beam (beam), full-screen OCR + edges (screen), local OmniParser (icons), and the native screen bbox checkpoint (bbox, --screen-bbox-checkpoint) are diagnostic only."},
                     "proposal_budget":{"type":"integer","minimum":2,"maximum":48,
                         "description":"Default 48. Other budgets are diagnostic only."}})
                 )
