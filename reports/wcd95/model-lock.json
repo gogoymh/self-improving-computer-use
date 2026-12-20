@@ -1,0 +1,215 @@
+{
+  "baseline_predictor": "bce864122bff6dc49883c209c719afd3f886c961dbde190de7bf1b7267e5a0eb",
+  "baseline_weights": "4166ee84ee12de4cb221e7e58151190197e43f3e48e4d8d983d40aed1de70a0b",
+  "budget": 48,
+  "candidate": "anchor-D-42-epoch3",
+  "development": "12306c23584845b788a25832c9b56505f1a429f15cf166f8a96491c7d2cbafcd",
+  "device": "metal",
+  "predictor": "d204bfabb5ccd19b0ab8fc7fed466b8a5863144c1af8384dd56dbd52fe83187a",
+  "ranking": [
+    {
+      "grouped": {
+        "float_center_hit": 0.68,
+        "mean_best_iou": 0.34975555103503514,
+        "n": 300,
+        "p50_ms": 96.995334,
+        "p95_ms": 374.70320899999996,
+        "peak_rss_bytes": 135413760,
+        "recall16": 0.19333333333333333,
+        "recall32": 0.2866666666666667,
+        "recall48": 0.37333333333333335,
+        "recall8": 0.11,
+        "rounded_pixel_hit": 0.6866666666666666,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0.25
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0.13043478260869565
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.42857142857142855
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "original": {
+        "float_center_hit": 0.37,
+        "mean_best_iou": 0.15656102547163955,
+        "n": 300,
+        "p50_ms": 54.255583,
+        "p95_ms": 99.926291,
+        "peak_rss_bytes": 130334720,
+        "recall16": 0.03333333333333333,
+        "recall32": 0.07666666666666666,
+        "recall48": 0.11666666666666667,
+        "recall8": 0.0033333333333333335,
+        "rounded_pixel_hit": 0.37333333333333335,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.14285714285714285
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "predictions": "83ff70a24d73b2bc029ca6da3a481d355a4919a990f852d729021c1e0c550cdd",
+      "seed": 17,
+      "weights": "487b8227aebc459da773620a4d4b661f5b46b46c2ba951624d49c8978b1d1c3c"
+    },
+    {
+      "grouped": {
+        "float_center_hit": 0.6666666666666666,
+        "mean_best_iou": 0.34167967137814054,
+        "n": 300,
+        "p50_ms": 89.375542,
+        "p95_ms": 285.306125,
+        "peak_rss_bytes": 130367488,
+        "recall16": 0.18,
+        "recall32": 0.2733333333333333,
+        "recall48": 0.32,
+        "recall8": 0.12,
+        "rounded_pixel_hit": 0.6666666666666666,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0.25
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0.06521739130434782
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.37551020408163266
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "original": {
+        "float_center_hit": 0.4,
+        "mean_best_iou": 0.1714907047296898,
+        "n": 300,
+        "p50_ms": 80.36222950000001,
+        "p95_ms": 197.76925,
+        "peak_rss_bytes": 130465792,
+        "recall16": 0.013333333333333334,
+        "recall32": 0.06333333333333334,
+        "recall48": 0.12333333333333334,
+        "recall8": 0,
+        "rounded_pixel_hit": 0.4,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0.021739130434782608
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.1469387755102041
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "predictions": "648d1f901f01c1a203228f03d5f72c09895f42536a87cbfede0e3d083b2dbd94",
+      "seed": 42,
+      "weights": "8a212d1faa8001d1836fd8ad51041973a3711369d507812943d298f79d24d5ef"
+    },
+    {
+      "grouped": {
+        "float_center_hit": 0.6466666666666666,
+        "mean_best_iou": 0.3419979097884587,
+        "n": 300,
+        "p50_ms": 84.40758299999999,
+        "p95_ms": 332.98295900000005,
+        "peak_rss_bytes": 130121728,
+        "recall16": 0.18666666666666668,
+        "recall32": 0.25,
+        "recall48": 0.31333333333333335,
+        "recall8": 0.11666666666666667,
+        "rounded_pixel_hit": 0.6466666666666666,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0.25
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0.06521739130434782
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.3673469387755102
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "original": {
+        "float_center_hit": 0.37,
+        "mean_best_iou": 0.1823736636706084,
+        "n": 300,
+        "p50_ms": 59.401729,
+        "p95_ms": 112.596625,
+        "peak_rss_bytes": 129646592,
+        "recall16": 0.03333333333333333,
+        "recall32": 0.08333333333333333,
+        "recall48": 0.13,
+        "recall8": 0.01,
+        "rounded_pixel_hit": 0.36666666666666664,
+        "types": {
+          "icon": {
+            "n": 4,
+            "recall48": 0
+          },
+          "mixed": {
+            "n": 46,
+            "recall48": 0
+          },
+          "text": {
+            "n": 245,
+            "recall48": 0.15918367346938775
+          },
+          "unclear": {
+            "n": 5,
+            "recall48": 0
+          }
+        }
+      },
+      "predictions": "4c622531168dad3655de7e3b9b8d22b7bb41cb099967d72e60a128b795bada66",
+      "seed": 87,
+      "weights": "5a890c9d87d67aee95d0aa8e5c9ef515b274aa59f6912eaa8aa3207663ca92da"
+    }
+  ],
+  "representative_seed": 42,
+  "split_lock": "266b4467b0cab7450da7491a9fed1b34933c088764afdc5e468252e5ee6ea843",
+  "weights": "8a212d1faa8001d1836fd8ad51041973a3711369d507812943d298f79d24d5ef"
+}

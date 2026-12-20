@@ -1,0 +1,152 @@
+{
+  "wide-D-42-epoch1": {
+    "counts": {
+      "any_compatible_center": 73,
+      "any_compatible_size": 136,
+      "hits": 12,
+      "no_compatible_center_or_size": 120,
+      "screens": 300
+    },
+    "examples": [
+      {
+        "best": 0.08516963447923737,
+        "center_only": 0.2707890718364092,
+        "id": "03e324f8405a56b21b279d67",
+        "size_only": 0.7110473617810767
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "006b1560e9c7d3c0bbbb827a",
+        "size_only": 0.2433306122448982
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0983588da7a7a4bd4cb6fe5d",
+        "size_only": 0.9536498855835236
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0ba02077bb3fc001f7c010ab",
+        "size_only": 0.5013539651837523
+      },
+      {
+        "best": 0.3367564955667718,
+        "center_only": 0.8300461279273991,
+        "id": "02d0a5a115c8f470d2481ef8",
+        "size_only": 0.45621130471553883
+      },
+      {
+        "best": 0.25904381021632433,
+        "center_only": 0.5849843587069851,
+        "id": "00198a792a4ce5cbe95668b1",
+        "size_only": 0.30877573131094277
+      }
+    ],
+    "median_predicted_area": 0.0013570000000000012,
+    "median_target_area": 0.0041453231292517025,
+    "predictions": "5d34871e38b2304fef809a3bd3629cd269d76af64cf7ba275480ca83fe2fb202"
+  },
+  "wide-D-42-epoch2": {
+    "counts": {
+      "any_compatible_center": 65,
+      "any_compatible_size": 109,
+      "hits": 8,
+      "no_compatible_center_or_size": 149,
+      "screens": 300
+    },
+    "examples": [
+      {
+        "best": 0.04814889795918356,
+        "center_only": 0.3574136078516468,
+        "id": "03e324f8405a56b21b279d67",
+        "size_only": 0.5362036363636369
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "006b1560e9c7d3c0bbbb827a",
+        "size_only": 0.09341979206777057
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0983588da7a7a4bd4cb6fe5d",
+        "size_only": 0.8816900163521448
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0ba02077bb3fc001f7c010ab",
+        "size_only": 0.3659883945841391
+      },
+      {
+        "best": 0.18232941176470607,
+        "center_only": 0.812901459918881,
+        "id": "02d0a5a115c8f470d2481ef8",
+        "size_only": 0.37519523734069743
+      },
+      {
+        "best": 0.2113483355661447,
+        "center_only": 0.5251550239810562,
+        "id": "00198a792a4ce5cbe95668b1",
+        "size_only": 0.3772631578947361
+      }
+    ],
+    "median_predicted_area": 0.0008669999999999999,
+    "median_target_area": 0.0041453231292517025,
+    "predictions": "2fcb84a03952a38cd61b71448165ae3a8cdb08a6822cb15d40bee0490de5acb3"
+  },
+  "wide-D-42-epoch3": {
+    "counts": {
+      "any_compatible_center": 80,
+      "any_compatible_size": 133,
+      "hits": 11,
+      "no_compatible_center_or_size": 122,
+      "screens": 300
+    },
+    "examples": [
+      {
+        "best": 0.0,
+        "center_only": 0.20829188625646808,
+        "id": "03e324f8405a56b21b279d67",
+        "size_only": 0.5872706493506494
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "006b1560e9c7d3c0bbbb827a",
+        "size_only": 0.15330427416249529
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0983588da7a7a4bd4cb6fe5d",
+        "size_only": 0.7222519717313542
+      },
+      {
+        "best": 0.0,
+        "center_only": 0.0,
+        "id": "0ba02077bb3fc001f7c010ab",
+        "size_only": 0.442194197292069
+      },
+      {
+        "best": 0.16094117647058842,
+        "center_only": 0.8081419568704954,
+        "id": "02d0a5a115c8f470d2481ef8",
+        "size_only": 0.33543529411764694
+      },
+      {
+        "best": 0.20425798371947385,
+        "center_only": 0.5331725071237041,
+        "id": "00198a792a4ce5cbe95668b1",
+        "size_only": 0.4488421052631568
+      }
+    ],
+    "median_predicted_area": 0.0011799999999999998,
+    "median_target_area": 0.0041453231292517025,
+    "predictions": "bbe614baae2df9df460fed30037257698310d8b0b3a316cdc534bef2c6475524"
+  }
+}

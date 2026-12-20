@@ -1,0 +1,40 @@
+{
+  "changed_convolutions": 63,
+  "convolutions": 74,
+  "development": "27d9337c4e3627d73191b6516b07e4bf00697a55f7c2056c8d541e0b6678d5b9",
+  "metal_allocated_bytes": 22722068480,
+  "score": {
+    "float_center_hit": 0.14666666666666667,
+    "mean_best_iou": 0.004702448803213723,
+    "n": 300,
+    "p50_ms": 128.86868700000002,
+    "p95_ms": 205.949459,
+    "peak_rss_bytes": 180011008,
+    "recall16": 0,
+    "recall32": 0,
+    "recall48": 0,
+    "recall8": 0,
+    "rounded_pixel_hit": 0.14666666666666667,
+    "types": {
+      "icon": {
+        "n": 4,
+        "recall48": 0
+      },
+      "mixed": {
+        "n": 46,
+        "recall48": 0
+      },
+      "text": {
+        "n": 245,
+        "recall48": 0
+      },
+      "unclear": {
+        "n": 5,
+        "recall48": 0
+      }
+    }
+  },
+  "state": "c332c99c0db7959ddc7e610b428fe3c6a933b61045382c4c7c6be5e5d28e9762",
+  "trace": "161acdadd9629650a9db7a1a3d3d145ba95d17cca250120834f65a1b7784950c",
+  "weights": "c9f31278bba6f5d3242008a35da4c81a1847cecae50b7b207d339acb0440588d"
+}

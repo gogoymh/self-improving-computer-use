@@ -1,0 +1,1014 @@
+{
+  "ops": [
+    {
+      "input": 0,
+      "op": "conv",
+      "name": "backbone.backbone.stem.conv",
+      "focus": true,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 1,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 2,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 2,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 3,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.1.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 5,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.1.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 6,
+      "b": 3
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        7,
+        4
+      ]
+    },
+    {
+      "input": 8,
+      "op": "conv",
+      "name": "backbone.backbone.dark2.1.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 9,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 10,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 10,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 11,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 13,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 14,
+      "b": 11
+    },
+    {
+      "input": 15,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 16,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 17,
+      "b": 15
+    },
+    {
+      "input": 18,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.2.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 19,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.m.2.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 20,
+      "b": 18
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        21,
+        12
+      ]
+    },
+    {
+      "input": 22,
+      "op": "conv",
+      "name": "backbone.backbone.dark3.1.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 23,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 24,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 24,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 25,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 27,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 28,
+      "b": 25
+    },
+    {
+      "input": 29,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 30,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 31,
+      "b": 29
+    },
+    {
+      "input": 32,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.2.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 33,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.m.2.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "add",
+      "a": 34,
+      "b": 32
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        35,
+        26
+      ]
+    },
+    {
+      "input": 36,
+      "op": "conv",
+      "name": "backbone.backbone.dark4.1.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 37,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 38,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.1.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 39,
+      "op": "pool",
+      "kernel": 5
+    },
+    {
+      "input": 39,
+      "op": "pool",
+      "kernel": 9
+    },
+    {
+      "input": 39,
+      "op": "pool",
+      "kernel": 13
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        39,
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "input": 43,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.1.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 44,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.2.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 44,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.2.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 45,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.2.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 47,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.2.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        48,
+        46
+      ]
+    },
+    {
+      "input": 49,
+      "op": "conv",
+      "name": "backbone.backbone.dark5.2.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 50,
+      "op": "conv",
+      "name": "backbone.lateral_conv0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 51,
+      "op": "up"
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        52,
+        37
+      ]
+    },
+    {
+      "input": 53,
+      "op": "conv",
+      "name": "backbone.C3_p4.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 53,
+      "op": "conv",
+      "name": "backbone.C3_p4.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 54,
+      "op": "conv",
+      "name": "backbone.C3_p4.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 56,
+      "op": "conv",
+      "name": "backbone.C3_p4.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        57,
+        55
+      ]
+    },
+    {
+      "input": 58,
+      "op": "conv",
+      "name": "backbone.C3_p4.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 59,
+      "op": "conv",
+      "name": "backbone.reduce_conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 60,
+      "op": "up"
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        61,
+        23
+      ]
+    },
+    {
+      "input": 62,
+      "op": "conv",
+      "name": "backbone.C3_p3.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 62,
+      "op": "conv",
+      "name": "backbone.C3_p3.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 63,
+      "op": "conv",
+      "name": "backbone.C3_p3.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 65,
+      "op": "conv",
+      "name": "backbone.C3_p3.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        66,
+        64
+      ]
+    },
+    {
+      "input": 67,
+      "op": "conv",
+      "name": "backbone.C3_p3.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 68,
+      "op": "conv",
+      "name": "backbone.bu_conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        69,
+        60
+      ]
+    },
+    {
+      "input": 70,
+      "op": "conv",
+      "name": "backbone.C3_n3.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 70,
+      "op": "conv",
+      "name": "backbone.C3_n3.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 71,
+      "op": "conv",
+      "name": "backbone.C3_n3.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 73,
+      "op": "conv",
+      "name": "backbone.C3_n3.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        74,
+        72
+      ]
+    },
+    {
+      "input": 75,
+      "op": "conv",
+      "name": "backbone.C3_n3.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 76,
+      "op": "conv",
+      "name": "backbone.bu_conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 2,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        77,
+        51
+      ]
+    },
+    {
+      "input": 78,
+      "op": "conv",
+      "name": "backbone.C3_n4.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 78,
+      "op": "conv",
+      "name": "backbone.C3_n4.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 79,
+      "op": "conv",
+      "name": "backbone.C3_n4.m.0.conv1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 81,
+      "op": "conv",
+      "name": "backbone.C3_n4.m.0.conv2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        82,
+        80
+      ]
+    },
+    {
+      "input": 83,
+      "op": "conv",
+      "name": "backbone.C3_n4.conv3",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 68,
+      "op": "conv",
+      "name": "head.stems.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 85,
+      "op": "conv",
+      "name": "head.reg_convs.0.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 86,
+      "op": "conv",
+      "name": "head.reg_convs.0.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 85,
+      "op": "conv",
+      "name": "head.cls_convs.0.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 88,
+      "op": "conv",
+      "name": "head.cls_convs.0.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 87,
+      "op": "conv",
+      "name": "head.reg_preds.0",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 87,
+      "op": "conv",
+      "name": "head.obj_preds.0",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 89,
+      "op": "conv",
+      "name": "head.cls_preds.0",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        90,
+        91,
+        92
+      ]
+    },
+    {
+      "input": 76,
+      "op": "conv",
+      "name": "head.stems.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 94,
+      "op": "conv",
+      "name": "head.reg_convs.1.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 95,
+      "op": "conv",
+      "name": "head.reg_convs.1.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 94,
+      "op": "conv",
+      "name": "head.cls_convs.1.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 97,
+      "op": "conv",
+      "name": "head.cls_convs.1.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 96,
+      "op": "conv",
+      "name": "head.reg_preds.1",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 96,
+      "op": "conv",
+      "name": "head.obj_preds.1",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 98,
+      "op": "conv",
+      "name": "head.cls_preds.1",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        99,
+        100,
+        101
+      ]
+    },
+    {
+      "input": 84,
+      "op": "conv",
+      "name": "head.stems.2",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 103,
+      "op": "conv",
+      "name": "head.reg_convs.2.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 104,
+      "op": "conv",
+      "name": "head.reg_convs.2.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 103,
+      "op": "conv",
+      "name": "head.cls_convs.2.0",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 106,
+      "op": "conv",
+      "name": "head.cls_convs.2.1",
+      "focus": false,
+      "normalized": true,
+      "stride": 1,
+      "pad": 1,
+      "groups": 1
+    },
+    {
+      "input": 105,
+      "op": "conv",
+      "name": "head.reg_preds.2",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 105,
+      "op": "conv",
+      "name": "head.obj_preds.2",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "input": 107,
+      "op": "conv",
+      "name": "head.cls_preds.2",
+      "focus": false,
+      "normalized": false,
+      "stride": 1,
+      "pad": 0,
+      "groups": 1
+    },
+    {
+      "op": "cat",
+      "inputs": [
+        108,
+        109,
+        110
+      ]
+    }
+  ],
+  "outputs": [
+    93,
+    102,
+    111
+  ]
+}

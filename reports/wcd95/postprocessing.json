@@ -1,0 +1,163 @@
+{
+  "checkpoint": "4166ee84ee12de4cb221e7e58151190197e43f3e48e4d8d983d40aed1de70a0b",
+  "counts": {
+    "all": {
+      "corrected": 159,
+      "new_deduplicated": 153,
+      "new_top48": 111,
+      "old_deduplicated": 141,
+      "old_top48": 98,
+      "original": 131,
+      "rounded": 158,
+      "screens": 300
+    },
+    "icon": {
+      "corrected": 1,
+      "new_deduplicated": 1,
+      "new_top48": 1,
+      "old_deduplicated": 1,
+      "old_top48": 1,
+      "original": 1,
+      "rounded": 1,
+      "screens": 4
+    },
+    "mixed": {
+      "corrected": 6,
+      "new_deduplicated": 6,
+      "new_top48": 4,
+      "old_deduplicated": 6,
+      "old_top48": 5,
+      "original": 5,
+      "rounded": 6,
+      "screens": 46
+    },
+    "text": {
+      "corrected": 152,
+      "new_deduplicated": 146,
+      "new_top48": 106,
+      "old_deduplicated": 134,
+      "old_top48": 92,
+      "original": 125,
+      "rounded": 151,
+      "screens": 245
+    },
+    "unclear": {
+      "corrected": 0,
+      "new_deduplicated": 0,
+      "new_top48": 0,
+      "old_deduplicated": 0,
+      "old_top48": 0,
+      "original": 0,
+      "rounded": 0,
+      "screens": 5
+    }
+  },
+  "failures": [
+    {
+      "id": "0983588da7a7a4bd4cb6fe5d",
+      "overlaps": {
+        "corrected": 0.8539885583053849,
+        "new_deduplicated": 0.854694049784833,
+        "new_top48": 0.0,
+        "old_deduplicated": 0.854694049784833,
+        "old_top48": 0.0,
+        "original": 0.6902120350527602,
+        "rounded": 0.854694049784833
+      },
+      "visual_type": "mixed"
+    },
+    {
+      "id": "3d26bb55ed209e8eaa245102",
+      "overlaps": {
+        "corrected": 0.7569827116537433,
+        "new_deduplicated": 0.753834439247254,
+        "new_top48": 0.02161520877340206,
+        "old_deduplicated": 0.753834439247254,
+        "old_top48": 0.02161520877340206,
+        "original": 0.8346158677288519,
+        "rounded": 0.753834439247254
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "4e7ce79481c544b5acc3e00a",
+      "overlaps": {
+        "corrected": 0.6420811793593881,
+        "new_deduplicated": 0.6378426653704952,
+        "new_top48": 0.6378426653704952,
+        "old_deduplicated": 0.6378426653704952,
+        "old_top48": 0.0,
+        "original": 0.8663415150526121,
+        "rounded": 0.6378426653704952
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "af4d3b6f0b73688afa0418e2",
+      "overlaps": {
+        "corrected": 0.577347770109292,
+        "new_deduplicated": 0.5747035307232503,
+        "new_top48": 0.5747035307232503,
+        "old_deduplicated": 0.5747035307232503,
+        "old_top48": 0.0,
+        "original": 0.9380122223857742,
+        "rounded": 0.5747035307232503
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "1938059b8f5e5b34be263127",
+      "overlaps": {
+        "corrected": 0.5386748037262558,
+        "new_deduplicated": 0.3414361445783135,
+        "new_top48": 0.3414361445783135,
+        "old_deduplicated": 0.3414361445783135,
+        "old_top48": 0.3414361445783135,
+        "original": 0.3923310379985809,
+        "rounded": 0.5413012048192769
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "0446136bd679ba7c1f4ec771",
+      "overlaps": {
+        "corrected": 0.7933856709812304,
+        "new_deduplicated": 0.8044719568813711,
+        "new_top48": 0.18772112382934417,
+        "old_deduplicated": 0.8044719568813711,
+        "old_top48": 0.18772112382934417,
+        "original": 0.5528260077958679,
+        "rounded": 0.8044719568813711
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "15359e3f85099787c7be3bd7",
+      "overlaps": {
+        "corrected": 0.7911122873055652,
+        "new_deduplicated": 0.7918751601197285,
+        "new_top48": 0.7918751601197285,
+        "old_deduplicated": 0.7918751601197285,
+        "old_top48": 0.26710150835711377,
+        "original": 0.8795584038418602,
+        "rounded": 0.7918751601197285
+      },
+      "visual_type": "text"
+    },
+    {
+      "id": "04da205ab4d3e218179b9d7a",
+      "overlaps": {
+        "corrected": 0.7080988548718361,
+        "new_deduplicated": 0.6433517213851688,
+        "new_top48": 0.6433517213851688,
+        "old_deduplicated": 0.2354751398533948,
+        "old_top48": 0.2354751398533948,
+        "original": 0.6230354404234826,
+        "rounded": 0.694791139956178
+      },
+      "visual_type": "text"
+    }
+  ],
+  "sha256": "662211246e76fe3c507ebdfdd10c1a4094a7764904fb89940f83d657c5075ce6",
+  "source_binary": "feb867b4e40da3b442ff2880a5dbcbe52a527d00c349ad614c9699164a8078f3"
+}

@@ -1,0 +1,636 @@
+{
+  "after": {
+    "counts": {
+      "background": 412,
+      "background_screens": 41,
+      "labels": 17876,
+      "positives": 26109,
+      "screens": 2000,
+      "skipped": 9,
+      "unique": 13253,
+      "zero_positive": 9
+    },
+    "groups": {
+      "area/large": {
+        "clipped": 276,
+        "contributed": 947,
+        "loss": 947,
+        "outside": 28,
+        "skipped": 15,
+        "total": 1274,
+        "unmatched": 8
+      },
+      "area/medium": {
+        "clipped": 1272,
+        "contributed": 7940,
+        "loss": 7940,
+        "outside": 963,
+        "skipped": 43,
+        "total": 10338,
+        "unmatched": 120
+      },
+      "area/small": {
+        "clipped": 424,
+        "contributed": 4366,
+        "loss": 4366,
+        "outside": 1357,
+        "skipped": 27,
+        "total": 6264,
+        "unmatched": 90
+      },
+      "role/Alert": {
+        "clipped": 3,
+        "contributed": 5,
+        "loss": 5,
+        "outside": 1,
+        "total": 9
+      },
+      "role/App Icon": {
+        "clipped": 17,
+        "contributed": 48,
+        "loss": 48,
+        "outside": 16,
+        "total": 81
+      },
+      "role/Avatar": {
+        "clipped": 2,
+        "contributed": 15,
+        "loss": 15,
+        "outside": 2,
+        "total": 19
+      },
+      "role/Badge": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Bottom navigation": {
+        "clipped": 1,
+        "contributed": 1,
+        "loss": 1,
+        "total": 2
+      },
+      "role/Button": {
+        "clipped": 412,
+        "contributed": 3080,
+        "loss": 3080,
+        "outside": 478,
+        "skipped": 7,
+        "total": 4014,
+        "unmatched": 37
+      },
+      "role/Carousel": {
+        "clipped": 6,
+        "contributed": 1,
+        "loss": 1,
+        "total": 7
+      },
+      "role/Checkbox": {
+        "clipped": 1,
+        "contributed": 107,
+        "loss": 107,
+        "skipped": 7,
+        "total": 115
+      },
+      "role/Date-Time picker": {
+        "contributed": 5,
+        "loss": 5,
+        "total": 5
+      },
+      "role/File Icon": {
+        "clipped": 1,
+        "contributed": 0,
+        "total": 1
+      },
+      "role/Image": {
+        "clipped": 8,
+        "contributed": 17,
+        "loss": 17,
+        "total": 27,
+        "unmatched": 2
+      },
+      "role/Link": {
+        "clipped": 1092,
+        "contributed": 7696,
+        "loss": 7696,
+        "outside": 1354,
+        "skipped": 49,
+        "total": 10331,
+        "unmatched": 140
+      },
+      "role/List Item": {
+        "clipped": 8,
+        "contributed": 72,
+        "loss": 72,
+        "total": 80
+      },
+      "role/Logo": {
+        "clipped": 32,
+        "contributed": 70,
+        "loss": 70,
+        "outside": 9,
+        "total": 111
+      },
+      "role/Menu": {
+        "clipped": 76,
+        "contributed": 492,
+        "loss": 492,
+        "outside": 103,
+        "total": 679,
+        "unmatched": 8
+      },
+      "role/Navigation Bar": {
+        "clipped": 43,
+        "contributed": 62,
+        "loss": 62,
+        "outside": 3,
+        "skipped": 5,
+        "total": 116,
+        "unmatched": 3
+      },
+      "role/Notification": {
+        "clipped": 2,
+        "contributed": 6,
+        "loss": 6,
+        "outside": 1,
+        "total": 9
+      },
+      "role/Page control": {
+        "contributed": 125,
+        "loss": 125,
+        "outside": 21,
+        "total": 146
+      },
+      "role/PopUp Menu": {
+        "contributed": 3,
+        "loss": 3,
+        "total": 3
+      },
+      "role/Radiobox": {
+        "clipped": 1,
+        "contributed": 79,
+        "loss": 79,
+        "outside": 1,
+        "total": 81
+      },
+      "role/Scroll": {
+        "contributed": 7,
+        "loss": 7,
+        "outside": 2,
+        "total": 9
+      },
+      "role/Search Bar": {
+        "contributed": 0,
+        "outside": 1,
+        "total": 1
+      },
+      "role/Search Field": {
+        "clipped": 37,
+        "contributed": 140,
+        "loss": 140,
+        "outside": 25,
+        "skipped": 4,
+        "total": 211,
+        "unmatched": 5
+      },
+      "role/Select": {
+        "clipped": 2,
+        "contributed": 64,
+        "loss": 64,
+        "outside": 4,
+        "skipped": 2,
+        "total": 72
+      },
+      "role/Side Bar": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Slider": {
+        "contributed": 4,
+        "loss": 4,
+        "total": 4
+      },
+      "role/Steppers": {
+        "contributed": 7,
+        "loss": 7,
+        "outside": 6,
+        "total": 13
+      },
+      "role/Switch": {
+        "clipped": 2,
+        "contributed": 25,
+        "loss": 25,
+        "outside": 2,
+        "total": 29
+      },
+      "role/Tab": {
+        "clipped": 61,
+        "contributed": 209,
+        "loss": 209,
+        "outside": 11,
+        "skipped": 1,
+        "total": 295,
+        "unmatched": 13
+      },
+      "role/Text Input": {
+        "clipped": 12,
+        "contributed": 219,
+        "loss": 219,
+        "outside": 4,
+        "skipped": 5,
+        "total": 242,
+        "unmatched": 2
+      },
+      "role/Toggles": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Toolbar": {
+        "clipped": 2,
+        "contributed": 1,
+        "loss": 1,
+        "total": 3
+      },
+      "role/Utility Button": {
+        "clipped": 144,
+        "contributed": 680,
+        "loss": 680,
+        "outside": 304,
+        "skipped": 5,
+        "total": 1141,
+        "unmatched": 8
+      },
+      "role/Video": {
+        "clipped": 7,
+        "contributed": 10,
+        "loss": 10,
+        "total": 17
+      }
+    }
+  },
+  "before": {
+    "epoch": {
+      "background": 432,
+      "background_screens": 33,
+      "positives": 32277
+    },
+    "groups": {
+      "area/large": {
+        "contributed": 721,
+        "total": 1274
+      },
+      "area/medium": {
+        "contributed": 9041,
+        "total": 10338
+      },
+      "area/small": {
+        "contributed": 5209,
+        "total": 6264
+      },
+      "role/Alert": {
+        "contributed": 5,
+        "total": 9
+      },
+      "role/App Icon": {
+        "contributed": 70,
+        "total": 81
+      },
+      "role/Avatar": {
+        "contributed": 16,
+        "total": 19
+      },
+      "role/Badge": {
+        "contributed": 1,
+        "total": 1
+      },
+      "role/Bottom navigation": {
+        "contributed": 1,
+        "total": 2
+      },
+      "role/Button": {
+        "contributed": 3422,
+        "total": 4014
+      },
+      "role/Carousel": {
+        "contributed": 0,
+        "total": 7
+      },
+      "role/Checkbox": {
+        "contributed": 105,
+        "total": 115
+      },
+      "role/Date-Time picker": {
+        "contributed": 4,
+        "total": 5
+      },
+      "role/File Icon": {
+        "contributed": 0,
+        "total": 1
+      },
+      "role/Image": {
+        "contributed": 8,
+        "total": 27
+      },
+      "role/Link": {
+        "contributed": 8958,
+        "total": 10331
+      },
+      "role/List Item": {
+        "contributed": 56,
+        "total": 80
+      },
+      "role/Logo": {
+        "contributed": 108,
+        "total": 111
+      },
+      "role/Menu": {
+        "contributed": 456,
+        "total": 679
+      },
+      "role/Navigation Bar": {
+        "contributed": 15,
+        "total": 116
+      },
+      "role/Notification": {
+        "contributed": 3,
+        "total": 9
+      },
+      "role/Page control": {
+        "contributed": 99,
+        "total": 146
+      },
+      "role/PopUp Menu": {
+        "contributed": 0,
+        "total": 3
+      },
+      "role/Radiobox": {
+        "contributed": 73,
+        "total": 81
+      },
+      "role/Scroll": {
+        "contributed": 4,
+        "total": 9
+      },
+      "role/Search Bar": {
+        "contributed": 1,
+        "total": 1
+      },
+      "role/Search Field": {
+        "contributed": 145,
+        "total": 211
+      },
+      "role/Select": {
+        "contributed": 40,
+        "total": 72
+      },
+      "role/Side Bar": {
+        "contributed": 0,
+        "total": 1
+      },
+      "role/Slider": {
+        "contributed": 1,
+        "total": 4
+      },
+      "role/Steppers": {
+        "contributed": 6,
+        "total": 13
+      },
+      "role/Switch": {
+        "contributed": 24,
+        "total": 29
+      },
+      "role/Tab": {
+        "contributed": 227,
+        "total": 295
+      },
+      "role/Text Input": {
+        "contributed": 160,
+        "total": 242
+      },
+      "role/Toggles": {
+        "contributed": 0,
+        "total": 1
+      },
+      "role/Toolbar": {
+        "contributed": 2,
+        "total": 3
+      },
+      "role/Utility Button": {
+        "contributed": 956,
+        "total": 1141
+      },
+      "role/Video": {
+        "contributed": 5,
+        "total": 17
+      }
+    },
+    "training": {
+      "first_tie_unique": 14973,
+      "labels": 17876,
+      "no_match": 47,
+      "screens": 2000,
+      "unique_matches": 14971
+    }
+  },
+  "unaugmented": {
+    "counts": {
+      "background": 457,
+      "background_screens": 42,
+      "labels": 17876,
+      "positives": 34789,
+      "screens": 2000,
+      "skipped": 0,
+      "unique": 17876,
+      "zero_positive": 0
+    },
+    "groups": {
+      "area/large": {
+        "contributed": 1274,
+        "loss": 1274,
+        "total": 1274
+      },
+      "area/medium": {
+        "contributed": 10338,
+        "loss": 10338,
+        "total": 10338
+      },
+      "area/small": {
+        "contributed": 6264,
+        "loss": 6264,
+        "total": 6264
+      },
+      "role/Alert": {
+        "contributed": 9,
+        "loss": 9,
+        "total": 9
+      },
+      "role/App Icon": {
+        "contributed": 81,
+        "loss": 81,
+        "total": 81
+      },
+      "role/Avatar": {
+        "contributed": 19,
+        "loss": 19,
+        "total": 19
+      },
+      "role/Badge": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Bottom navigation": {
+        "contributed": 2,
+        "loss": 2,
+        "total": 2
+      },
+      "role/Button": {
+        "contributed": 4014,
+        "loss": 4014,
+        "total": 4014
+      },
+      "role/Carousel": {
+        "contributed": 7,
+        "loss": 7,
+        "total": 7
+      },
+      "role/Checkbox": {
+        "contributed": 115,
+        "loss": 115,
+        "total": 115
+      },
+      "role/Date-Time picker": {
+        "contributed": 5,
+        "loss": 5,
+        "total": 5
+      },
+      "role/File Icon": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Image": {
+        "contributed": 27,
+        "loss": 27,
+        "total": 27
+      },
+      "role/Link": {
+        "contributed": 10331,
+        "loss": 10331,
+        "total": 10331
+      },
+      "role/List Item": {
+        "contributed": 80,
+        "loss": 80,
+        "total": 80
+      },
+      "role/Logo": {
+        "contributed": 111,
+        "loss": 111,
+        "total": 111
+      },
+      "role/Menu": {
+        "contributed": 679,
+        "loss": 679,
+        "total": 679
+      },
+      "role/Navigation Bar": {
+        "contributed": 116,
+        "loss": 116,
+        "total": 116
+      },
+      "role/Notification": {
+        "contributed": 9,
+        "loss": 9,
+        "total": 9
+      },
+      "role/Page control": {
+        "contributed": 146,
+        "loss": 146,
+        "total": 146
+      },
+      "role/PopUp Menu": {
+        "contributed": 3,
+        "loss": 3,
+        "total": 3
+      },
+      "role/Radiobox": {
+        "contributed": 81,
+        "loss": 81,
+        "total": 81
+      },
+      "role/Scroll": {
+        "contributed": 9,
+        "loss": 9,
+        "total": 9
+      },
+      "role/Search Bar": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Search Field": {
+        "contributed": 211,
+        "loss": 211,
+        "total": 211
+      },
+      "role/Select": {
+        "contributed": 72,
+        "loss": 72,
+        "total": 72
+      },
+      "role/Side Bar": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Slider": {
+        "contributed": 4,
+        "loss": 4,
+        "total": 4
+      },
+      "role/Steppers": {
+        "contributed": 13,
+        "loss": 13,
+        "total": 13
+      },
+      "role/Switch": {
+        "contributed": 29,
+        "loss": 29,
+        "total": 29
+      },
+      "role/Tab": {
+        "contributed": 295,
+        "loss": 295,
+        "total": 295
+      },
+      "role/Text Input": {
+        "contributed": 242,
+        "loss": 242,
+        "total": 242
+      },
+      "role/Toggles": {
+        "contributed": 1,
+        "loss": 1,
+        "total": 1
+      },
+      "role/Toolbar": {
+        "contributed": 3,
+        "loss": 3,
+        "total": 3
+      },
+      "role/Utility Button": {
+        "contributed": 1141,
+        "loss": 1141,
+        "total": 1141
+      },
+      "role/Video": {
+        "contributed": 17,
+        "loss": 17,
+        "total": 17
+      }
+    }
+  }
+}

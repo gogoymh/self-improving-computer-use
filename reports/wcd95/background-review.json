@@ -1,0 +1,170 @@
+[
+  {
+    "index": 121,
+    "id": "www-0-birds-com-93e06c043e1b9b5b",
+    "annotation": 8,
+    "bbox": [
+      132.50366032210835,
+      791.6666666666666,
+      868.2284040995607,
+      829.4270833333334
+    ],
+    "source": "train/000000.parquet:www-0-birds-com-93e06c043e1b9b5b:8:fa530445782319975f3fc446a41885313a1837bc4cc63d71bf17aa3eb23fdef7",
+    "decision": "background",
+    "reason": "Hero subtitle below the product title and above the separate Contact button."
+  },
+  {
+    "index": 39,
+    "id": "www-0-sense-com-a544b88940d70275",
+    "annotation": 14,
+    "bbox": [
+      459.375,
+      180.55555555555554,
+      701.5625,
+      263.8888888888889
+    ],
+    "source": "train/000000.parquet:www-0-sense-com-a544b88940d70275:14:0900913e7e2d4ae2e4cda0dc3541b2abf6ba68bb9d93f52a791ada2832820233",
+    "decision": "background",
+    "reason": "App description below Palmist and above two separate action buttons."
+  },
+  {
+    "index": 261,
+    "id": "www-0-to-9-nl-90b535baafdb178b",
+    "annotation": 15,
+    "bbox": [
+      552.0833333333334,
+      455.55555555555554,
+      848.9583333333334,
+      571.2962962962963
+    ],
+    "source": "train/000000.parquet:www-0-to-9-nl-90b535baafdb178b:15:522ff596a6e5af8293e65ed6b1b805a994b19bf656a7d92660a897307698ca8c",
+    "decision": "background",
+    "reason": "Agency description under Values Driven Creativity, above the outlined button."
+  },
+  {
+    "index": 86,
+    "id": "www-001-co-za-5d763997e19919fd",
+    "annotation": 17,
+    "bbox": [
+      250.0,
+      265.74074074074076,
+      525.0,
+      404.6296296296296
+    ],
+    "source": "train/000000.parquet:www-001-co-za-5d763997e19919fd:17:f1fb2b6d67b6bd4f8b1db69fb5e9b2eea9545b73acba13231e269e9f1ee251d3",
+    "decision": "background",
+    "reason": "Pays oft hero question at left above the separate follow-up and search field."
+  },
+  {
+    "index": 381,
+    "id": "www-0011-one-32ee73942ef4613b",
+    "annotation": 6,
+    "bbox": [
+      0.0,
+      259.1145833333333,
+      1000.0,
+      292.96875
+    ],
+    "source": "train/000000.parquet:www-0011-one-32ee73942ef4613b:6:60c87bd839f50a62cfde21d378c5e7bfec4b3b312cf57571d6ed0b8a341c562b",
+    "decision": "ignore",
+    "reason": "Unreadable glyphs; action status unclear."
+  },
+  {
+    "index": 66,
+    "id": "www-001mobile-com-8646ad3ac1a76412",
+    "annotation": 5,
+    "bbox": [
+      349.30555555555554,
+      372.22222222222223,
+      650.6944444444445,
+      472.22222222222223
+    ],
+    "source": "train/000000.parquet:www-001mobile-com-8646ad3ac1a76412:5:81ab168c4e557afaf882c176bf8727d09b665ccde70a2ba313c5c37093639104",
+    "decision": "background",
+    "reason": "Audio-services subtitle below the 001 Mobile title and above Learn More."
+  },
+  {
+    "index": 473,
+    "id": "www-001skincare-com-151caaa21a969800",
+    "annotation": 4,
+    "bbox": [
+      0.0,
+      279.9479166666667,
+      346.26647144948754,
+      863.28125
+    ],
+    "source": "train/000000.parquet:www-001skincare-com-151caaa21a969800:4:a7c10f0272c7ae4e1db83b7e126ded8d20845aba219897f29cbbf8f25885e412",
+    "decision": "ignore",
+    "reason": "Modal obscures underlying content."
+  },
+  {
+    "index": 250,
+    "id": "www-001yourtranslationservice-com-5c727fa90957b34a",
+    "annotation": 27,
+    "bbox": [
+      243.75,
+      726.8518518518518,
+      756.25,
+      804.6296296296297
+    ],
+    "source": "train/000000.parquet:www-001yourtranslationservice-com-5c727fa90957b34a:27:3af406e6c3f6fc76d1dfa57652fab9d015ed3b875fd28b48361971df7db2e678",
+    "decision": "background",
+    "reason": "Translator recruitment paragraph above the separate orange application button."
+  },
+  {
+    "index": 495,
+    "id": "www-003llc-com-8aa7de75d53ffa48",
+    "annotation": 10,
+    "bbox": [
+      687.5,
+      735.0,
+      962.5,
+      855.0
+    ],
+    "source": "train/000000.parquet:www-003llc-com-8aa7de75d53ffa48:10:60bec16a2768300516a3c07b33cd58b6e72f7686ec8d0640bcba81aaecdf2994",
+    "decision": "ignore",
+    "reason": "Cookie notice may include a policy link."
+  },
+  {
+    "index": 328,
+    "id": "www-0048-cz-7406ed150a95b998",
+    "annotation": 5,
+    "bbox": [
+      41.015625,
+      78.125,
+      958.984375,
+      151.04166666666666
+    ],
+    "source": "train/000000.parquet:www-0048-cz-7406ed150a95b998:5:0a05c4df466a547d0e7a7e9315b1e116fb0ace6e102d06ab63831a3f2a044f64",
+    "decision": "ignore",
+    "reason": "Header content may be linked."
+  },
+  {
+    "index": 167,
+    "id": "www-007containers-com-au-98b88edc0bdad2b7",
+    "annotation": 9,
+    "bbox": [
+      373.6111111111111,
+      561.1111111111111,
+      541.6666666666666,
+      716.6666666666666
+    ],
+    "source": "train/000000.parquet:www-007containers-com-au-98b88edc0bdad2b7:9:362c2f023937f37556999f400266d8dc0f7cd6d0bb607e3f09c34f68658695c1",
+    "decision": "ignore",
+    "reason": "Hosting error instructions may include links."
+  },
+  {
+    "index": 242,
+    "id": "www-00master-com-6cac5180bc362b96",
+    "annotation": 25,
+    "bbox": [
+      513.5416666666666,
+      315.74074074074076,
+      743.75,
+      343.51851851851853
+    ],
+    "source": "train/000000.parquet:www-00master-com-6cac5180bc362b96:25:ec524cc61976ee5f2348474b48485ab22e303cac48e11f7a6bfd6eaa9eab7d82",
+    "decision": "ignore",
+    "reason": "Portfolio project tile may be linked."
+  }
+]

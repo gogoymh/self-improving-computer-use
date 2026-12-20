@@ -1,0 +1,32 @@
+{
+  "architecture": "YOLOX-S, official 0.3.0, one UI class",
+  "initialization": "Official seeded random initialization, no external pretrained weights",
+  "input": [
+    640,
+    640
+  ],
+  "training_sizes": [
+    10000
+  ],
+  "seeds": [
+    42
+  ],
+  "effective_batch": 8,
+  "concurrent_screens": 1,
+  "maximum_epochs": 5,
+  "rss_limit_mib": 4096,
+  "selection": "Fresh training from seed 42; no checkpoint evaluation in this run at user request.",
+  "ranking": "objectness times single UI class probability, full-precision IoU NMS at 0.55, first 48 valid rounded boxes",
+  "supervision": "Match reviewed UI boxes to nearby independently decoded cells at three strides, use reviewed clear backgrounds only. The training loss is adapted for partial annotations.",
+  "independent_test": "Reserved; the previous comparison runner was stopped at user request.",
+  "learning_rate": 0.0003,
+  "optimizer_schedule": "200 exposure warmup, 50,000 exposure cosine horizon, indexed by optimizer steps",
+  "augmentation_phase": {
+    "mosaic_after_exposures": 0,
+    "starting_optimizer_step": 0,
+    "frequency": "Every other training input (four mosaics in a full batch of eight)",
+    "sources_per_mosaic": 4,
+    "sources_per_full_mixed_batch": 20,
+    "evaluation_mosaic": false
+  }
+}

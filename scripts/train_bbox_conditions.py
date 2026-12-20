@@ -194,9 +194,14 @@ def main():
     import shutil
     import sys
 
-    if sys.argv[1:2] == ["reproduce-wcd90"] or (
-        len(sys.argv) == 3 and Path(sys.argv[2], "plan.json").is_file()
-    ):
+    if sys.argv[1:2] == ["repair"]:
+        from run_bbox_repair import run
+
+        parser = argparse.ArgumentParser(description="Run the screenshot-only detector comparison")
+        parser.add_argument("architecture",choices=("anchor","wide"))
+        run(parser.parse_args(sys.argv[2:]).architecture)
+        return
+    if sys.argv[1:2] == ["reproduce-wcd90"]:
         parser = argparse.ArgumentParser(description="Replay the frozen WCD-90 conditions")
         parser.add_argument("cache", type=Path)
         parser.add_argument("report", type=Path)

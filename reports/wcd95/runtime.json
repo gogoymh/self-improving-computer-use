@@ -1,0 +1,17 @@
+{
+  "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+  "cargo_lock": "4a80de9f9ecd663e45224e664a2012fbd41cb1edf6d7e8b355bd5819c9bf246d",
+  "cli_sha256": "81004e4892d4ff91b366c7cd6b1d57dc380298500243da26dd795b4ddd71eb1d",
+  "device": "metal",
+  "grouped_sha256": "d204bfabb5ccd19b0ab8fc7fed466b8a5863144c1af8384dd56dbd52fe83187a",
+  "host": "Apple M5 Max",
+  "machine": "arm64",
+  "predictor_sha256": "2af58c1cebab47f2334721474dffb23d14973b59f263afbb348665dfe00498e6",
+  "primary_rebuild_revision": "1019202",
+  "primary_source_base": "7d1bc04",
+  "ram_bytes": 38654705664,
+  "ranking_source": "1c40e80",
+  "reproduction_note": "The captured study executables include uncommitted changes between these revisions. Use the archived binaries for exact historical execution. The later revision also contains the dense crop fallback for unreachable targets.",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "system": "26.7.3"
+}

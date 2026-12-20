@@ -71,3 +71,34 @@ fn dense_background_count_tracks_the_training_grid() {
         assert_eq!(loss.background, count);
     }
 }
+
+#[test]
+fn restores_geometry_when_translation_would_remove_every_positive() {
+    use candle_core::Device;
+    use serde_json::json;
+    use sicu_engine::{bbox_train::DetectorTrainer, screen_bbox::Dataset};
+    let dir = tempfile::tempdir().unwrap();
+    RgbImage::from_fn(80, 80, |x, y| Rgb([x as u8, y as u8, 100]))
+        .save(dir.path().join("ui.png"))
+        .unwrap();
+    let data = dir.path().join("data.json");
+    std::fs::write(&data,json!({"schema":"sicu-screen-bbox/2","images":[{"coverage":"partial","image":"ui.png","boxes":[{"bbox":[960,450,999,550]}],"review":{"ignore":[],"background":[]}}]}).to_string()).unwrap();
+    let data = Dataset::open(&data).unwrap();
+    let detector = DetectorTrainer::Dense(
+        sicu_engine::dense_bbox::DenseBBox::compact(&Device::Cpu, 17).unwrap(),
+    );
+    let translate = Transform {
+        zoom: 1.,
+        dx: 0.2,
+        dy: 0.,
+        brightness: 1.,
+        contrast: 1.,
+        resolution: None,
+    };
+    let sample = detector
+        .training_loss(&data, 0, translate, |_| unreachable!())
+        .unwrap()
+        .unwrap();
+    assert_eq!(sample.label_outcomes, ["loss"]);
+    assert_eq!(sample.positives, 1);
+}

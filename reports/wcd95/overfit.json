@@ -1,0 +1,26 @@
+{
+  "initial-wide": {
+    "labels": 86,
+    "mean_best_iou": 0.023424640272805927,
+    "predictions": "c5ed3fc2970e02c85da15bbd7c58aed05f53f7b5c547dd01deff9d5cddd5f2b0",
+    "recall48": 0,
+    "screens": 8,
+    "weights": "d7c21a147fbf21084fd2b80b6293eeb5c052f10557d43d54d345c074fcc2f048"
+  },
+  "wide-0.0003": {
+    "labels": 86,
+    "mean_best_iou": 0.050029857047653885,
+    "predictions": "f094818c6b51cee7df6c558b6d62f78d2048e5f68173207cb434629f4e95bb96",
+    "recall48": 0,
+    "screens": 8,
+    "weights": "86e4871dcadd77c87e710a671472dcc4e5ee9ad4621021336f2276e42d78d160"
+  },
+  "wide-0.001": {
+    "labels": 86,
+    "mean_best_iou": 0.05302749544628916,
+    "predictions": "3ca70224a8c5710d63b319e8a215458242fb58df9704e68ef9bd3cc1f5df317c",
+    "recall48": 0.03488372093023256,
+    "screens": 8,
+    "weights": "661a1408bd6534ce32b8a0e78e0a5719b744178c95f75ef5dffd9ec36f4ca1ef"
+  }
+}

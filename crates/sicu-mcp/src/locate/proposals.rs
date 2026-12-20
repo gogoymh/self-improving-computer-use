@@ -72,8 +72,7 @@ fn visual(image: &DynamicImage) -> Vec<Proposal> {
     result
 }
 
-/// The trainable detector sees the same candidate regions in training and inference.
-pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+pub(super) fn historical_anchors(image: &DynamicImage) -> Vec<Rect> {
     let mut anchors: Vec<Rect> = Vec::new();
     for proposal in visual(image) {
         let bbox = proposal.bbox;
@@ -84,6 +83,36 @@ pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
         }
     }
     anchors
+}
+
+/// Generate the same screenshot-only proposals in training and inference.
+pub fn bbox_anchors(image: &DynamicImage) -> Vec<Rect> {
+    bbox_anchor_groups(image).0
+}
+
+pub fn bbox_anchor_groups(image: &DynamicImage) -> (Vec<Rect>, usize) {
+    let mut anchors = historical_anchors(image);
+    // Bound contour work and reserve space for regions with little or no edge contrast.
+    anchors.truncate(192);
+    let contours = anchors.len();
+    let aspect = image.width() as f32 / image.height().max(1) as f32;
+    for (cols, rows, width, height) in [
+        (4, 3, 0.34, 0.48),
+        (4, 6, 0.32, 0.055),
+        (8, 6, 0.04 / aspect, 0.04),
+    ] {
+        for y in 0..rows {
+            for x in 0..cols {
+                let left = (1. - width) * x as f32 / (cols - 1) as f32;
+                let top = (1. - height) * y as f32 / (rows - 1) as f32;
+                let rect = Rect::new(left, top, left + width, top + height);
+                if !anchors.iter().any(|other| other.iou(rect) > 0.85) {
+                    anchors.push(rect);
+                }
+            }
+        }
+    }
+    (anchors, contours)
 }
 
 fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {

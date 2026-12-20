@@ -21,7 +21,8 @@ use crate::gate::Gate;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView};
 pub use proposals::{
-    bbox_anchors, recognize, run as run_image_command, screen_proposals, Proposal, Word,
+    bbox_anchor_groups, bbox_anchors, recognize, run as run_image_command, screen_proposals,
+    Proposal, Word,
 };
 use serde::Serialize;
 use sicu_core::coords::NormalizedBBox;
@@ -196,11 +197,13 @@ pub fn locate_with_ocr(
 }
 
 enum DetectorModel {
+    YoloxS(sicu_engine::yolox::YoloxS),
     Anchor(ScreenBbox),
     Dense(sicu_engine::dense_bbox::DenseBBox),
 }
 
 pub struct BboxDetector {
+    historical: bool,
     model: DetectorModel,
     fingerprint: String,
 }
@@ -210,14 +213,26 @@ impl BboxDetector {
         let device = choice.select()?.device;
         // Read through the shared checkpoint loader. Checkpoints are saved under new paths.
         let header = sicu_engine::tensor_file::TensorFile::open(path)?;
-        let model = if header.contains("dense_v1.stride4") {
+        let model = if header.contains(sicu_engine::yolox::SIGNATURE) {
+            DetectorModel::YoloxS(sicu_engine::yolox::YoloxS::load(path, &device)?)
+        } else if header.contains("dense_v1.stride4")
+            || header.contains("dense_v2.stride4")
+            || header.contains("dense_v2_compact.stride4")
+        {
             DetectorModel::Dense(sicu_engine::dense_bbox::DenseBBox::load(path, &device)?)
         } else {
             DetectorModel::Anchor(ScreenBbox::load(path, &device)?)
         };
+        let fingerprint = sha256_file(path)?;
+        let shipped: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../artifacts/screen-bbox-v1/MODEL_MANIFEST.json"
+        ))?;
+        let historical =
+            shipped["files_sha256"]["model.safetensors"].as_str() == Some(&fingerprint);
         Ok(Self {
             model,
-            fingerprint: sha256_file(path)?,
+            fingerprint,
+            historical,
         })
     }
 
@@ -230,8 +245,15 @@ impl BboxDetector {
             anyhow::bail!(why);
         }
         match &self.model {
-            DetectorModel::Anchor(model) => model.detect(image, &bbox_anchors(image), budget),
+            DetectorModel::Anchor(model) if self.historical => {
+                model.detect_historical(image, &proposals::historical_anchors(image), budget)
+            }
+            DetectorModel::Anchor(model) => {
+                let (anchors, contours) = bbox_anchor_groups(image);
+                model.detect_grouped(image, &anchors, contours, budget)
+            }
             DetectorModel::Dense(model) => model.detect(image, budget),
+            DetectorModel::YoloxS(model) => model.detect(image, budget),
         }
     }
 }
@@ -382,6 +404,7 @@ fn locate_with_provider(
             match detector.model {
                 DetectorModel::Anchor(_) => "screen-bbox-v1",
                 DetectorModel::Dense(_) => "dense-bbox-v1",
+                DetectorModel::YoloxS(_) => "yolox-s-v1",
             },
             detector.fingerprint()
         ),
@@ -426,6 +449,7 @@ fn locate_with_provider(
                     match detector.model {
                         DetectorModel::Anchor(_) => "screen_bbox_v1",
                         DetectorModel::Dense(_) => "dense_bbox_v1",
+                        DetectorModel::YoloxS(_) => "yolox_s_v1",
                     }
                     .to_string(),
                 ))

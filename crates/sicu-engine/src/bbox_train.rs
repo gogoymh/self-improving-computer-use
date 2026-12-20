@@ -69,6 +69,8 @@ pub struct ScreenLoss {
     pub total: Tensor,
     pub classification: f32,
     pub regression: f32,
+    pub label_indices: Vec<usize>,
+    pub label_outcomes: Vec<String>,
     pub positives: usize,
     pub background: usize,
 }
@@ -140,6 +142,20 @@ pub trait Parameters {
         crate::Optimizer::new(crate::OptimizerConfig::default().kind(), &self.parameters())
     }
 
+    /// Average valid per-image losses from one shared forward graph, then backpropagate once.
+    fn update_batch(
+        &self,
+        losses: &[Tensor],
+        optimizer: &mut crate::Optimizer,
+        lr: f64,
+    ) -> Result<Option<f32>> {
+        if losses.is_empty() {
+            return Ok(None);
+        }
+        let mean = Tensor::stack(losses, 0)?.mean_all()?;
+        self.update(&mean, optimizer, lr).map(Some)
+    }
+
     fn update(&self, loss: &Tensor, optimizer: &mut crate::Optimizer, lr: f64) -> Result<f32> {
         ensure!(
             loss.to_scalar::<f32>()?.is_finite(),
@@ -187,6 +203,7 @@ pub trait Parameters {
 }
 
 pub enum DetectorTrainer {
+    YoloxS(crate::yolox::YoloxS),
     Dense(DenseBBox),
     Anchors {
         model: ScreenBbox,
@@ -198,6 +215,7 @@ impl Parameters for DetectorTrainer {
     fn parameters(&self) -> Vec<&Var> {
         match self {
             Self::Dense(m) => m.parameters(),
+            Self::YoloxS(m) => m.parameters(),
             Self::Anchors { variables, .. } => variables.iter().collect(),
         }
     }
@@ -218,6 +236,8 @@ impl DetectorTrainer {
         if anchors {
             let (model, variables) = ScreenBbox::load_trainable(path, device)?;
             Ok(Self::Anchors { model, variables })
+        } else if crate::tensor_file::TensorFile::open(path)?.contains(crate::yolox::SIGNATURE) {
+            Ok(Self::YoloxS(crate::yolox::YoloxS::load(path, device)?))
         } else {
             Ok(Self::Dense(DenseBBox::load(path, device)?))
         }
@@ -225,6 +245,7 @@ impl DetectorTrainer {
     pub fn save(&self, path: &Path) -> Result<()> {
         match self {
             Self::Dense(m) => m.save(path),
+            Self::YoloxS(m) => m.save(path),
             Self::Anchors { model, .. } => model.save(path),
         }
     }

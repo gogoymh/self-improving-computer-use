@@ -1,0 +1,174 @@
+[
+  {
+    "capacity": "compact",
+    "device": "metal",
+    "effective_batch": 8,
+    "exposures": 128,
+    "first_loss": 1.0993271470069885,
+    "last_loss": 1.0221601352095604,
+    "name": "control-compact-b8-n128",
+    "prediction_sha256": "e44c178c8cb714129ed728b50c86e9f31de01beb1080a2726a8e2635fb7425db",
+    "score": {
+      "float_center_hit": 0.08666666666666667,
+      "mean_best_iou": 0.032508495216354676,
+      "n": 300,
+      "p50_ms": 5.564166999999999,
+      "p95_ms": 7.636083,
+      "peak_rss_bytes": 59277312,
+      "recall16": 0,
+      "recall32": 0,
+      "recall48": 0,
+      "recall8": 0,
+      "rounded_pixel_hit": 0.08666666666666667,
+      "types": {
+        "icon": {
+          "n": 4,
+          "recall48": 0
+        },
+        "mixed": {
+          "n": 46,
+          "recall48": 0
+        },
+        "text": {
+          "n": 245,
+          "recall48": 0
+        },
+        "unclear": {
+          "n": 5,
+          "recall48": 0
+        }
+      }
+    },
+    "updates": 16,
+    "weights": "6c1a47d554ab64d339a45f3ab1c0cfee2f37553872b921e31a6290f638834684"
+  },
+  {
+    "capacity": "wide",
+    "device": "metal",
+    "effective_batch": 8,
+    "exposures": 128,
+    "first_loss": 3.1167380958795547,
+    "last_loss": 0.8498067706823349,
+    "name": "control-wide-b8-n128",
+    "prediction_sha256": "218c3ebcf8c7cac9545deca8ec89417877b4b7fbf61028c80e404f176de0b45c",
+    "score": {
+      "float_center_hit": 0.17666666666666667,
+      "mean_best_iou": 0.03461989815411479,
+      "n": 300,
+      "p50_ms": 6.6347705,
+      "p95_ms": 8.431875,
+      "peak_rss_bytes": 57819136,
+      "recall16": 0,
+      "recall32": 0,
+      "recall48": 0.0033333333333333335,
+      "recall8": 0,
+      "rounded_pixel_hit": 0.18,
+      "types": {
+        "icon": {
+          "n": 4,
+          "recall48": 0
+        },
+        "mixed": {
+          "n": 46,
+          "recall48": 0
+        },
+        "text": {
+          "n": 245,
+          "recall48": 0.004081632653061225
+        },
+        "unclear": {
+          "n": 5,
+          "recall48": 0
+        }
+      }
+    },
+    "updates": 16,
+    "weights": "86e4871dcadd77c87e710a671472dcc4e5ee9ad4621021336f2276e42d78d160"
+  },
+  {
+    "capacity": "wide",
+    "device": "metal",
+    "effective_batch": 1,
+    "exposures": 128,
+    "first_loss": 1.412425547838211,
+    "last_loss": 0.6409230381250381,
+    "name": "control-wide-b1-n128",
+    "prediction_sha256": "a79f283dbcd181d9c96a427710a32be1b70a8eff8688230d7ea08a28c9e55d42",
+    "score": {
+      "float_center_hit": 0.11666666666666667,
+      "mean_best_iou": 0.019526485997681992,
+      "n": 300,
+      "p50_ms": 5.448167,
+      "p95_ms": 7.410583,
+      "peak_rss_bytes": 57950208,
+      "recall16": 0,
+      "recall32": 0,
+      "recall48": 0,
+      "recall8": 0,
+      "rounded_pixel_hit": 0.12,
+      "types": {
+        "icon": {
+          "n": 4,
+          "recall48": 0
+        },
+        "mixed": {
+          "n": 46,
+          "recall48": 0
+        },
+        "text": {
+          "n": 245,
+          "recall48": 0
+        },
+        "unclear": {
+          "n": 5,
+          "recall48": 0
+        }
+      }
+    },
+    "updates": 128,
+    "weights": "814bf4a1bb0b6c2ef83bf31a4e339eb86f83d51d5996d13d2860b33cc6410f95"
+  },
+  {
+    "capacity": "wide",
+    "device": "metal",
+    "effective_batch": 1,
+    "exposures": 16,
+    "first_loss": 1.412425547838211,
+    "last_loss": 1.0766036957502365,
+    "name": "control-wide-b1-n16",
+    "prediction_sha256": "b05bffa8879a8806cfac789b2834c0b97480d432a8d0472e39fee50d7be34dc8",
+    "score": {
+      "float_center_hit": 0.16,
+      "mean_best_iou": 0.04292766769713616,
+      "n": 300,
+      "p50_ms": 6.758292,
+      "p95_ms": 8.690458,
+      "peak_rss_bytes": 57638912,
+      "recall16": 0.0033333333333333335,
+      "recall32": 0.0033333333333333335,
+      "recall48": 0.006666666666666667,
+      "recall8": 0,
+      "rounded_pixel_hit": 0.16666666666666666,
+      "types": {
+        "icon": {
+          "n": 4,
+          "recall48": 0
+        },
+        "mixed": {
+          "n": 46,
+          "recall48": 0
+        },
+        "text": {
+          "n": 245,
+          "recall48": 0.00816326530612245
+        },
+        "unclear": {
+          "n": 5,
+          "recall48": 0
+        }
+      }
+    },
+    "updates": 16,
+    "weights": "b51a19cfc377c4b2dd6c34252d8d59606d6462549ee71da7ba46d02e0d16e97f"
+  }
+]
