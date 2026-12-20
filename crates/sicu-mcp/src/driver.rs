@@ -69,6 +69,10 @@ impl SubprocessDriver {
         })
     }
 
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
     fn call(&mut self, request: &Value, timeout: Duration) -> Result<Value> {
         anyhow::ensure!(!self.broken, "the driver stopped earlier");
         // Until a complete answer arrived, the next line could belong to this request.
@@ -79,6 +83,7 @@ impl SubprocessDriver {
             Ok(line) => line?,
             Err(RecvTimeoutError::Timeout) => {
                 let _ = self.child.kill();
+                let _ = self.child.wait();
                 anyhow::bail!(
                     "the driver did not answer in {:.1} s",
                     timeout.as_secs_f64()

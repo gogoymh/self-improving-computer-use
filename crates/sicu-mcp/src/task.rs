@@ -34,6 +34,16 @@ pub struct Step {
     pub expect: Option<String>,
 }
 
+impl Step {
+    pub(crate) fn normalized_expect(&self) -> Option<&str> {
+        self.expect.as_deref().filter(|s| !s.trim().is_empty())
+    }
+
+    pub(crate) fn has_orphan_geometry(&self) -> bool {
+        self.action.is_none() && (self.target.is_some() || self.capture_id.is_some())
+    }
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
@@ -161,6 +171,7 @@ struct Loop<'a> {
     cancel: &'a AtomicBool,
     on_decision: &'a mut OnDecision<'a>,
     memory: Option<&'a mut Experience>,
+    verdicts: &'a mut risk::Verdicts,
     collect_visual: bool,
     deadline: Instant,
     executed: Vec<Executed>,
@@ -293,13 +304,9 @@ impl Loop<'_> {
             .as_ref()
             .and_then(|m| m.recall(screen, instruction))?
             .clone();
-        if let Some(reason) = risk::objection(
-            self.backend,
-            &element,
-            screen,
-            instruction,
-            &mut Default::default(),
-        ) {
+        if let Some(reason) =
+            risk::objection(self.backend, &element, screen, instruction, self.verdicts)
+        {
             tracing::info!("experience: replay refused ({reason})");
             return None;
         }
@@ -377,9 +384,14 @@ impl Loop<'_> {
             .reason
             .or_else(|| {
                 element.as_ref().and_then(|e| match image {
-                    Some(image) => {
-                        risk::objection_visual(self.backend, e, screen, instruction, image)
-                    }
+                    Some(image) => risk::objection_visual(
+                        self.backend,
+                        e,
+                        screen,
+                        instruction,
+                        image,
+                        self.verdicts,
+                    ),
                     None => policy::objection(e, screen, instruction),
                 })
             })
@@ -420,7 +432,7 @@ impl Loop<'_> {
                 return Err(Stop::new("step_limit"));
             }
             let instruction = step.map_or(&self.task.goal, |s| &s.instruction).clone();
-            let expect = step.and_then(|s| s.expect.clone());
+            let expect = step.and_then(|s| s.normalized_expect().map(str::to_string));
 
             let Some((mut element, probability, margin)) =
                 self.choose(&screen, &instruction, !planned, image.as_ref())?
@@ -560,6 +572,213 @@ impl Loop<'_> {
     }
 }
 
+pub(crate) struct ElementStepSuccess {
+    pub action: &'static str,
+    pub target: String,
+    pub label: String,
+    pub probability: f32,
+    pub margin: f32,
+    pub verification: &'static str,
+    pub forward_passes: usize,
+    pub input_tokens: usize,
+}
+
+pub(crate) struct ElementStepStop {
+    pub reason: &'static str,
+    pub detail: Option<String>,
+    pub proposal: Option<Proposal>,
+    pub executed: Option<Executed>,
+    pub unknown_dispatch: bool,
+    pub forward_passes: usize,
+    pub input_tokens: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_single_element_step<'a>(
+    backend: &'a mut dyn Backend,
+    driver: &'a mut dyn Driver,
+    task: &'a Task,
+    step: &'a Step,
+    step_number: usize,
+    deadline: Instant,
+    cancel: &'a AtomicBool,
+    verdicts: &'a mut risk::Verdicts,
+    seen: &mut HashMap<String, usize>,
+    on_decision: &'a mut OnDecision<'a>,
+) -> std::result::Result<ElementStepSuccess, ElementStepStop> {
+    let mut runner = Loop {
+        backend,
+        driver,
+        task,
+        cancel,
+        on_decision,
+        memory: None,
+        verdicts,
+        collect_visual: false,
+        deadline,
+        executed: Vec::new(),
+        next_step: 0,
+        forward_passes: 0,
+        input_tokens: 0,
+        confirmed: false,
+        decisions: 0,
+        verified_clicks: Vec::new(),
+    };
+    let to_stop = |s: Stop,
+                   runner: &Loop<'_>,
+                   executed: Option<Executed>,
+                   unknown_dispatch: bool| ElementStepStop {
+        reason: s.reason,
+        detail: s.detail,
+        proposal: s.proposal,
+        executed,
+        unknown_dispatch,
+        forward_passes: runner.forward_passes,
+        input_tokens: runner.input_tokens,
+    };
+    let (mut screen, dropped, mut image) = match runner.look(true) {
+        Ok(found) => found,
+        Err(s) => return Err(to_stop(s, &runner, None, false)),
+    };
+    if screen.elements.is_empty() {
+        return Err(to_stop(
+            Stop::because("no_elements", dropped.to_string()),
+            &runner,
+            None,
+            false,
+        ));
+    }
+    let instruction = &step.instruction;
+    let expect = step.normalized_expect();
+    loop {
+        let chosen = match runner.choose(&screen, instruction, false, image.as_ref()) {
+            Ok(Some(chosen)) => chosen,
+            Ok(None) => {
+                return Err(to_stop(Stop::new("no_elements"), &runner, None, false));
+            }
+            Err(s) => return Err(to_stop(s, &runner, None, false)),
+        };
+        let (mut element, probability, margin) = chosen;
+        let place = format!("{} {}", calm(&screen.state), calm(&element.label));
+        let visits = seen.entry(place).or_default();
+        *visits += 1;
+        if *visits > 2 {
+            return Err(to_stop(Stop::new("loop_detected"), &runner, None, false));
+        }
+        let (now, dropped_now, now_image) = match runner.look(true) {
+            Ok(found) => found,
+            Err(s) => return Err(to_stop(s, &runner, None, false)),
+        };
+        if now.sensitive {
+            return Err(to_stop(Stop::new("sensitive_screen"), &runner, None, false));
+        }
+        if now.elements.is_empty() {
+            return Err(to_stop(
+                Stop::because("no_elements", dropped_now.to_string()),
+                &runner,
+                None,
+                false,
+            ));
+        }
+        if !screen.simulated && (screen != now || image != now_image) {
+            return Err(to_stop(Stop::new("screen_changed"), &runner, None, false));
+        }
+        match relocate(&element, &now) {
+            Some(same) => element = same,
+            None => {
+                screen = now;
+                image = now_image;
+                continue;
+            }
+        }
+        let (kind, action) = match runner.input_for(&element) {
+            Some(text) if element.accepts_text() => {
+                if refused_text(now.app.as_deref(), &element, text) {
+                    return Err(to_stop(
+                        Stop::because(
+                            "unsafe_text",
+                            "a line break or control character would submit or clear this field",
+                        ),
+                        &runner,
+                        None,
+                        false,
+                    ));
+                }
+                (
+                    "type",
+                    Action::Type {
+                        target: element.id.clone(),
+                        text: text.clone(),
+                    },
+                )
+            }
+            _ => (
+                "click",
+                Action::Click {
+                    target: element.id.clone(),
+                },
+            ),
+        };
+        let before = now;
+        let timeout = match runner.remaining() {
+            Ok(t) => t,
+            Err(s) => return Err(to_stop(s, &runner, None, false)),
+        };
+        if let Err(e) = runner.driver.act(&action, timeout) {
+            return Err(to_stop(
+                Stop::because("driver_error", format!("{e:#}")),
+                &runner,
+                None,
+                true,
+            ));
+        }
+        let done = Executed {
+            step: step_number,
+            action: kind,
+            target: element.id.clone(),
+            label: element.label.clone(),
+            probability,
+            margin,
+        };
+        let after = match runner.settle(&before) {
+            Ok(after) => after,
+            Err(s) => return Err(to_stop(s, &runner, Some(done), false)),
+        };
+        let fresh = expect.is_some_and(|text| shows(&after, text) && !shows(&before, text));
+        if let Some(text) = expect {
+            if !fresh && !shows(&after, text) {
+                return Err(to_stop(
+                    Stop::because(
+                        "expectation_failed",
+                        format!("the screen does not show '{text}'"),
+                    ),
+                    &runner,
+                    Some(done),
+                    false,
+                ));
+            }
+        }
+        if !fresh && !changed(&before, &after) {
+            return Err(to_stop(
+                Stop::new("no_screen_change"),
+                &runner,
+                Some(done),
+                false,
+            ));
+        }
+        return Ok(ElementStepSuccess {
+            action: kind,
+            target: element.id,
+            label: element.label,
+            probability,
+            margin,
+            verification: if fresh { "matched" } else { "screen_changed" },
+            forward_passes: runner.forward_passes,
+            input_tokens: runner.input_tokens,
+        });
+    }
+}
+
 pub fn run_task<'a>(
     backend: &'a mut dyn Backend,
     driver: &'a mut dyn Driver,
@@ -591,6 +810,30 @@ pub(crate) fn run_task_collecting<'a>(
     memory: Option<&'a mut Experience>,
     collect_visual: bool,
 ) -> Result<Outcome> {
+    let mut verdicts = risk::Verdicts::default();
+    run_task_with_verdicts(
+        backend,
+        driver,
+        task,
+        cancel,
+        on_decision,
+        memory,
+        &mut verdicts,
+        collect_visual,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_task_with_verdicts<'a>(
+    backend: &'a mut dyn Backend,
+    driver: &'a mut dyn Driver,
+    task: &'a Task,
+    cancel: &'a AtomicBool,
+    on_decision: &'a mut OnDecision<'a>,
+    memory: Option<&'a mut Experience>,
+    verdicts: &'a mut risk::Verdicts,
+    collect_visual: bool,
+) -> Result<Outcome> {
     validate(task)?;
     anyhow::ensure!(
         !task.steps.iter().any(|step| step.action.is_some()
@@ -606,6 +849,7 @@ pub(crate) fn run_task_collecting<'a>(
         cancel,
         on_decision,
         memory,
+        verdicts,
         collect_visual,
         deadline: start + Duration::from_secs(task.max_seconds),
         executed: Vec::new(),

@@ -173,12 +173,98 @@ fn contains([x1, y1, x2, y2]: [f32; 4], [x, y]: [f32; 2]) -> bool {
     (x1..=x2).contains(&x) && (y1..=y2).contains(&y)
 }
 
+fn validate_press_key(key: &str) -> Result<(), Failure> {
+    if key.is_empty()
+        || key.len() > 48
+        || key
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        return Err("invalid_input");
+    }
+    // A single printable non-control character (including a single space) is safe local typing.
+    if key.chars().count() == 1 {
+        return Ok(());
+    }
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return Err("invalid_input");
+    }
+    let lower = trimmed.to_lowercase();
+    let (mods_str, raw_key) = if let Some(rest) = lower.strip_suffix("++") {
+        if rest.is_empty() {
+            return Err("invalid_input");
+        }
+        (rest, "+")
+    } else if let Some((mods, k)) = lower.rsplit_once('+') {
+        if mods.is_empty() || k.trim().is_empty() {
+            return Err("invalid_input");
+        }
+        (mods, k.trim())
+    } else {
+        ("", lower.as_str())
+    };
+    let (mut command, mut control, mut option, mut shift) = (false, false, false, false);
+    if !mods_str.is_empty() {
+        for m in mods_str.split('+') {
+            match m.trim() {
+                "" => return Err("invalid_input"),
+                "cmd" | "command" | "meta" | "super" | "win" => command = true,
+                "ctrl" | "control" => control = true,
+                "alt" | "option" | "opt" => option = true,
+                "shift" => shift = true,
+                _ => return Err("invalid_input"),
+            }
+        }
+    }
+    let normalized = match raw_key {
+        "esc" | "escape" => "escape",
+        "enter" | "return" => "return",
+        "del" | "delete" | "backspace" => "delete",
+        "tab" => "tab",
+        "space" => "space",
+        "up" | "arrowup" => "up",
+        "down" | "arrowdown" => "down",
+        "left" | "arrowleft" => "left",
+        "right" | "arrowright" => "right",
+        "home" => "home",
+        "end" => "end",
+        "pageup" | "pgup" | "page_up" => "pageup",
+        "pagedown" | "pgdn" | "page_down" => "pagedown",
+        "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12"
+        | "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20" | "f21" | "f22" | "f23"
+        | "f24" | "insert" | "ins" | "forwarddelete" | "capslock" | "printscreen" | "prtsc"
+        | "clear" | "help" | "menu" | "eject" | "power" => raw_key,
+        single if single.chars().count() == 1 => single,
+        _ => return Err("invalid_input"),
+    };
+    let allowed = match (normalized, command, control, option, shift) {
+        ("a", true, false, false, false) | ("a", false, true, false, false) => true,
+        ("z", true, false, false, _) | ("z", false, true, false, _) => true,
+        ("escape", false, false, false, false) => true,
+        ("tab", false, false, false, _) => true,
+        ("delete", false, false, false, false) => true,
+        ("space", false, false, false, false) => true,
+        ("up" | "down" | "left" | "right", false, false, false, _) => true,
+        ("home" | "end", false, false, false, _) => true,
+        ("pageup" | "pagedown", false, false, false, false) => true,
+        (single, false, false, false, false) if single.chars().count() == 1 => true,
+        _ => false,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err("irreversible_action")
+    }
+}
+
 fn checked_target(
     backend: &mut dyn Backend,
     view: &View,
     instruction: &str,
     target: Option<&Target>,
     kind: &str,
+    verdicts: &mut risk::Verdicts,
     cancel: &AtomicBool,
 ) -> Result<[f32; 2], Failure> {
     if instruction.trim().is_empty() {
@@ -297,6 +383,7 @@ fn checked_target(
             &view.screen,
             instruction,
             &view.image,
+            verdicts,
         ) {
             return Err(reason);
         }
@@ -308,6 +395,7 @@ struct Run<'a> {
     driver: &'a mut dyn Driver,
     backend: &'a mut dyn Backend,
     lease: &'a mut Option<CaptureLease>,
+    verdicts: &'a mut risk::Verdicts,
     cancel: &'a AtomicBool,
     deadline: Instant,
 }
@@ -372,20 +460,7 @@ impl Run<'_> {
         if lease.is_some_and(|(expected, _)| expected != digest) {
             return Err("screen_changed");
         }
-        let point = checked_target(
-            self.backend,
-            &view,
-            &step.instruction,
-            step.target.as_ref(),
-            kind,
-            self.cancel,
-        );
-        self.remaining()?;
-        let point = point?;
-        let input = match action {
-            Input::Click => CoordinateInput::Click,
-            Input::DoubleClick => CoordinateInput::DoubleClick,
-            Input::RightClick => CoordinateInput::RightClick,
+        match action {
             Input::Type { text } => {
                 if text.is_empty()
                     || text.len() > 4096
@@ -395,17 +470,34 @@ impl Run<'_> {
                 {
                     return Err("unsafe_text");
                 }
-                CoordinateInput::Type { text: text.clone() }
             }
-            Input::PressKey { key } if key.len() <= 48 => {
-                CoordinateInput::PressKey { key: key.clone() }
+            Input::PressKey { key } => validate_press_key(key)?,
+            Input::Scroll { amount, .. } if !(0.01..=5.0).contains(amount) => {
+                return Err("invalid_input");
             }
-            Input::Scroll { direction, amount } if (0.01..=5.0).contains(amount) => {
-                CoordinateInput::Scroll {
-                    direction: *direction,
-                    amount: *amount,
-                }
-            }
+            _ => {}
+        }
+        let point = checked_target(
+            self.backend,
+            &view,
+            &step.instruction,
+            step.target.as_ref(),
+            kind,
+            self.verdicts,
+            self.cancel,
+        );
+        self.remaining()?;
+        let point = point?;
+        let input = match action {
+            Input::Click => CoordinateInput::Click,
+            Input::DoubleClick => CoordinateInput::DoubleClick,
+            Input::RightClick => CoordinateInput::RightClick,
+            Input::Type { text } => CoordinateInput::Type { text: text.clone() },
+            Input::PressKey { key } => CoordinateInput::PressKey { key: key.clone() },
+            Input::Scroll { direction, amount } => CoordinateInput::Scroll {
+                direction: *direction,
+                amount: *amount,
+            },
             Input::Drag { to } => {
                 let destination = checked_target(
                     self.backend,
@@ -413,6 +505,7 @@ impl Run<'_> {
                     &to.instruction,
                     to.target.as_ref(),
                     kind,
+                    self.verdicts,
                     self.cancel,
                 );
                 self.remaining()?;
@@ -420,7 +513,6 @@ impl Run<'_> {
                     destination: destination?,
                 }
             }
-            _ => return Err("invalid_input"),
         };
         let now = self.read()?;
         if digest != now.digest() {
@@ -490,11 +582,10 @@ impl Run<'_> {
                 return Err("screen_changed_after_action");
             }
             let changed = task::changed(&now.screen, &after.screen) || now.image != after.image;
-            match &step.expect {
+            let expect = step.normalized_expect();
+            match expect {
                 Some(expect)
-                    if !expect.trim().is_empty()
-                        && task::shows(&after.screen, expect)
-                        && !task::shows(&now.screen, expect) =>
+                    if task::shows(&after.screen, expect) && !task::shows(&now.screen, expect) =>
                 {
                     report["verification"] = json!("matched");
                     return Ok(());
@@ -505,7 +596,7 @@ impl Run<'_> {
                 }
                 _ if Instant::now() >= settle_deadline => {
                     report["verification"] = json!("failed");
-                    return Err(if step.expect.is_some() {
+                    return Err(if expect.is_some() {
                         "expectation_failed"
                     } else {
                         "no_screen_change"
@@ -529,6 +620,7 @@ pub(crate) fn run_task(
     driver: &mut dyn Driver,
     task: &task::Task,
     lease: &mut Option<CaptureLease>,
+    verdicts: &mut risk::Verdicts,
     cancel: &AtomicBool,
 ) -> anyhow::Result<Value> {
     task::validate(task)?;
@@ -536,6 +628,7 @@ pub(crate) fn run_task(
         driver,
         backend,
         lease,
+        verdicts,
         cancel,
         deadline: Instant::now() + Duration::from_secs(task.max_seconds),
     };
@@ -543,28 +636,29 @@ pub(crate) fn run_task(
     let mut steps = Vec::new();
     let mut next_step = 0;
     let mut reason = None;
-    if task.steps.iter().any(|step| step.action.is_none()) {
-        reason = Some("mixed_step_types");
-    } else {
-        for (index, step) in task.steps.iter().enumerate() {
-            if index >= task.max_steps {
-                reason = Some("step_limit");
-                break;
-            }
-            let mut report =
-                json!({"step": index + 1, "execution": "withheld", "verification": "not_run"});
-            reason = run.step(step, &mut report).err();
-            if report["execution"] != "withheld" {
-                // Even an unknown dispatch must never be automatically replayed.
-                next_step = index + 1;
-            }
-            if report["execution"] == "executed" {
-                executed.push(report.clone());
-            }
+    for (index, step) in task.steps.iter().enumerate() {
+        if index >= task.max_steps {
+            reason = Some("step_limit");
+            break;
+        }
+        let mut report =
+            json!({"step": index + 1, "execution": "withheld", "verification": "not_run"});
+        if step.action.is_none() {
+            reason = Some("invalid_input");
             steps.push(report);
-            if reason.is_some() {
-                break;
-            }
+            break;
+        }
+        reason = run.step(step, &mut report).err();
+        if report["execution"] != "withheld" {
+            // Even an unknown dispatch must never be automatically replayed.
+            next_step = index + 1;
+        }
+        if report["execution"] == "executed" {
+            executed.push(report.clone());
+        }
+        steps.push(report);
+        if reason.is_some() {
+            break;
         }
     }
     let status = if reason.is_some() {
@@ -578,4 +672,167 @@ pub(crate) fn run_task(
         json!({"status": status, "reason": reason, "next_step": next_step,
               "driver": "external", "executed": executed, "steps": steps}),
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_mixed_task<'a>(
+    backend: &'a mut dyn Backend,
+    driver: &'a mut dyn Driver,
+    task: &'a task::Task,
+    lease: &'a mut Option<CaptureLease>,
+    verdicts: &'a mut risk::Verdicts,
+    cancel: &'a AtomicBool,
+    on_element_decision: &'a mut task::OnDecision<'a>,
+) -> anyhow::Result<Value> {
+    task::validate(task)?;
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(task.max_seconds);
+    let mut executed = Vec::new();
+    let mut steps = Vec::new();
+    let mut next_step = 0usize;
+    let mut reason: Option<&'static str> = None;
+    let mut detail: Option<String> = None;
+    let mut proposal: Option<task::Proposal> = None;
+    let mut forward_passes = 0usize;
+    let mut input_tokens = 0usize;
+    let mut confirmed = false;
+    let mut seen = std::collections::HashMap::new();
+
+    for (index, step) in task.steps.iter().enumerate() {
+        if index >= task.max_steps {
+            reason = Some("step_limit");
+            break;
+        }
+        if step.has_orphan_geometry() {
+            steps.push(
+                json!({"step": index + 1, "execution": "withheld", "verification": "not_run"}),
+            );
+            reason = Some("invalid_input");
+            break;
+        }
+        if step.action.is_some() {
+            let mut report =
+                json!({"step": index + 1, "execution": "withheld", "verification": "not_run"});
+            let mut run = Run {
+                driver,
+                backend,
+                lease,
+                verdicts,
+                cancel,
+                deadline,
+            };
+            reason = run.step(step, &mut report).err();
+            if report["execution"] != "withheld" {
+                next_step = index + 1;
+            }
+            if report["execution"] == "executed" {
+                executed.push(report.clone());
+            }
+            if report["verification"] == "matched" {
+                confirmed = true;
+            }
+            steps.push(report);
+            if reason.is_some() {
+                break;
+            }
+        } else {
+            // An element step invalidates any coordinate capture lease immediately.
+            *lease = None;
+            match task::run_single_element_step(
+                backend,
+                driver,
+                task,
+                step,
+                index + 1,
+                deadline,
+                cancel,
+                verdicts,
+                &mut seen,
+                on_element_decision,
+            ) {
+                Ok(done) => {
+                    forward_passes += done.forward_passes;
+                    input_tokens += done.input_tokens;
+                    if done.verification == "matched" {
+                        confirmed = true;
+                    }
+                    let report = json!({
+                        "step": index + 1,
+                        "action": done.action,
+                        "target": done.target,
+                        "label": done.label,
+                        "probability": done.probability,
+                        "margin": done.margin,
+                        "execution": "executed",
+                        "verification": done.verification,
+                    });
+                    executed.push(report.clone());
+                    steps.push(report);
+                    next_step = index + 1;
+                }
+                Err(stop) => {
+                    forward_passes += stop.forward_passes;
+                    input_tokens += stop.input_tokens;
+                    reason = Some(stop.reason);
+                    detail = stop.detail;
+                    proposal = stop.proposal;
+                    if let Some(done) = stop.executed {
+                        let report = json!({
+                            "step": index + 1,
+                            "action": done.action,
+                            "target": done.target,
+                            "label": done.label,
+                            "probability": done.probability,
+                            "margin": done.margin,
+                            "execution": "executed",
+                            "verification": "failed",
+                        });
+                        executed.push(report.clone());
+                        steps.push(report);
+                        next_step = index + 1;
+                    } else if stop.unknown_dispatch {
+                        steps.push(json!({
+                            "step": index + 1,
+                            "execution": "unknown",
+                            "verification": "unverified",
+                        }));
+                        next_step = index + 1;
+                    } else {
+                        steps.push(json!({
+                            "step": index + 1,
+                            "execution": "withheld",
+                            "verification": "not_run",
+                        }));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    let status = if reason.is_some() {
+        "handed_back"
+    } else if confirmed {
+        "completed"
+    } else {
+        "completed_unverified"
+    };
+    let mut out = json!({
+        "status": status,
+        "reason": reason,
+        "next_step": next_step,
+        "driver": "external",
+        "executed": executed,
+        "steps": steps,
+        "forward_passes": forward_passes,
+        "input_tokens": input_tokens,
+        "elapsed_ms": start.elapsed().as_secs_f64() * 1e3,
+    });
+    if let Some(d) = detail {
+        out["detail"] = json!(d);
+    }
+    if let Some(p) = proposal {
+        out["proposal"] = serde_json::to_value(p)?;
+    }
+    Ok(out)
 }

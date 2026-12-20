@@ -11,7 +11,7 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Children,
+    CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Children, TreeScope_Descendants,
     UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_ComboBoxControlTypeId,
     UIA_EditControlTypeId, UIA_HyperlinkControlTypeId, UIA_ListItemControlTypeId,
     UIA_MenuItemControlTypeId, UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
@@ -106,8 +106,11 @@ fn thousandths(rect: RECT) -> Option<[f32; 4]> {
 }
 
 fn element_of(desktop: &mut Desktop, node: &IUIAutomationElement) -> Option<Element> {
+    let is_password = unsafe { node.CurrentIsPassword() }
+        .unwrap_or(BOOL(0))
+        .as_bool();
     let label = label_of(node);
-    if label.is_empty() {
+    if label.is_empty() && !is_password {
         return None;
     }
     let kind = unsafe { node.CurrentControlType() }
@@ -121,11 +124,17 @@ fn element_of(desktop: &mut Desktop, node: &IUIAutomationElement) -> Option<Elem
         .and_then(thousandths);
     let id = desktop.next_id;
     desktop.next_id += 1;
+    let role = if is_password {
+        "password"
+    } else {
+        role_of(kind)
+    };
     Some(Element {
         id: id.to_string(),
         label,
-        role: role_of(kind).into(),
+        role: role.into(),
         bbox,
+        sensitive: is_password,
         enabled,
         ..Element::default()
     })
@@ -152,16 +161,21 @@ impl Driver for Desktop {
             }
         }
         let window = window.with_context(|| format!("no window named '{wanted}'"))?;
-        let nested = unsafe { window.FindAll(TreeScope_Children, &condition) }?;
+        let nested = unsafe { window.FindAll(TreeScope_Descendants, &condition) }?;
         let nested_count = unsafe { nested.Length() }
             .unwrap_or(0)
-            .min(crate::shared::MAX_ELEMENTS as i32);
+            .min(crate::shared::MAX_NODES as i32);
         let mut elements = Vec::new();
         let mut texts = crate::shared::StateText::default();
         for index in 0..nested_count {
+            if elements.len() >= crate::shared::MAX_ELEMENTS {
+                break;
+            }
             let child = unsafe { nested.GetElement(index) }?;
             if let Some(element) = element_of(self, &child) {
-                texts.add(&element.label);
+                if !element.sensitive {
+                    texts.add(&element.label);
+                }
                 elements.push(element);
             }
         }

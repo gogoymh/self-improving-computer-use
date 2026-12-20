@@ -49,10 +49,13 @@ const PROPOSAL_MAX_SIDE: u32 = 1024;
 #[serde(rename_all = "lowercase")]
 pub enum Strategy {
     Tile,
+    Beam,
     Screen,
     Icons,
     Bbox,
 }
+
+const BEAM_THRESHOLD: f32 = 0.65;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProposalTrace {
@@ -137,6 +140,18 @@ fn to_outer(outer: NormalizedBBox, inner: NormalizedBBox) -> NormalizedBBox {
     )
 }
 
+/// `inner` (in the same outer coordinate space as `outer`) expressed relative to `outer`.
+fn from_outer(outer: NormalizedBBox, inner: NormalizedBBox) -> NormalizedBBox {
+    let w = outer.width().max(1e-6);
+    let h = outer.height().max(1e-6);
+    NormalizedBBox::new(
+        ((inner.x1 - outer.x1) / w).clamp(0.0, 1.0),
+        ((inner.y1 - outer.y1) / h).clamp(0.0, 1.0),
+        ((inner.x2 - outer.x1) / w).clamp(0.0, 1.0),
+        ((inner.y2 - outer.y1) / h).clamp(0.0, 1.0),
+    )
+}
+
 fn tiles(n: usize) -> Vec<NormalizedBBox> {
     let step = 1.0 / n as f32;
     (0..n * n)
@@ -186,6 +201,7 @@ pub fn locate_with_ocr(
 ) -> Result<Located> {
     let provider = match strategy {
         Strategy::Tile => Provider::Tile,
+        Strategy::Beam => Provider::Beam,
         Strategy::Icons => Provider::Icons,
         Strategy::Screen => Provider::Screen {
             name: ocr_name,
@@ -293,6 +309,7 @@ type OcrProvider<'a> = Box<dyn FnOnce(&DynamicImage) -> Result<Vec<Word>> + 'a>;
 
 enum Provider<'a> {
     Tile,
+    Beam,
     Icons,
     Screen {
         name: &'a str,
@@ -300,6 +317,65 @@ enum Provider<'a> {
     },
     Bbox(&'a BboxDetector),
     Fixed(&'a str, Vec<Detection>),
+}
+
+fn zoom_tile_branch(
+    backend: &mut dyn Backend,
+    req: &LocateRequest<'_>,
+    cancel: &AtomicBool,
+    start_crop: DynamicImage,
+    start_region: NormalizedBBox,
+    mut depth: usize,
+    passes: &mut usize,
+) -> Result<(DynamicImage, NormalizedBBox, Vec<Level>, f32)> {
+    let mut crop = start_crop;
+    let mut region = start_region;
+    let mut levels = Vec::new();
+    let mut prob = 1.0f32;
+    while depth < MAX_LEVELS && crop.width().max(crop.height()) > ZOOM_UNTIL_PX {
+        let cells = tiles(GRID);
+        let candidates: Vec<Candidate> = cells
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                as_candidate(format!("region_{}", i + 1), format!("Region {}", i + 1), b)
+            })
+            .collect();
+        let state = format!(
+            "{} The screenshot is divided into {} numbered regions; choose the region that \
+             contains the target of the instruction.",
+            req.state.trim(),
+            cells.len()
+        );
+        let d = decide(
+            backend,
+            &Request {
+                state: state.trim(),
+                instruction: req.instruction,
+                candidates: &candidates,
+                image: Some(&crop),
+                mark: true,
+                rotations: 1,
+                verify: Some(Verify::Off),
+            },
+            cancel,
+        )?;
+        *passes += d.forward_passes;
+        let tile = cells[d.best()];
+        let (pw, ph) = (tile.width() * PAD, tile.height() * PAD);
+        let padded = NormalizedBBox::new(tile.x1 - pw, tile.y1 - ph, tile.x2 + pw, tile.y2 + ph);
+        let (next, actual) = zoom_crop_region(&crop, padded);
+        levels.push(Level {
+            region: thousandths(region),
+            tile: d.best() + 1,
+            probability: d.top1(),
+        });
+        prob *= d.top1();
+        region = to_outer(region, actual);
+        crop = next;
+        depth += 1;
+    }
+    Ok((crop, region, levels, prob))
 }
 
 fn locate_with_provider(
@@ -332,7 +408,117 @@ fn locate_with_provider(
     let mut passes = 0usize;
     let mut confidence = 1.0f32;
 
-    // 1. Zoom in tile by tile.
+    // 1. Zoom in tile by tile (or top-2 beam when stage-1 confidence < 0.65).
+    let mut beam_proposals: Option<Vec<(NormalizedBBox, String)>> = None;
+    if matches!(&provider, Provider::Beam) && crop.width().max(crop.height()) > ZOOM_UNTIL_PX {
+        let cells = tiles(GRID);
+        let candidates: Vec<Candidate> = cells
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                as_candidate(format!("region_{}", i + 1), format!("Region {}", i + 1), b)
+            })
+            .collect();
+        let state = format!(
+            "{} The screenshot is divided into {} numbered regions; choose the region that \
+             contains the target of the instruction.",
+            req.state.trim(),
+            cells.len()
+        );
+        let d = decide(
+            backend,
+            &Request {
+                state: state.trim(),
+                instruction: req.instruction,
+                candidates: &candidates,
+                image: Some(&crop),
+                mark: true,
+                rotations: 1,
+                verify: Some(Verify::Off),
+            },
+            cancel,
+        )?;
+        passes += d.forward_passes;
+        let best1 = d.best();
+        let p1 = d.top1();
+        let cut_tile = |idx: usize| {
+            let tile = cells[idx];
+            let (pw, ph) = (tile.width() * PAD, tile.height() * PAD);
+            let padded =
+                NormalizedBBox::new(tile.x1 - pw, tile.y1 - ph, tile.x2 + pw, tile.y2 + ph);
+            zoom_crop_region(req.image, padded)
+        };
+        levels.push(Level {
+            region: thousandths(region),
+            tile: best1 + 1,
+            probability: p1,
+        });
+        if p1 < BEAM_THRESHOLD && d.ranking.len() >= 2 {
+            let best2 = d.ranking[1];
+            let p2 = d.probabilities[best2];
+            let (c1, r1) = cut_tile(best1);
+            let (c2, r2) = cut_tile(best2);
+            let (leaf1, reg1, sub_levels1, sub_p1) =
+                zoom_tile_branch(backend, req, cancel, c1, r1, 1, &mut passes)?;
+            let (leaf2, reg2, _sub_levels2, sub_p2) =
+                zoom_tile_branch(backend, req, cancel, c2, r2, 1, &mut passes)?;
+            levels.extend(sub_levels1);
+            confidence *= ((p1 * sub_p1) + (p2 * sub_p2)).min(1.0);
+
+            let props1: Vec<(NormalizedBBox, String)> = beam_edges(&leaf1, budget)
+                .into_iter()
+                .map(|(b, src)| (to_outer(reg1, b), src))
+                .collect();
+            let props2: Vec<(NormalizedBBox, String)> = beam_edges(&leaf2, budget)
+                .into_iter()
+                .map(|(b, src)| (to_outer(reg2, b), src))
+                .collect();
+            let union_want = NormalizedBBox::new(
+                reg1.x1.min(reg2.x1),
+                reg1.y1.min(reg2.y1),
+                reg1.x2.max(reg2.x2),
+                reg1.y2.max(reg2.y2),
+            );
+            let (union_crop, actual_union) = zoom_crop_region(req.image, union_want);
+            let mut merged_screen: Vec<(NormalizedBBox, String)> = Vec::new();
+            let max_len = props1.len().max(props2.len());
+            for i in 0..max_len {
+                for list in [&props1, &props2] {
+                    if merged_screen.len() >= budget {
+                        break;
+                    }
+                    if let Some((b, src)) = list.get(i) {
+                        if !merged_screen.iter().any(|(o, _)| o.iou(*b) > 0.7) {
+                            merged_screen.push((*b, src.clone()));
+                        }
+                    }
+                }
+            }
+            let mut rel: Vec<(NormalizedBBox, String)> = merged_screen
+                .into_iter()
+                .map(|(b, src)| (from_outer(actual_union, b), src))
+                .filter(|(b, _)| bbox_from_1000(thousandths(*b)).is_ok())
+                .collect();
+            rel.sort_by(|a, b| {
+                let (ca, cb) = (a.0.center(), b.0.center());
+                ((ca.y * 20.0) as i32, ca.x)
+                    .partial_cmp(&((cb.y * 20.0) as i32, cb.x))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            region = actual_union;
+            crop = union_crop;
+            beam_proposals = Some(rel);
+        } else {
+            let (c1, r1) = cut_tile(best1);
+            let (leaf1, reg1, sub_levels1, sub_p1) =
+                zoom_tile_branch(backend, req, cancel, c1, r1, 1, &mut passes)?;
+            levels.extend(sub_levels1);
+            confidence *= p1 * sub_p1;
+            region = reg1;
+            crop = leaf1;
+        }
+    }
+
     while matches!(&provider, Provider::Tile)
         && levels.len() < MAX_LEVELS
         && crop.width().max(crop.height()) > ZOOM_UNTIL_PX
@@ -399,6 +585,10 @@ fn locate_with_provider(
             "locate,grid={GRID},pad={PAD:.2},zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},\
          proposals=edges{budget}"
         ),
+        Provider::Beam => format!(
+            "locate,beam=top2@{BEAM_THRESHOLD:.2},grid={GRID},pad={PAD:.2},\
+         zoom_until={ZOOM_UNTIL_PX},max_levels={MAX_LEVELS},proposals=edges10_24_{budget}"
+        ),
         Provider::Bbox(detector) => format!(
             "locate,bbox={},sha256={},budget={budget}",
             match detector.model {
@@ -414,6 +604,10 @@ fn locate_with_provider(
         Provider::Tile => edges(&crop, budget)
             .into_iter()
             .map(|b| (b, "tile_edge".to_string()))
+            .unzip(),
+        Provider::Beam => beam_proposals
+            .unwrap_or_else(|| beam_edges(&crop, budget))
+            .into_iter()
             .unzip(),
         Provider::Icons => proposals::icons(&crop, budget)?
             .into_iter()
@@ -611,6 +805,103 @@ fn edges(image: &DynamicImage, budget: usize) -> Vec<NormalizedBBox> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out.into_iter().map(|(b, _)| b).collect()
+}
+
+/// Multi-threshold edge proposals (thresholds 24 and 10) for the diagnostic `beam` strategy.
+pub fn beam_edge_proposals(image: &DynamicImage, budget: usize) -> Vec<NormalizedBBox> {
+    beam_edges(image, budget)
+        .into_iter()
+        .map(|(b, _)| b)
+        .collect()
+}
+
+fn beam_edges(image: &DynamicImage, budget: usize) -> Vec<(NormalizedBBox, String)> {
+    let (w0, h0) = image.dimensions();
+    if w0 < 4 || h0 < 4 || budget == 0 {
+        return Vec::new();
+    }
+    let small;
+    let image = if w0.max(h0) > PROPOSAL_MAX_SIDE {
+        let s = PROPOSAL_MAX_SIDE as f32 / w0.max(h0) as f32;
+        small = image.resize(
+            ((w0 as f32 * s) as u32).max(4),
+            ((h0 as f32 * s) as u32).max(4),
+            image::imageops::FilterType::Triangle,
+        );
+        &small
+    } else {
+        image
+    };
+    let luma = image.to_luma8();
+    let (w, h) = (luma.width() as usize, luma.height() as usize);
+    let px = luma.as_raw();
+    let mut edges_hi = vec![false; w * h];
+    let mut edges_lo = vec![false; w * h];
+    for y in 0..h - 1 {
+        for x in 0..w - 1 {
+            let v = px[y * w + x] as i16;
+            let dx = (px[y * w + x + 1] as i16 - v).abs();
+            let dy = (px[(y + 1) * w + x] as i16 - v).abs();
+            let g = dx.max(dy);
+            edges_hi[y * w + x] = g > 24;
+            edges_lo[y * w + x] = g > 10;
+        }
+    }
+    let area = (w * h) as f32;
+    let extract = |mask_in: &[bool], existing: &[(NormalizedBBox, String)], tag: &str| {
+        let mut found: Vec<(NormalizedBBox, String)> = Vec::new();
+        for (rx, ry) in [(2usize, 1usize), (8, 3)] {
+            let mask = dilate(mask_in, w, h, rx, ry);
+            for [x1, y1, x2, y2] in components(&mask, w, h) {
+                let (bw, bh) = ((x2 - x1 + 1) as f32, (y2 - y1 + 1) as f32);
+                if bw < 4.0 || bh < 4.0 || bw * bh > 0.25 * area || bw > 0.95 * w as f32 {
+                    continue;
+                }
+                let b = NormalizedBBox::new(
+                    x1 as f32 / w as f32,
+                    y1 as f32 / h as f32,
+                    (x2 + 1) as f32 / w as f32,
+                    (y2 + 1) as f32 / h as f32,
+                );
+                if !existing.iter().any(|(o, _)| o.iou(b) > 0.7)
+                    && !found.iter().any(|(o, _)| o.iou(b) > 0.7)
+                {
+                    found.push((b, tag.to_string()));
+                }
+            }
+        }
+        found
+    };
+    let typical = 0.004f32;
+    let sort_typical = |list: &mut Vec<(NormalizedBBox, String)>| {
+        list.sort_by(|a, b| {
+            let da = (a.0.area().max(1e-6) / typical).ln().abs();
+            let db = (b.0.area().max(1e-6) / typical).ln().abs();
+            da.total_cmp(&db)
+        });
+    };
+    let mut hi = extract(&edges_hi, &[], "beam_edge24");
+    sort_typical(&mut hi);
+    let mut lo = extract(&edges_lo, &hi, "beam_edge10");
+    sort_typical(&mut lo);
+
+    // Reserve at least one third of the budget for low-contrast candidates when present.
+    let lo_quota = lo.len().min((budget / 3).max(1));
+    let hi_take = hi.len().min(budget.saturating_sub(lo_quota));
+    let mut out: Vec<(NormalizedBBox, String)> = Vec::with_capacity(budget);
+    out.extend(hi.iter().take(hi_take).cloned());
+    let lo_take = lo.len().min(budget.saturating_sub(out.len()));
+    out.extend(lo.into_iter().take(lo_take));
+    if out.len() < budget && hi_take < hi.len() {
+        out.extend(hi.into_iter().skip(hi_take).take(budget - out.len()));
+    }
+    out.sort_by(|a, b| {
+        let (ca, cb) = (a.0.center(), b.0.center());
+        ((ca.y * 20.0) as i32, ca.x)
+            .partial_cmp(&((cb.y * 20.0) as i32, cb.x))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    out
 }
 
 /// Separable box dilation of a mask by `rx` horizontally and `ry` vertically.

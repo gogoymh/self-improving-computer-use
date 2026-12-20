@@ -247,9 +247,16 @@ pub fn decide(
     let verify = request.effective_verify()?;
     let settings = verify.settings();
     let codes = backend.codes()?;
+    anyhow::ensure!(
+        codes.len() >= 2,
+        "the backend needs at least 2 answer codes (got {})",
+        codes.len()
+    );
     let mut out = Decision::default();
     let all: Vec<usize> = (0..n).collect();
     let grouped = n > codes.len();
+    let size = GROUP.min(codes.len());
+    let mut round_count = 0usize;
     let last_round =
         |backend: &mut dyn Backend, members: &[usize], out: &mut Decision| match &settings {
             Some(s) => verified(backend, request, &codes, members, s, cancel, out),
@@ -258,21 +265,36 @@ pub fn decide(
     out.probabilities = if !grouped {
         last_round(backend, &all, &mut out)?
     } else {
-        let mut local = Vec::with_capacity(n);
-        let mut winners = Vec::new();
-        for group in all.chunks(GROUP.min(codes.len())) {
-            let p = ask(backend, request, &codes, group, cancel, &mut out)?;
-            winners.push(group[rank(&p)[0]]);
-            local.extend(p);
+        let mut current = all;
+        let mut rounds: Vec<Vec<Vec<f32>>> = Vec::new();
+        while current.len() > codes.len() {
+            let mut round_shares = Vec::with_capacity(current.len().div_ceil(size));
+            let mut winners = Vec::with_capacity(current.len().div_ceil(size));
+            for group in current.chunks(size) {
+                if group.len() == 1 {
+                    winners.push(group[0]);
+                    round_shares.push(vec![1.0]);
+                } else {
+                    let p = ask(backend, request, &codes, group, cancel, &mut out)?;
+                    winners.push(group[rank(&p)[0]]);
+                    round_shares.push(p);
+                }
+            }
+            rounds.push(round_shares);
+            current = winners;
         }
-        anyhow::ensure!(winners.len() <= codes.len(), "too many candidates");
-        let last = last_round(backend, &winners, &mut out)?;
-        let size = GROUP.min(codes.len());
-        local
-            .iter()
-            .enumerate()
-            .map(|(i, p)| p * last[i / size])
-            .collect()
+        round_count = rounds.len();
+        let mut probs = last_round(backend, &current, &mut out)?;
+        for round_shares in rounds.into_iter().rev() {
+            let mut expanded = Vec::new();
+            for (winner_prob, local) in probs.iter().zip(round_shares) {
+                for p in local {
+                    expanded.push(p * winner_prob);
+                }
+            }
+            probs = expanded;
+        }
+        probs
     };
     out.ranking = rank(&out.probabilities);
     out.zoomed.resize(n, None);
@@ -292,7 +314,10 @@ pub fn decide(
         }
     };
     if grouped {
-        procedure.push_str(&format!(",groups_of={}", GROUP.min(codes.len())));
+        procedure.push_str(&format!(",groups_of={size}"));
+        if round_count > 1 {
+            procedure.push_str(&format!(",rounds={}", round_count + 1));
+        }
     }
     out.gate = backend.gate(&procedure);
     out.procedure = procedure;

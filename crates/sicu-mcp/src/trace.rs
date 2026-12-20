@@ -77,16 +77,32 @@ fn rules() -> &'static [(Regex, &'static str)] {
                 "[SECRET]",
             ),
             rule(r"\beyJ[\w-]+\.[\w-]+(\.[\w-]*)?", "[SECRET]"),
+            rule(r"(set-cookie|cookie)\s*[:=]\s*[^\r\n]+", "$1: [SECRET]"),
             rule(
-                r"(password|passwd|passcode|pwd|passphrase|secret|token|api[ _-]?key|authorization|bearer|pin|otp|cvc|cvv|비밀번호|암호|인증번호|パスワード|密码|密碼)(\s+(is|was)\s+|\s*[:=]\s*|\s+)(bearer\s+)?\S+",
+                r"(seed[ _-]?phrase)(\s+(?:is|was)\s+|\s*[:=：]\s*)[^\r\n]+",
+                "$1 [SECRET]",
+            ),
+            rule(
+                r"(password|passwd|passcode|pwd|passphrase|passkey|secret|access[ _-]?token|refresh[ _-]?token|client[ _-]?secret|session[ _-]?id|recovery[ _-]?code|seed[ _-]?phrase|token|api[ _-]?key|authorization|bearer|pin|otp|cvc|cvv|비밀번호|암호|인증\s*번호|보안\s*코드|계좌\s*번호|주민(?:등록)?\s*번호|카드\s*번호|パスワード|暗証番号|カード番号|認証コード|密码|密碼|验证码|驗證碼)(\s+(is|was)\s+|\s*[:=：]\s*|\s+)((?:bearer|basic)\s+)?\S+",
+                "$1 [SECRET]",
+            ),
+            // Standalone HTTP Basic <base64> credentials (must look like base64: padding '=',
+            // digits/'+/', or internal uppercase after char 0 so plain "Basic settings" stays).
+            (
+                Regex::new(
+                    r"\b(Basic)\s+(?:[A-Za-z0-9+/]{2,}={1,2}|[A-Za-z0-9+/]*[0-9+/][A-Za-z0-9+/]{3,}|[A-Za-z][A-Za-z0-9+/]*[A-Z][A-Za-z0-9+/]{2,})\b",
+                )
+                .expect("pattern is valid"),
                 "$1 [SECRET]",
             ),
             // user:password@host and everything after ? or # in an address
             rule(r"(\w+://)[^\s/@]+@", "$1[SECRET]@"),
             rule(r"(\w+://[^\s?#]+)[?#]\S+", "$1?[QUERY]"),
             rule(r"[\w.+%-]+@[\w-]+(\.[\w-]+)+", "[EMAIL]"),
+            rule(r"\bya29\.[A-Za-z0-9._-]{10,}", "[SECRET]"),
+            rule(r"\bwhsec_[A-Za-z0-9+/=_-]{10,}", "[SECRET]"),
             rule(
-                r"\b(sk|pk|rk|gh[opsur]|github_pat|glpat|xox[a-z]|hf|AKIA|ASIA|AIza)[-_]?[A-Za-z0-9_-]{12,}",
+                r"\b(sk|pk|rk|gh[opsur]|github_pat|glpat|xox[a-z]|xapp|hf|npm|pypi|AKIA|ASIA|AIza)[-_]?[A-Za-z0-9_-]{10,}",
                 "[SECRET]",
             ),
             rule(r"\b[A-Z]{2}\d{2}([ -]?[A-Z0-9]{4}){2,7}([ -]?[A-Z0-9]{1,4})?\b", "[NUMBER]"),

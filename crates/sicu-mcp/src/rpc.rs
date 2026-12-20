@@ -102,7 +102,7 @@ pub fn run_stdio(args: ServeArgs) -> Result<()> {
     tools.set_collect_visual(args.collect_local_images);
     tools.set_device(device);
     if let Some(path) = &args.screen_bbox_checkpoint {
-        tools.set_bbox_detector(crate::locate::BboxDetector::load(path, DeviceChoice::Cpu)?);
+        tools.set_bbox_detector(crate::locate::BboxDetector::load(path, device)?);
     }
     tracing::info!("MCP server ready on stdio");
     serve(std::io::stdin().lock(), std::io::stdout(), tools)
@@ -153,12 +153,15 @@ fn run(tools: &mut Tools, job: &Job) -> Value {
            "result": {"content": [{"type": "text", "text": text}], "isError": failed}})
 }
 
+/// Maximum queued tool requests while one call is executing; bounds memory under flood.
+const MAX_QUEUED_JOBS: usize = 32;
+
 /// Serve one client. Tool calls run one after another on a second thread, so that a ping is
 /// answered and a cancellation is seen while one of them is busy.
 pub fn serve(mut reader: impl BufRead, writer: impl Write + Send, mut tools: Tools) -> Result<()> {
     let writer = Mutex::new(writer);
     let running: Mutex<HashMap<String, Running>> = Mutex::new(HashMap::new());
-    let (jobs, queue) = std::sync::mpsc::channel::<Job>();
+    let (jobs, queue) = std::sync::mpsc::sync_channel::<Job>(MAX_QUEUED_JOBS);
     std::thread::scope(|scope| {
         scope.spawn(|| {
             for job in queue {
@@ -195,7 +198,7 @@ fn read_messages(
     reader: &mut impl BufRead,
     writer: &Mutex<impl Write>,
     running: &Mutex<HashMap<String, Running>>,
-    jobs: &std::sync::mpsc::Sender<Job>,
+    jobs: &std::sync::mpsc::SyncSender<Job>,
 ) -> Result<()> {
     loop {
         let mut line = Vec::new();
@@ -290,18 +293,32 @@ fn read_messages(
                     cancel: cancel.clone(),
                     acts: name == "cu_run_task",
                 };
-                if lock(running).contains_key(&id.to_string()) {
+                let id_key = id.to_string();
+                if lock(running).contains_key(&id_key) {
                     send(writer, error(id, -32600, "this id is already in use"));
                     continue;
                 }
-                lock(running).insert(id.to_string(), entry);
+                lock(running).insert(id_key.clone(), entry);
                 let job = Job {
-                    id,
+                    id: id.clone(),
                     name: name.into(),
                     arguments,
                     cancel,
                 };
-                jobs.send(job).context("the tool thread stopped")?;
+                match jobs.try_send(job) {
+                    Ok(()) => {}
+                    Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                        lock(running).remove(&id_key);
+                        send(
+                            writer,
+                            error(id, -32000, "server busy: too many queued requests"),
+                        );
+                    }
+                    Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                        lock(running).remove(&id_key);
+                        anyhow::bail!("the tool thread stopped");
+                    }
+                }
                 continue;
             }
             _ => {
