@@ -30,6 +30,14 @@ pub fn training_device(
                 .loss_details(&image, &[[200., 200., 800., 800.]], &[], &[], 32)?
                 .ok_or_else(|| anyhow::anyhow!("missing probe supervision"))?;
             model.update(&loss.total, &mut model.optimizer()?, 0.001)?;
+            let act_probe = Var::from_slice(&[-1.0f32, 2.0], (2,), device)?;
+            let act_grads = crate::yolox::squared_relu(act_probe.as_tensor())?
+                .sum_all()?
+                .backward()?;
+            anyhow::ensure!(
+                act_grads.get(&act_probe).is_some(),
+                "missing squared_relu probe gradient"
+            );
         } else {
             let var = Var::ones((4, 4), candle_core::DType::F32, device)?;
             let loss = candle_nn::ops::sigmoid(&var.matmul(&var.t()?)?.relu()?)?.sum_all()?;
@@ -236,7 +244,7 @@ impl DetectorTrainer {
         if anchors {
             let (model, variables) = ScreenBbox::load_trainable(path, device)?;
             Ok(Self::Anchors { model, variables })
-        } else if crate::tensor_file::TensorFile::open(path)?.contains(crate::yolox::SIGNATURE) {
+        } else if crate::yolox::is_yolox_checkpoint(&crate::tensor_file::TensorFile::open(path)?) {
             Ok(Self::YoloxS(crate::yolox::YoloxS::load(path, device)?))
         } else {
             Ok(Self::Dense(DenseBBox::load(path, device)?))

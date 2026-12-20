@@ -30,17 +30,39 @@ def evaluate(path):
     seal(path / "development.json", (json.dumps(result, sort_keys=True) + "\n").encode())
 
 
-def run(resume):
-    directory = o / "yolox-mosaic-batched"
+def expected_model_kind(activation):
+    if activation == "squared-relu":
+        return "yolox-s-relu2-v1"
+    if activation == "silu":
+        return "yolox-s-v1"
+    raise ValueError(f"unsupported YOLOX activation: {activation}")
+
+
+def default_output_dir(activation):
+    if activation == "squared-relu":
+        return o / "yolox-relu2-batched"
+    if activation == "silu":
+        return o / "yolox-silu-batched"
+    raise ValueError(f"unsupported YOLOX activation: {activation}")
+
+
+def run(resume, activation="squared-relu", output_dir=None):
+    model_kind = expected_model_kind(activation)
+    directory = output_dir if output_dir is not None else default_output_dir(activation)
+    frozen_dir = (o / "yolox-mosaic-batched").resolve()
+    frozen_step = (o / "yolox-mosaic-batched/8").resolve()
+    if directory.resolve() in (frozen_dir, frozen_step):
+        raise ValueError("refusing to write into frozen WCD-95 yolox-mosaic-batched record")
     directory.mkdir(parents=True, exist_ok=True)
     binary = Path(__file__).resolve().parents[1] / "target/release/sicu"
     cursor = 0
     if resume:
         state = json.loads((resume / "state.json").read_bytes())
         cursor = state["exposures"]
-        if cursor % 8 or state["model_kind"] != "yolox-s-v1":
+        saved_act = state.get("activation") or state["config"].get("activation", "silu")
+        if cursor % 8 or state["model_kind"] != model_kind or saved_act != activation:
             raise ValueError(
-                "mosaic transition requires a completed YOLOX-S optimizer batch"
+                "mosaic transition requires a completed YOLOX-S optimizer batch with matching activation"
             )
     origin = state["config"].get("mosaic_from", cursor) if resume else 0
     for epoch in range(cursor // 10000 + 1, 6):
@@ -51,6 +73,8 @@ def run(resume):
                 cursor + 8 if cursor == origin else (cursor // 1024 + 1) * 1024, end
             )
             path = directory / str(target)
+            if path.resolve() == frozen_step:
+                raise ValueError("refusing to overwrite frozen WCD-95 first-batch record")
             command = [
                 str(binary),
                 "screen_bbox",
@@ -59,6 +83,8 @@ def run(resume):
                 str(o / "D.json"),
                 "--yolox-checkpoint",
                 str(o / "yolox-s-42.safetensors"),
+                "--yolox-activation",
+                activation,
                 "--output",
                 str(path),
                 "--device",
@@ -98,4 +124,11 @@ def run(resume):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resume", type=Path)
-    run(parser.parse_args().resume)
+    parser.add_argument(
+        "--activation",
+        choices=("squared-relu", "silu"),
+        default="squared-relu",
+    )
+    parser.add_argument("--output-dir", type=Path)
+    parsed = parser.parse_args()
+    run(parsed.resume, activation=parsed.activation, output_dir=parsed.output_dir)

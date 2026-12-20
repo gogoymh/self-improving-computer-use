@@ -8,8 +8,83 @@ use serde::Deserialize;
 use sicu_core::coords::NormalizedBBox as Rect;
 use std::{collections::BTreeMap, path::Path};
 
+mod act;
+pub use act::squared_relu;
+
 pub const SIGNATURE: &str = "yolox_s_v1.backbone.backbone.stem.conv.conv.weight";
+pub const SIGNATURE_RELU2: &str = "yolox_s_relu2_v1.backbone.backbone.stem.conv.conv.weight";
+pub const PARAMETER_COUNT: usize = 8_937_682;
 pub const SIDE: usize = 640;
+
+const CONV_OUT_CHANNELS: [usize; 83] = [
+    32, 64, 32, 32, 32, 32, 64, 128, 64, 64, 64, 64, 64, 64, 64, 64, 128, 256, 128, 128, 128, 128,
+    128, 128, 128, 128, 256, 512, 256, 512, 256, 256, 256, 256, 512, 256, 128, 128, 128, 128, 256,
+    128, 64, 64, 64, 64, 128, 128, 128, 128, 128, 128, 256, 256, 256, 256, 256, 256, 512, 128, 128,
+    128, 128, 128, 4, 1, 1, 128, 128, 128, 128, 128, 4, 1, 1, 128, 128, 128, 128, 128, 4, 1, 1,
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Activation {
+    #[default]
+    SquaredRelu,
+    Silu,
+}
+
+impl Activation {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SquaredRelu => "squared-relu",
+            Self::Silu => "silu",
+        }
+    }
+
+    pub const fn tensor_prefix(self) -> &'static str {
+        match self {
+            Self::SquaredRelu => "yolox_s_relu2_v1.",
+            Self::Silu => "yolox_s_v1.",
+        }
+    }
+
+    pub const fn architecture(self) -> &'static str {
+        match self {
+            Self::SquaredRelu => "yolox_s_relu2_v1",
+            Self::Silu => "yolox_s_v1",
+        }
+    }
+
+    pub const fn model_kind(self) -> &'static str {
+        match self {
+            Self::SquaredRelu => "yolox-s-relu2-v1",
+            Self::Silu => "yolox-s-v1",
+        }
+    }
+
+    pub fn apply(self, x: &Tensor) -> candle_core::Result<Tensor> {
+        match self {
+            Self::SquaredRelu => squared_relu(x),
+            Self::Silu => candle_nn::ops::silu(x),
+        }
+    }
+}
+
+impl std::str::FromStr for Activation {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "squared-relu" => Ok(Self::SquaredRelu),
+            "silu" => Ok(Self::Silu),
+            other => anyhow::bail!(
+                "unsupported YOLOX activation `{other}` (expected `squared-relu` or `silu`)"
+            ),
+        }
+    }
+}
+
+pub fn is_yolox_checkpoint(header: &crate::tensor_file::TensorFile) -> bool {
+    header.contains(SIGNATURE) || header.contains(SIGNATURE_RELU2)
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
@@ -48,6 +123,7 @@ pub struct YoloxS {
     graph: Graph,
     vars: BTreeMap<String, Var>,
     device: Device,
+    activation: Activation,
 }
 
 impl Parameters for YoloxS {
@@ -61,38 +137,159 @@ impl Parameters for YoloxS {
 }
 
 impl YoloxS {
-    pub fn load(path: &Path, device: &Device) -> Result<Self> {
+    pub const fn activation(&self) -> Activation {
+        self.activation
+    }
+
+    pub fn with_activation(mut self, activation: Activation) -> Self {
+        self.activation = activation;
+        self
+    }
+
+    pub fn seeded(device: &Device, seed: u64, activation: Activation) -> Result<Self> {
+        let graph: Graph = serde_json::from_str(include_str!("s_graph.json"))?;
+        let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
+        let mut next_unit = || -> f32 {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^= z >> 31;
+            ((z >> 40) as f32 / ((1u64 << 24) as f32)) * 2.0 - 1.0
+        };
         let mut vars = BTreeMap::new();
-        for (key, tensor) in candle_core::safetensors::load(path, device)? {
+        let mut channels = vec![3usize];
+        let mut conv_idx = 0usize;
+        for op in &graph.ops {
+            match op {
+                Op::Conv {
+                    input,
+                    name,
+                    focus,
+                    normalized,
+                    pad,
+                    groups,
+                    ..
+                } => {
+                    let c_in = channels[*input] * if *focus { 4 } else { 1 };
+                    let c_out = CONV_OUT_CHANNELS[conv_idx];
+                    conv_idx += 1;
+                    let k = 2 * pad + 1;
+                    let fan_in = (c_in / groups) * k * k;
+                    let scale = (1.0 / fan_in as f32).sqrt();
+                    let w_len = c_out * (c_in / groups) * k * k;
+                    let w_data: Vec<f32> = (0..w_len).map(|_| next_unit() * scale).collect();
+                    let w_shape = (c_out, c_in / groups, k, k);
+                    if *normalized {
+                        vars.insert(
+                            format!("{name}.conv.weight"),
+                            Var::from_vec(w_data, w_shape, device)?,
+                        );
+                        vars.insert(
+                            format!("{name}.bn.weight"),
+                            Var::from_vec(vec![0.5f32; c_out], c_out, device)?,
+                        );
+                        let bias: Vec<f32> = (0..c_out)
+                            .map(|i| if i % 2 == 0 { 0.1 } else { -0.05 })
+                            .collect();
+                        vars.insert(
+                            format!("{name}.bn.bias"),
+                            Var::from_vec(bias, c_out, device)?,
+                        );
+                        vars.insert(
+                            format!("{name}.bn.running_mean"),
+                            Var::from_vec(vec![0.0f32; c_out], c_out, device)?,
+                        );
+                        let init_rv = if *focus { 5000.0f32 } else { 1.0f32 };
+                        vars.insert(
+                            format!("{name}.bn.running_var"),
+                            Var::from_vec(vec![init_rv; c_out], c_out, device)?,
+                        );
+                    } else {
+                        vars.insert(
+                            format!("{name}.weight"),
+                            Var::from_vec(w_data, w_shape, device)?,
+                        );
+                        let bias_val = if name.contains("obj_preds") {
+                            -4.595_12f32
+                        } else {
+                            0.0
+                        };
+                        vars.insert(
+                            format!("{name}.bias"),
+                            Var::from_vec(vec![bias_val; c_out], c_out, device)?,
+                        );
+                    }
+                    channels.push(c_out);
+                }
+                Op::Pool { input, .. } | Op::Up { input } => channels.push(channels[*input]),
+                Op::Add { a, b } => {
+                    ensure!(channels[*a] == channels[*b], "mismatched add channels");
+                    channels.push(channels[*a]);
+                }
+                Op::Cat { inputs } => {
+                    channels.push(inputs.iter().map(|i| channels[*i]).sum());
+                }
+            }
+        }
+        let model = Self {
+            graph,
+            vars,
+            device: device.clone(),
+            activation,
+        };
+        model.check_parameter_count()?;
+        Ok(model)
+    }
+
+    pub fn load(path: &Path, device: &Device) -> Result<Self> {
+        let tensors = candle_core::safetensors::load(path, device)?;
+        let activation = if tensors.contains_key(SIGNATURE_RELU2) {
+            Activation::SquaredRelu
+        } else if tensors.contains_key(SIGNATURE) {
+            Activation::Silu
+        } else {
+            anyhow::bail!("unexpected YOLOX-S checkpoint: missing version signature");
+        };
+        let prefix = activation.tensor_prefix();
+        let mut vars = BTreeMap::new();
+        for (key, tensor) in tensors {
             let name = key
-                .strip_prefix("yolox_s_v1.")
-                .context("unexpected YOLOX-S tensor")?;
+                .strip_prefix(prefix)
+                .with_context(|| format!("unexpected YOLOX-S tensor `{key}` for `{prefix}`"))?;
             vars.insert(name.to_owned(), Var::from_tensor(&tensor)?);
         }
         let model = Self {
             vars,
             device: device.clone(),
             graph: serde_json::from_str(include_str!("s_graph.json"))?,
+            activation,
         };
+        model.check_parameter_count()?;
+        Ok(model)
+    }
+
+    fn check_parameter_count(&self) -> Result<()> {
         ensure!(
-            model
-                .parameters()
+            self.parameters()
                 .iter()
                 .map(|v| v.elem_count())
                 .sum::<usize>()
-                == 8_937_682,
+                == PARAMETER_COUNT,
             "invalid one-class YOLOX-S parameter count"
         );
-        Ok(model)
+        Ok(())
     }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         use std::io::Write;
+        let prefix = self.activation.tensor_prefix();
         let mut stage =
             tempfile::NamedTempFile::new_in(path.parent().context("checkpoint directory")?)?;
         stage.write_all(&safetensors::tensor::serialize(
             self.vars
                 .iter()
-                .map(|(k, v)| (format!("yolox_s_v1.{k}"), v.as_tensor())),
+                .map(|(k, v)| (format!("{prefix}{k}"), v.as_tensor())),
             None,
         )?)?;
         stage.as_file().sync_all()?;
@@ -124,12 +321,12 @@ impl YoloxS {
             let v = self.var(name, key)?.reshape((1, (), 1, 1))?;
             Ok(if train { v } else { v.detach() })
         };
-        Ok(candle_nn::ops::silu(
-            &x.broadcast_sub(&mean)?
-                .broadcast_div(&(var + 0.001)?.sqrt()?)?
-                .broadcast_mul(&affine("bn.weight")?)?
-                .broadcast_add(&affine("bn.bias")?)?,
-        )?)
+        let normalized = x
+            .broadcast_sub(&mean)?
+            .broadcast_div(&(var + 0.001)?.sqrt()?)?
+            .broadcast_mul(&affine("bn.weight")?)?
+            .broadcast_add(&affine("bn.bias")?)?;
+        Ok(self.activation.apply(&normalized)?)
     }
     pub fn raw(&self, input: &Tensor, train: bool) -> Result<[Tensor; 3]> {
         let mut nodes = vec![input.clone()];
@@ -262,3 +459,128 @@ impl YoloxS {
     }
 }
 mod loss;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bbox_train::DetectorTrainer;
+
+    fn test_devices() -> Vec<Device> {
+        #[allow(unused_mut)]
+        let mut devices = vec![Device::Cpu];
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        {
+            devices.push(Device::new_metal(0).expect("Metal device required"));
+        }
+        devices
+    }
+
+    #[test]
+    fn yolox_relu2_eight_image_batch_produces_finite_gradients_and_versions_checkpoints(
+    ) -> Result<()> {
+        assert_eq!(Activation::default(), Activation::SquaredRelu);
+        let side = 64usize;
+        let batch_n = 8usize;
+        let pixels: Vec<f32> = (0..batch_n * 3 * side * side)
+            .map(|i| ((i * 29 + 7) % 256) as f32)
+            .collect();
+        let probe_pixels: Vec<f32> = (0..3 * side * side)
+            .map(|i| (((i * 13 + 3) % 200) as f32 - 100.0) * 0.01)
+            .collect();
+
+        for dev in test_devices() {
+            crate::with_autorelease_pool(|| -> Result<()> {
+                let model = YoloxS::seeded(&dev, 42, Activation::SquaredRelu)?;
+                assert_eq!(model.activation(), Activation::SquaredRelu);
+                let params = model.parameters();
+                let total_scalars: usize = params.iter().map(|v| v.elem_count()).sum();
+                assert_eq!(total_scalars, PARAMETER_COUNT);
+
+                let batch = Tensor::from_slice(&pixels, (batch_n, 3, side, side), &dev)?;
+                let heads = model.raw(&batch, true)?;
+                assert_eq!(heads[0].dims(), &[batch_n, 6, side / 8, side / 8]);
+                assert_eq!(heads[1].dims(), &[batch_n, 6, side / 16, side / 16]);
+                assert_eq!(heads[2].dims(), &[batch_n, 6, side / 32, side / 32]);
+
+                let losses = heads
+                    .iter()
+                    .map(|h| h.sqr()?.mean_all())
+                    .collect::<candle_core::Result<Vec<_>>>()?;
+                let loss = Tensor::stack(&losses, 0)?.mean_all()?;
+                assert!(loss.to_scalar::<f32>()?.is_finite());
+
+                let grads = loss.backward()?;
+                let mut counted = 0usize;
+                let mut sq_norm = 0.0f64;
+                for var in &params {
+                    let g = grads
+                        .get(var.as_tensor())
+                        .context("missing gradient on YOLOX-S parameter")?;
+                    let vals = g.flatten_all()?.to_vec1::<f32>()?;
+                    assert!(
+                        vals.iter().all(|v| v.is_finite()),
+                        "non-finite gradient on {dev:?}"
+                    );
+                    sq_norm += vals.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>();
+                    counted += vals.len();
+                }
+                assert_eq!(counted, PARAMETER_COUNT);
+                assert!(sq_norm > 0.0, "expected positive gradient norm on {dev:?}");
+
+                let dir = tempfile::tempdir()?;
+                let relu2_path = dir.path().join("relu2.safetensors");
+                model.save(&relu2_path)?;
+                let relu2_header = crate::tensor_file::TensorFile::open(&relu2_path)?;
+                assert!(relu2_header.contains(SIGNATURE_RELU2));
+                assert!(!relu2_header.contains(SIGNATURE));
+
+                let probe = Tensor::from_slice(&probe_pixels, (1, 3, side, side), &dev)?;
+                let expected_heads = model.raw(&probe, false)?;
+                for h in &expected_heads {
+                    assert!(
+                        h.flatten_all()?
+                            .to_vec1::<f32>()?
+                            .iter()
+                            .all(|v| v.is_finite()),
+                        "non-finite eval probe output on {dev:?}"
+                    );
+                }
+
+                let reloaded = YoloxS::load(&relu2_path, &dev)?;
+                assert_eq!(reloaded.activation(), Activation::SquaredRelu);
+                let reloaded_heads = reloaded.raw(&probe, false)?;
+                for (a, b) in expected_heads.iter().zip(&reloaded_heads) {
+                    let diff = (a - b)?.abs()?.max_all()?.to_scalar::<f32>()?;
+                    assert_eq!(diff, 0.0, "reloaded relu2 output differed on {dev:?}");
+                }
+
+                let trainer = DetectorTrainer::load(&relu2_path, &dev, false)?;
+                let DetectorTrainer::YoloxS(trainer_yolox) = trainer else {
+                    anyhow::bail!("expected DetectorTrainer::YoloxS for relu2 checkpoint");
+                };
+                assert_eq!(trainer_yolox.activation(), Activation::SquaredRelu);
+
+                // Verify legacy yolox_s_v1 checkpoints still load as Activation::Silu.
+                let silu_path = dir.path().join("silu.safetensors");
+                model.with_activation(Activation::Silu).save(&silu_path)?;
+                let silu_header = crate::tensor_file::TensorFile::open(&silu_path)?;
+                assert!(silu_header.contains(SIGNATURE));
+                assert!(!silu_header.contains(SIGNATURE_RELU2));
+
+                let legacy = YoloxS::load(&silu_path, &dev)?;
+                assert_eq!(legacy.activation(), Activation::Silu);
+                let legacy_heads = legacy.raw(&probe, false)?;
+                let mut max_diff = 0.0f32;
+                for (a, b) in reloaded_heads.iter().zip(&legacy_heads) {
+                    max_diff = max_diff.max((a - b)?.abs()?.max_all()?.to_scalar::<f32>()?);
+                }
+                assert!(
+                    max_diff > 1e-4,
+                    "SquaredRelu and Silu heads unexpectedly matched ({max_diff})"
+                );
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+}
