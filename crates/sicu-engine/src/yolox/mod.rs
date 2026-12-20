@@ -9,6 +9,7 @@ use sicu_core::coords::NormalizedBBox as Rect;
 use std::{collections::BTreeMap, path::Path};
 
 mod act;
+mod bn;
 pub use act::squared_relu;
 
 pub const SIGNATURE: &str = "yolox_s_v1.backbone.backbone.stem.conv.conv.weight";
@@ -120,6 +121,7 @@ struct Graph {
 }
 
 pub struct YoloxS {
+    compute_dtype: candle_core::DType,
     graph: Graph,
     vars: BTreeMap<String, Var>,
     device: Device,
@@ -137,6 +139,39 @@ impl Parameters for YoloxS {
 }
 
 impl YoloxS {
+    pub fn set_training_bf16(&mut self, enabled: bool) {
+        self.compute_dtype = if enabled {
+            candle_core::DType::BF16
+        } else {
+            candle_core::DType::F32
+        };
+    }
+
+    /// Exercise both input and filter gradients with the strides used in the graph.
+    pub fn probe_bf16(device: &Device) -> Result<()> {
+        use candle_core::DType;
+        for stride in [1, 2] {
+            let x = Var::ones((2, 4, 8, 8), DType::F32, device)?;
+            let w = Var::ones((8, 4, 3, 3), DType::F32, device)?;
+            let y = x
+                .to_dtype(DType::BF16)?
+                .conv2d(&w.to_dtype(DType::BF16)?, 1, stride, 1, 1)?;
+            let grads = y.to_dtype(DType::F32)?.sum_all()?.backward()?;
+            for var in [&x, &w] {
+                let value = grads
+                    .get(var)
+                    .context("missing convolution gradient")?
+                    .sum_all()?
+                    .to_scalar::<f32>()?;
+                ensure!(
+                    value.is_finite() && value > 0.,
+                    "invalid BF16 convolution gradient"
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub const fn activation(&self) -> Activation {
         self.activation
     }
@@ -233,6 +268,7 @@ impl YoloxS {
             }
         }
         let model = Self {
+            compute_dtype: candle_core::DType::F32,
             graph,
             vars,
             device: device.clone(),
@@ -260,6 +296,7 @@ impl YoloxS {
             vars.insert(name.to_owned(), Var::from_tensor(&tensor)?);
         }
         let model = Self {
+            compute_dtype: candle_core::DType::F32,
             vars,
             device: device.clone(),
             graph: serde_json::from_str(include_str!("s_graph.json"))?,
@@ -305,8 +342,13 @@ impl YoloxS {
         let rm = self.var(name, "bn.running_mean")?;
         let rv = self.var(name, "bn.running_var")?;
         let (mean, var) = if train {
-            let m = x.mean_keepdim((0, 2, 3))?;
-            let v = x.broadcast_sub(&m)?.sqr()?.mean_keepdim((0, 2, 3))?;
+            let stats = if x.device().is_cuda() {
+                x.clone()
+            } else {
+                x.detach()
+            };
+            let m = stats.mean_keepdim((0, 2, 3))?;
+            let v = stats.broadcast_sub(&m)?.sqr()?.mean_keepdim((0, 2, 3))?;
             let count = (x.elem_count() / x.dim(1)?) as f64;
             rm.set(&((rm.as_tensor() * 0.97)? + (m.flatten_all()?.detach() * 0.03)?)?)?;
             rv.set(
@@ -317,6 +359,18 @@ impl YoloxS {
         } else {
             (rm.reshape((1, (), 1, 1))?, rv.reshape((1, (), 1, 1))?)
         };
+        if train && !x.device().is_cuda() {
+            let op = bn::BatchNorm {
+                mean,
+                inv: (var + 0.001)?.sqrt()?.recip()?,
+            };
+            let y = x.contiguous()?.apply_op3(
+                self.var(name, "bn.weight")?,
+                self.var(name, "bn.bias")?,
+                op,
+            )?;
+            return Ok(self.activation.apply(&y.to_dtype(self.compute_dtype)?)?);
+        }
         let affine = |key| -> Result<Tensor> {
             let v = self.var(name, key)?.reshape((1, (), 1, 1))?;
             Ok(if train { v } else { v.detach() })
@@ -326,10 +380,18 @@ impl YoloxS {
             .broadcast_div(&(var + 0.001)?.sqrt()?)?
             .broadcast_mul(&affine("bn.weight")?)?
             .broadcast_add(&affine("bn.bias")?)?;
-        Ok(self.activation.apply(&normalized)?)
+        Ok(self.activation.apply(&if train {
+            normalized.to_dtype(self.compute_dtype)?
+        } else {
+            normalized
+        })?)
     }
     pub fn raw(&self, input: &Tensor, train: bool) -> Result<[Tensor; 3]> {
-        let mut nodes = vec![input.clone()];
+        let mut nodes = vec![if train {
+            input.to_dtype(self.compute_dtype)?
+        } else {
+            input.clone()
+        }];
         for op in &self.graph.ops {
             let value = match op {
                 Op::Conv {
@@ -354,12 +416,13 @@ impl YoloxS {
                         .var(name, if *normalized { "conv.weight" } else { "weight" })?
                         .as_tensor();
                     let w = if train { w.clone() } else { w.detach() };
-                    let x = x.conv2d(&w, *pad, *stride, 1, *groups)?;
+                    let x = x.conv2d(&w.to_dtype(x.dtype())?, *pad, *stride, 1, *groups)?;
                     if *normalized {
-                        self.norm(x, name, train)?
+                        self.norm(x.to_dtype(candle_core::DType::F32)?, name, train)?
                     } else {
                         let bias = self.var(name, "bias")?.reshape((1, (), 1, 1))?;
-                        x.broadcast_add(&if train { bias } else { bias.detach() })?
+                        x.to_dtype(candle_core::DType::F32)?
+                            .broadcast_add(&if train { bias } else { bias.detach() })?
                     }
                 }
                 Op::Pool { input, kernel } => {

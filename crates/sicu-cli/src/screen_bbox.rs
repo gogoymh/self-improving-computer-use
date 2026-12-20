@@ -165,6 +165,10 @@ enum Command {
         /// Run one YOLOX forward/backward on the whole effective batch.
         #[arg(long, requires = "yolox_checkpoint")]
         concurrent_batch: bool,
+        #[arg(long, requires = "yolox_checkpoint")]
+        micro_batch: Option<usize>,
+        #[arg(long, value_parser=["bf16","f32"], default_value="f32")]
+        dtype: String,
         #[arg(long)]
         dataset: PathBuf,
         #[arg(long)]
@@ -364,6 +368,8 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             yolox_activation,
             mosaic_from,
             concurrent_batch,
+            micro_batch,
+            dtype,
             dataset,
             output,
             exposures,
@@ -391,7 +397,29 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             );
             let order_seed = order_seed.unwrap_or(seed);
             config["augmentation"] = serde_json::to_value(&augmentation)?;
-            config["concurrent_images"] = if concurrent_batch { accumulation } else { 1 }.into();
+            let width = micro_batch.unwrap_or(if concurrent_batch { accumulation } else { 1 });
+            ensure!(
+                (1..=accumulation).contains(&width),
+                "micro-batch must be between 1 and accumulation"
+            );
+            let mut bf16 = false;
+            if dtype == "bf16" {
+                ensure!(yolox_checkpoint.is_some(), "BF16 requires YOLOX-S");
+                match sicu_engine::yolox::YoloxS::probe_bf16(&selected.device) {
+                    Ok(()) => {
+                        bf16 = true;
+                        config["dtype"] = "BF16".into();
+                        config["dtype_reason"] =
+                            "BF16 convolution forward and backward probe passed".into();
+                    }
+                    Err(error) => {
+                        let reason = format!("BF16 convolution probe failed: {error:#}");
+                        eprintln!("{reason}. Using F32.");
+                        config["dtype_reason"] = reason.into();
+                    }
+                }
+            }
+            config["concurrent_images"] = width.into();
             config["device_reason"] = selected.reason.into();
             config["threads"] = sicu_engine::threads::current().into();
             config["order_seed"] = order_seed.into();
@@ -442,7 +470,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 );
                 return Ok(());
             }
-            let (model, mut optimizer, start, logged_through, mut valid_samples, mut updates) =
+            let (mut model, mut optimizer, start, logged_through, mut valid_samples, mut updates) =
                 if let Some(dir) = resume {
                     ensure!(
                         std::fs::read_to_string(dir.join("state.sha256"))?.trim()
@@ -472,6 +500,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         }
                     }
                     if concurrent_batch
+                        && micro_batch.is_none()
                         && state["config"]["concurrent_images"] == 1
                         && state["exposures"]
                             .as_u64()
@@ -637,6 +666,9 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or(Path::new("."));
             let stage = tempfile::tempdir_in(parent)?;
+            if let DetectorTrainer::YoloxS(yolox) = &mut model {
+                yolox.set_training_bf16(bf16);
+            }
             let mut log =
                 std::io::BufWriter::new(File::create(stage.path().join("training.jsonl"))?);
             use std::io::Write;
@@ -645,9 +677,11 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             let clock = std::time::Instant::now();
             let mut cursor = start;
             let mut tail = None;
-            let width = if concurrent_batch { accumulation } else { 1 };
-            for first in (start..exposures).step_by(width) {
-                let end = first.saturating_add(width).min(exposures);
+            let mut first = start;
+            while first < exposures {
+                let end = first
+                    .saturating_add(width.min(accumulation - first % accumulation))
+                    .min(exposures);
                 // Save the state before a terminal partial batch. An extension can
                 // replay its prefix and take the same update as uninterrupted training.
                 if first % accumulation == 0 && exposures - first < accumulation {
@@ -687,7 +721,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 };
                 let boundary = end % accumulation == 0 || end == exposures;
                 let (batch, norm) = with_autorelease_pool(|| -> Result<_> {
-                    let samples = if concurrent_batch {
+                    let samples = if concurrent_batch || micro_batch.is_some() {
                         let DetectorTrainer::YoloxS(detector) = &model else {
                             anyhow::bail!("concurrent batch requires YOLOX-S")
                         };
@@ -740,12 +774,10 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         };
                         details.push((detail, sources));
                     }
-                    let norm = if concurrent_batch {
+                    let norm = if width == accumulation && boundary {
                         model.update_batch(&totals, &mut optimizer, lr)?
                     } else {
-                        if let Some(loss) = totals.first() {
-                            accumulated.add(&model, loss)?;
-                        }
+                        accumulated.add_batch(&model, &totals)?;
                         if boundary {
                             accumulated.apply(&model, &mut optimizer, lr)?
                         } else {
@@ -786,6 +818,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 {
                     break;
                 }
+                first = end;
             }
             log.flush()?;
             let weights = stage.path().join("model.safetensors");

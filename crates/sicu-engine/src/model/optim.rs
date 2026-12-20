@@ -151,8 +151,8 @@ impl std::fmt::Display for OptimizerConfig {
 
 enum ParamState {
     AdamW {
-        m: Tensor,
-        v: Tensor,
+        m: Var,
+        v: Var,
     },
     /// Allocated once and written in place (see [`super::train::LoraGrads`] for why).
     Muon {
@@ -178,8 +178,8 @@ impl Optimizer {
                     }
                 } else {
                     ParamState::AdamW {
-                        m: p.as_tensor().zeros_like()?,
-                        v: p.as_tensor().zeros_like()?,
+                        m: Var::zeros(p.shape(), DType::F32, p.device())?,
+                        v: Var::zeros(p.shape(), DType::F32, p.device())?,
                     }
                 })
             })
@@ -233,11 +233,15 @@ impl Optimizer {
             grads.len(),
             self.states.len()
         );
-        let mut sq = 0f64;
-        for g in grads.iter().flatten() {
-            sq += f64::from(g.sqr()?.sum_all()?.to_scalar::<f32>()?);
+        let mut sum: Option<Tensor> = None;
+        for grad in grads.iter().flatten() {
+            let squared = grad.detach().sqr()?.sum_all()?;
+            sum = Some(match sum {
+                Some(previous) => (previous + squared)?,
+                None => squared,
+            });
         }
-        let norm = sq.sqrt();
+        let norm = f64::from(sum.map(|s| s.to_scalar::<f32>()).transpose()?.unwrap_or(0.)).sqrt();
         anyhow::ensure!(norm.is_finite(), "gradient norm is {norm}");
         let max = cfg.max_grad_norm();
         let clip = if max > 0.0 && norm > max {
@@ -265,9 +269,9 @@ impl Optimizer {
             };
             // The sums are variables; detached so the moments do not record the update graph.
             let g = (g.detach() * clip)?;
-            *m = ((&*m * adamw.beta1)? + (&g * (1.0 - adamw.beta1))?)?;
-            *v = ((&*v * adamw.beta2)? + (g.sqr()? * (1.0 - adamw.beta2))?)?;
-            let update = ((&*m / bc1)? / ((&*v / bc2)?.sqrt()? + adamw.eps)?)?;
+            m.set(&((m.detach() * adamw.beta1)? + (&g * (1.0 - adamw.beta1))?)?)?;
+            v.set(&((v.detach() * adamw.beta2)? + (g.sqr()? * (1.0 - adamw.beta2))?)?)?;
+            let update = ((m.detach() / bc1)? / ((v.detach() / bc2)?.sqrt()? + adamw.eps)?)?;
             let mut next = var.as_tensor().clone();
             if adamw.weight_decay > 0.0 {
                 next = (&next * (1.0 - adamw.lr * adamw.weight_decay))?;
@@ -293,8 +297,8 @@ impl Optimizer {
         for (k, state) in self.states.iter().enumerate() {
             match state {
                 ParamState::AdamW { m, v } => {
-                    tensors.insert(format!("{k}.m"), m.clone());
-                    tensors.insert(format!("{k}.v"), v.clone());
+                    tensors.insert(format!("{k}.m"), m.detach());
+                    tensors.insert(format!("{k}.v"), v.detach());
                 }
                 ParamState::Muon { momentum } => {
                     tensors.insert(format!("{k}.mom"), momentum.as_tensor().clone());
@@ -323,8 +327,8 @@ impl Optimizer {
                         nm.shape() == m.shape() && nv.shape() == v.shape(),
                         "optimizer state {k} has another shape"
                     );
-                    *m = nm.clone();
-                    *v = nv.clone();
+                    m.set(nm)?;
+                    v.set(nv)?;
                 }
                 ParamState::Muon { momentum } => {
                     let saved = get(&format!("{k}.mom"))?;
