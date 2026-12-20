@@ -10,30 +10,54 @@ impl YoloxS {
         background: &[[f32; 4]],
         ignore: &[[f32; 4]],
     ) -> Result<Option<ScreenLoss>> {
-        if labels.is_empty() && background.is_empty() {
+        self.loss_with_coverage(image, labels, background, ignore, &[])
+    }
+
+    pub(crate) fn loss_with_coverage(
+        &self,
+        image: &DynamicImage,
+        labels: &[[f32; 4]],
+        background: &[[f32; 4]],
+        ignore: &[[f32; 4]],
+        complete_regions: &[[f32; 4]],
+    ) -> Result<Option<ScreenLoss>> {
+        if labels.is_empty()
+            && background.is_empty()
+            && (!self.is_ui_v2() || complete_regions.is_empty())
+        {
             return Ok(None);
         }
         let (frame, w, h) = self.frame(image)?;
         let heads = self.raw(&frame, true)?;
-        Self::loss_from_heads(&heads, 0, w, h, labels, background, ignore)
+        Self::loss_from_heads(
+            &heads,
+            0,
+            (w, h),
+            labels,
+            background,
+            ignore,
+            complete_regions,
+        )
     }
 
     pub(crate) fn loss_from_heads(
         heads: &[Tensor; 3],
         batch_index: usize,
-        w: f32,
-        h: f32,
+        size: (f32, f32),
         labels: &[[f32; 4]],
         background: &[[f32; 4]],
         ignore: &[[f32; 4]],
+        complete_regions: &[[f32; 4]],
     ) -> Result<Option<ScreenLoss>> {
+        let (w, h) = size;
+        let channels = heads[0].dim(1)?;
         let mut outputs = Vec::new();
         let mut cells = Vec::new();
         for (head, s) in heads.iter().zip([8, 16, 32]) {
             let (_, _, height, width) = head.dims4()?;
             outputs.push(
                 head.get(batch_index)?
-                    .reshape((6, height * width))?
+                    .reshape((channels, height * width))?
                     .t()?
                     .contiguous()?,
             );
@@ -44,6 +68,21 @@ impl YoloxS {
             }
         }
         let out = Tensor::cat(&outputs, 0)?;
+        if channels == 5 {
+            let cells = cells
+                .into_iter()
+                .map(|(x, y, s)| ui_loss::Cell(x, y, s))
+                .collect::<Vec<_>>();
+            return ui_loss::loss(
+                &out,
+                &cells,
+                size,
+                labels,
+                background,
+                ignore,
+                complete_regions,
+            );
+        }
         let mut used = vec![false; cells.len()];
         let contains =
             |b: &[f32; 4], x: f32, y: f32| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3];
@@ -112,13 +151,7 @@ impl YoloxS {
         let zero = Tensor::zeros((), out.dtype(), device)?;
         let mut cls = zero.clone();
         let mut reg = zero;
-        let softplus = |x: &Tensor| -> candle_core::Result<Tensor> {
-            // Subtract a detached shift to keep log(1+exp(x)) stable while
-            // preserving sigmoid(0)=0.5 as its derivative at a zero logit.
-            let shift = x.detach().maximum(0.)?;
-            let sum = ((x - &shift)?.exp()? + shift.neg()?.exp()?)?;
-            shift + sum.log()?
-        };
+        use ui_loss::softplus;
         if !pos.is_empty() {
             let pred = out.index_select(&Tensor::from_vec(pos.clone(), pos.len(), device)?, 0)?;
             let target = Tensor::from_vec(targets, (pos.len(), 4), device)?;
@@ -162,10 +195,18 @@ mod tests {
         let vars = [8, 4, 2].map(|s| Var::zeros((3, 6, s, s), DType::F32, dev).unwrap());
         let heads = vars.each_ref().map(|v| v.as_tensor().clone());
         let gt = [[250., 250., 500., 500.]];
-        let fg = YoloxS::loss_from_heads(&heads, 0, 64., 64., &gt, &[], &[])?.unwrap();
-        let bg = YoloxS::loss_from_heads(&heads, 1, 64., 64., &[], &[[0., 0., 1000., 1000.]], &[])?
-            .unwrap();
-        assert!(YoloxS::loss_from_heads(&heads, 2, 64., 64., &[], &[], &[])?.is_none());
+        let fg = YoloxS::loss_from_heads(&heads, 0, (64., 64.), &gt, &[], &[], &[])?.unwrap();
+        let bg = YoloxS::loss_from_heads(
+            &heads,
+            1,
+            (64., 64.),
+            &[],
+            &[[0., 0., 1000., 1000.]],
+            &[],
+            &[],
+        )?
+        .unwrap();
+        assert!(YoloxS::loss_from_heads(&heads, 2, (64., 64.), &[], &[], &[], &[])?.is_none());
         assert_eq!(fg.positives, 1);
         assert_eq!(bg.background, 1);
         let grads = ((fg.total + bg.total)? / 2.)?.backward()?;

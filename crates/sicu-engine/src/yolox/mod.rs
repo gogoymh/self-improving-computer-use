@@ -1,4 +1,4 @@
-//! Native YOLOX-S, with one UI class and unmodified stride-8/16/32 prediction heads.
+//! Native YOLOX-S with stride-8/16/32 heads and one UI class.
 //! Graph derived from Megvii YOLOX 0.3.0 under Apache-2.0 (see NOTICE).
 use crate::{bbox_train::Parameters, screen_bbox::Detection};
 use anyhow::{ensure, Context, Result};
@@ -10,10 +10,17 @@ use std::{collections::BTreeMap, path::Path};
 
 mod act;
 mod bn;
+mod tiles;
+mod ui_loss;
 pub use act::squared_relu;
+pub(crate) use tiles::tiles;
 
 pub const SIGNATURE: &str = "yolox_s_v1.backbone.backbone.stem.conv.conv.weight";
 pub const SIGNATURE_RELU2: &str = "yolox_s_relu2_v1.backbone.backbone.stem.conv.conv.weight";
+pub const SIGNATURE_UI_V2: &str = "yolox_s_ui_v2.backbone.backbone.stem.conv.conv.weight";
+pub const UI_V2_ARCHITECTURE: &str = "yolox_s_ui_v2";
+pub const UI_V2_PARAMETER_COUNT: usize = 8_051_023;
+const UI_V2_PREFIX: &str = "yolox_s_ui_v2.";
 pub const PARAMETER_COUNT: usize = 8_937_682;
 pub const SIDE: usize = 640;
 
@@ -84,7 +91,9 @@ impl std::str::FromStr for Activation {
 }
 
 pub fn is_yolox_checkpoint(header: &crate::tensor_file::TensorFile) -> bool {
-    header.contains(SIGNATURE) || header.contains(SIGNATURE_RELU2)
+    header.contains(SIGNATURE)
+        || header.contains(SIGNATURE_RELU2)
+        || header.contains(SIGNATURE_UI_V2)
 }
 
 #[derive(Deserialize)]
@@ -120,12 +129,46 @@ struct Graph {
     outputs: [usize; 3],
 }
 
+fn class_branch(name: &str) -> bool {
+    name.starts_with("head.cls_")
+}
+
+impl Graph {
+    fn without_class(mut self) -> Self {
+        let mut indices = vec![Some(0)];
+        let mut ops = Vec::new();
+        for mut op in self.ops {
+            if matches!(&op, Op::Conv { name, .. } if class_branch(name)) {
+                indices.push(None);
+                continue;
+            }
+            let remap = |i: &mut usize| *i = indices[*i].expect("class branch dependency");
+            match &mut op {
+                Op::Conv { input, .. } | Op::Pool { input, .. } | Op::Up { input } => remap(input),
+                Op::Add { a, b } => {
+                    remap(a);
+                    remap(b);
+                }
+                Op::Cat { inputs } => {
+                    *inputs = inputs.iter().filter_map(|&i| indices[i]).collect();
+                }
+            }
+            ops.push(op);
+            indices.push(Some(ops.len()));
+        }
+        self.ops = ops;
+        self.outputs = self.outputs.map(|i| indices[i].expect("output removed"));
+        self
+    }
+}
+
 pub struct YoloxS {
     compute_dtype: candle_core::DType,
     graph: Graph,
     vars: BTreeMap<String, Var>,
     device: Device,
     activation: Activation,
+    ui_v2: bool,
 }
 
 impl Parameters for YoloxS {
@@ -177,8 +220,25 @@ impl YoloxS {
     }
 
     pub fn with_activation(mut self, activation: Activation) -> Self {
-        self.activation = activation;
+        if !self.ui_v2 {
+            self.activation = activation;
+        }
         self
+    }
+
+    pub fn is_ui_v2(&self) -> bool {
+        self.ui_v2
+    }
+
+    pub fn into_ui_v2(mut self) -> Result<Self> {
+        if !self.ui_v2 {
+            self.graph = self.graph.without_class();
+            self.vars.retain(|name, _| !class_branch(name));
+            self.activation = Activation::SquaredRelu;
+            self.ui_v2 = true;
+        }
+        self.check_parameter_count()?;
+        Ok(self)
     }
 
     pub fn seeded(device: &Device, seed: u64, activation: Activation) -> Result<Self> {
@@ -273,6 +333,7 @@ impl YoloxS {
             vars,
             device: device.clone(),
             activation,
+            ui_v2: false,
         };
         model.check_parameter_count()?;
         Ok(model)
@@ -280,14 +341,19 @@ impl YoloxS {
 
     pub fn load(path: &Path, device: &Device) -> Result<Self> {
         let tensors = candle_core::safetensors::load(path, device)?;
-        let activation = if tensors.contains_key(SIGNATURE_RELU2) {
+        let ui_v2 = tensors.contains_key(SIGNATURE_UI_V2);
+        let activation = if ui_v2 || tensors.contains_key(SIGNATURE_RELU2) {
             Activation::SquaredRelu
         } else if tensors.contains_key(SIGNATURE) {
             Activation::Silu
         } else {
             anyhow::bail!("unexpected YOLOX-S checkpoint: missing version signature");
         };
-        let prefix = activation.tensor_prefix();
+        let prefix = if ui_v2 {
+            UI_V2_PREFIX
+        } else {
+            activation.tensor_prefix()
+        };
         let mut vars = BTreeMap::new();
         for (key, tensor) in tensors {
             let name = key
@@ -295,12 +361,14 @@ impl YoloxS {
                 .with_context(|| format!("unexpected YOLOX-S tensor `{key}` for `{prefix}`"))?;
             vars.insert(name.to_owned(), Var::from_tensor(&tensor)?);
         }
+        let graph: Graph = serde_json::from_str(include_str!("s_graph.json"))?;
         let model = Self {
             compute_dtype: candle_core::DType::F32,
             vars,
             device: device.clone(),
-            graph: serde_json::from_str(include_str!("s_graph.json"))?,
+            graph: if ui_v2 { graph.without_class() } else { graph },
             activation,
+            ui_v2,
         };
         model.check_parameter_count()?;
         Ok(model)
@@ -312,7 +380,11 @@ impl YoloxS {
                 .iter()
                 .map(|v| v.elem_count())
                 .sum::<usize>()
-                == PARAMETER_COUNT,
+                == if self.ui_v2 {
+                    UI_V2_PARAMETER_COUNT
+                } else {
+                    PARAMETER_COUNT
+                },
             "invalid one-class YOLOX-S parameter count"
         );
         Ok(())
@@ -320,7 +392,11 @@ impl YoloxS {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         use std::io::Write;
-        let prefix = self.activation.tensor_prefix();
+        let prefix = if self.ui_v2 {
+            UI_V2_PREFIX
+        } else {
+            self.activation.tensor_prefix()
+        };
         let mut stage =
             tempfile::NamedTempFile::new_in(path.parent().context("checkpoint directory")?)?;
         stage.write_all(&safetensors::tensor::serialize(
@@ -338,6 +414,16 @@ impl YoloxS {
             .get(&format!("{name}.{suffix}"))
             .with_context(|| format!("missing {name}.{suffix}"))
     }
+    fn inference_activation(&self, normalized: &Tensor) -> candle_core::Result<Tensor> {
+        if self.ui_v2 {
+            // Bound outliers from running BN statistics before repeated squaring.
+            // Activation remains squared ReLU across the retained affine range.
+            self.activation.apply(&normalized.clamp(-8., 8.)?)
+        } else {
+            self.activation.apply(normalized)
+        }
+    }
+
     fn norm(&self, x: Tensor, name: &str, train: bool) -> Result<Tensor> {
         let rm = self.var(name, "bn.running_mean")?;
         let rv = self.var(name, "bn.running_var")?;
@@ -380,11 +466,13 @@ impl YoloxS {
             .broadcast_div(&(var + 0.001)?.sqrt()?)?
             .broadcast_mul(&affine("bn.weight")?)?
             .broadcast_add(&affine("bn.bias")?)?;
-        Ok(self.activation.apply(&if train {
-            normalized.to_dtype(self.compute_dtype)?
+        if train {
+            Ok(self
+                .activation
+                .apply(&normalized.to_dtype(self.compute_dtype)?)?)
         } else {
-            normalized
-        })?)
+            Ok(self.inference_activation(&normalized)?)
+        }
     }
     pub fn raw(&self, input: &Tensor, train: bool) -> Result<[Tensor; 3]> {
         let mut nodes = vec![if train {
@@ -454,52 +542,6 @@ impl YoloxS {
         }
         Ok(self.graph.outputs.map(|i| nodes[i].clone()))
     }
-    pub fn detect(&self, image: &DynamicImage, budget: usize) -> Result<Vec<Detection>> {
-        ensure!((1..=48).contains(&budget), "YOLOX budget must be 1..48");
-        crate::with_autorelease_pool(|| {
-            let (input, w, h) = self.frame(image)?;
-            let raw = self.raw(&input, false)?;
-            let mut boxes = Vec::new();
-            for (level, stride) in raw.iter().zip([8, 16, 32]) {
-                let (_, _, height, width) = level.dims4()?;
-                let values = level.reshape((6, height * width))?.to_vec2::<f32>()?;
-                for i in 0..height * width {
-                    let stride = stride as f32;
-                    let cx = (values[0][i] + (i % width) as f32) * stride;
-                    let cy = (values[1][i] + (i / width) as f32) * stride;
-                    let rw = values[2][i].exp() * stride / 2.;
-                    let rh = values[3][i].exp() * stride / 2.;
-                    let coords = [(cx - rw) / w, (cy - rh) / h, (cx + rw) / w, (cy + rh) / h];
-                    ensure!(
-                        coords.iter().all(|x| x.is_finite()),
-                        "nonfinite YOLOX geometry"
-                    );
-                    let [a, b, c, d] = coords.map(|x| x.clamp(0., 1.));
-                    let bbox = [a, b, c, d].map(|x| (x * 1000.).round());
-                    if bbox[0] >= bbox[2] || bbox[1] >= bbox[3] {
-                        continue;
-                    }
-                    let sigmoid = |x: f32| 1. / (1. + (-x).exp());
-                    let confidence = sigmoid(values[4][i]) * sigmoid(values[5][i]);
-                    ensure!(confidence.is_finite(), "nonfinite YOLOX score");
-                    boxes.push((Detection { bbox, confidence }, Rect::new(a, b, c, d)));
-                }
-            }
-            boxes.sort_by(|a, b| b.0.confidence.total_cmp(&a.0.confidence));
-            let mut kept: Vec<Rect> = vec![];
-            let mut out = vec![];
-            for (d, r) in boxes {
-                if kept.iter().all(|b| b.iou(r) <= 0.55) {
-                    kept.push(r);
-                    out.push(d);
-                }
-                if out.len() == budget {
-                    break;
-                }
-            }
-            Ok(out)
-        })
-    }
     pub(crate) fn frame(&self, image: &DynamicImage) -> Result<(Tensor, f32, f32)> {
         ensure!(image.width() > 0 && image.height() > 0, "empty frame");
         let scale = SIDE as f64 / image.width().max(image.height()) as f64;
@@ -528,7 +570,66 @@ mod tests {
     use super::*;
     use crate::bbox_train::DetectorTrainer;
 
-    fn test_devices() -> Vec<Device> {
+    #[test]
+    fn ui_v2_round_trips_and_keeps_finite_parameter_gradients() -> Result<()> {
+        use candle_core::DType;
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("v2.safetensors");
+        let model = YoloxS::seeded(&Device::Cpu, 42, Activation::SquaredRelu)?.into_ui_v2()?;
+        assert_eq!(
+            model
+                .parameters()
+                .iter()
+                .map(|v| v.elem_count())
+                .sum::<usize>(),
+            UI_V2_PARAMETER_COUNT
+        );
+        assert!(model.vars.keys().all(|n| !class_branch(n)));
+        let bn_outliers = Tensor::new(&[-1.0e20f32, -1., 0.5, 1.0e20], &Device::Cpu)?;
+        assert_eq!(
+            model.inference_activation(&bn_outliers)?.to_vec1::<f32>()?,
+            [0., 0., 0.25, 64.],
+        );
+        model.save(&path)?;
+        for device in test_devices() {
+            crate::with_autorelease_pool(|| -> Result<()> {
+                let DetectorTrainer::YoloxS(loaded) = DetectorTrainer::load(&path, &device, false)?
+                else {
+                    panic!("incorrect detector type");
+                };
+                assert!(loaded.is_ui_v2());
+                let input = Tensor::ones((1, 3, 64, 64), DType::F32, &device)?;
+                let heads = loaded.raw(&input, true)?;
+                for (head, side) in heads.iter().zip([8, 4, 2]) {
+                    assert_eq!(head.dims(), &[1, 5, side, side]);
+                }
+                let loss = YoloxS::loss_from_heads(
+                    &heads,
+                    0,
+                    (64., 64.),
+                    &[[200., 200., 500., 500.]],
+                    &[],
+                    &[],
+                    &[],
+                )?
+                .unwrap();
+                let grads = loss.total.backward()?;
+                for var in loaded.parameters() {
+                    assert!(grads
+                        .get(var)
+                        .expect("parameter gradient")
+                        .abs()?
+                        .max_all()?
+                        .to_scalar::<f32>()?
+                        .is_finite());
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn test_devices() -> Vec<Device> {
         #[allow(unused_mut)]
         let mut devices = vec![Device::Cpu];
         #[cfg(all(feature = "metal", target_os = "macos"))]

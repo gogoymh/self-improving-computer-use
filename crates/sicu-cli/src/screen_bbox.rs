@@ -130,6 +130,15 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Initialize a five-channel YOLOX UI detector by retaining the shared weights.
+    YoloxUiInit {
+        #[arg(long)]
+        source: Option<PathBuf>,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Train the multiscale detector, saving weights and optimizer state together.
     #[command(alias = "experiment-train")]
     DenseTrain {
@@ -353,6 +362,20 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 json!({"seed":seed,"checkpoint":sha256_file(&output)?})
             );
         }
+        Command::YoloxUiInit {
+            source,
+            seed,
+            output,
+        } => {
+            use sicu_engine::yolox::{Activation, YoloxS};
+            ensure_new(&output)?;
+            let device = &DeviceChoice::Cpu.select()?.device;
+            let model = match source {
+                Some(path) => YoloxS::load(&path, device)?,
+                None => YoloxS::seeded(device, seed, Activation::SquaredRelu)?,
+            };
+            model.into_ui_v2()?.save(&output)?;
+        }
         Command::DenseTrain {
             training,
             wide,
@@ -437,11 +460,27 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             if wide {
                 config["architecture"] = "dense_v2".into();
             }
+            use sicu_engine::yolox::{SIGNATURE_UI_V2, UI_V2_ARCHITECTURE};
+            let ui_v2 = match &yolox_checkpoint {
+                Some(path) => {
+                    sicu_engine::tensor_file::TensorFile::open(path)?.contains(SIGNATURE_UI_V2)
+                }
+                None => false,
+            };
             let yolox_act = yolox_activation
                 .map(sicu_engine::yolox::Activation::from)
                 .unwrap_or_default();
+            ensure!(
+                !ui_v2 || yolox_act == sicu_engine::yolox::Activation::SquaredRelu,
+                "YOLOX UI v2 requires squared-relu"
+            );
+            let yolox_arch = if ui_v2 {
+                UI_V2_ARCHITECTURE
+            } else {
+                yolox_act.architecture()
+            };
             if let Some(path) = &yolox_checkpoint {
-                config["architecture"] = yolox_act.architecture().into();
+                config["architecture"] = yolox_arch.into();
                 config["activation"] = yolox_act.as_str().into();
                 config["initial_yolox_sha256"] = sha256_file(path)?.into();
             }
@@ -452,7 +491,9 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 );
                 config["mosaic_from"] = start.into();
             }
-            let model_kind = if yolox_checkpoint.is_some() {
+            let model_kind = if ui_v2 {
+                "yolox-s-ui-v2"
+            } else if yolox_checkpoint.is_some() {
                 yolox_act.model_kind()
             } else if anchor_checkpoint.is_some() {
                 "screen-bbox-v1"
@@ -528,7 +569,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                         }
                         ensure!(
                             state["model_kind"] == model_kind
-                                && state["config"]["architecture"] == yolox_act.architecture(),
+                                && state["config"]["architecture"] == yolox_arch,
                             "resume activation mismatch: checkpoint model_kind={}, architecture={}, requested {}",
                             state["model_kind"],
                             state["config"]["architecture"],
@@ -555,7 +596,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                             anyhow::bail!("resume checkpoint is not a YOLOX-S model");
                         };
                         ensure!(
-                            loaded.activation() == yolox_act,
+                            loaded.activation() == yolox_act && loaded.is_ui_v2() == ui_v2,
                             "resume activation mismatch: checkpoint weights use {}, requested {}",
                             loaded.activation().as_str(),
                             yolox_act.as_str()
@@ -600,7 +641,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                                 anyhow::bail!("partial batch checkpoint is not a YOLOX-S model");
                             };
                             ensure!(
-                                loaded.activation() == yolox_act,
+                                loaded.activation() == yolox_act && loaded.is_ui_v2() == ui_v2,
                                 "resume activation mismatch in partial batch checkpoint"
                             );
                         }
@@ -721,7 +762,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 };
                 let boundary = end % accumulation == 0 || end == exposures;
                 let (batch, norm) = with_autorelease_pool(|| -> Result<_> {
-                    let samples = if concurrent_batch || micro_batch.is_some() {
+                    let samples = if ui_v2 || concurrent_batch || micro_batch.is_some() {
                         let DetectorTrainer::YoloxS(detector) = &model else {
                             anyhow::bail!("concurrent batch requires YOLOX-S")
                         };
