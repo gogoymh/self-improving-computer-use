@@ -1,0 +1,13 @@
+{
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "machine": "arm64",
+    "memory_bytes": 38654705664,
+    "os": "macOS 26.7.3"
+  },
+  "labels_read": false,
+  "predictions": "reports/integrated-v1/predictions.jsonl",
+  "predictions_sha256": "aa3d6d2dfa452fb260c0f4354dd93b66c5603560a33ac4babada82f4813a7a6d",
+  "rows": 192,
+  "sealed_at": "2026-12-21T05:08:18Z"
+}

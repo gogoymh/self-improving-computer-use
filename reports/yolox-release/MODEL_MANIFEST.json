@@ -5,7 +5,7 @@
     "LICENSE": 8645,
     "NOTICE": 489,
     "PROVENANCE.json": 3646,
-    "README.md": 4848,
+    "README.md": 13019,
     "model.safetensors": 32332540
   },
   "files_sha256": {
@@ -13,7 +13,7 @@
     "LICENSE": "3dce89ab581a58c104cf7daa77249109e5aab642d966ca281ed8ba26b20dfe27",
     "NOTICE": "72208ae00d0a8b302c8e7de04338ab1751eb71446827a8e47a4abb29f633f69f",
     "PROVENANCE.json": "fe681b768a029ffb310437ca4b252e2fadf3332e685e2aaf9f339f5cf9f57ae0",
-    "README.md": "15f7013a43740c5db7f74a33a8c2df6a2d53ae6daf67734495c1910d61df3f0b",
+    "README.md": "625ab4b01b1b344ef54e52e81b0dc67227b314f3d83550ee442d4111c5072284",
     "model.safetensors": "c275679ab847da95141e4e050ee563dc94ad1319f43871edbafa55027e659d4d"
   },
   "license": "apache-2.0",

@@ -1,0 +1,23 @@
+{
+  "preconquer/computer-use-2b-v1": {
+    "commit": "ec2908bf8c1f34846de31b7c6bac8220787a41f0",
+    "files": [
+      "README.md",
+      "MODEL_MANIFEST.json"
+    ],
+    "previous_commit": "3c5cd97283a11c688ee1ae84febe0980ee1d39ec"
+  },
+  "preconquer/screen-bbox-v1": {
+    "commit": "5f00b8f39aa4f88b53a84cb710cc411eb48f75e6",
+    "files": [
+      "README.md",
+      "MODEL_MANIFEST.json"
+    ],
+    "previous_commit": "ea43ac57ff3e6967b088907772cb0b39201cacd0"
+  },
+  "verified_by": [
+    "python3 scripts/check_hf_sync.py --require-network",
+    "python3 scripts/check_bbox_release.py hub --require-network",
+    "python3 scripts/check_integrated_eval.py report"
+  ]
+}

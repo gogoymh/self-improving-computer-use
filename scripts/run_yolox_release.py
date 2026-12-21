@@ -6,7 +6,9 @@ Stages (run from the repository root, in order):
   final    one sealed run of the selected checkpoint on extension and holdout
   report   write reports/yolox-release/{protocol,training,benchmark}.json
   package  build data/cache/screen-bbox-v1-release/ and mirror its metadata
+  refresh_card  regenerate README.md only (adds reports/integrated-v1/card.md) and its manifest entry
   upload   replace every file of preconquer/screen-bbox-v1 in one Hub commit
+  upload_card   upload README.md and MODEL_MANIFEST.json only, then refresh hub.json
 
 The detector sees screenshots only: no 2B model, selector, instruction, OCR or DOM
 hint enters training, prediction, scoring or checkpoint selection.
@@ -550,8 +552,13 @@ def card(benchmark, provenance):
         b = base["development"]["types"].get(t, {}).get("recall48")
         lines.append(f"| {t} | {v['n']} | {pct(b) if b is not None else '–'} | {pct(v['recall48'])} |")
     t = provenance["training"]
+    lines.append("")
+    integrated = Path("reports/integrated-v1/card.md")
+    if integrated.is_file():
+        # Experiment 3 and the two single-model experiments, shared byte for byte with README.md and the
+        # computer-use-2b-v1 card (scripts/render_integrated_eval.py).
+        lines += [integrated.read_text()[:-1], ""]
     lines += [
-        "",
         "## Model",
         "",
         "- Architecture: YOLOX-S (`yolox_s_ui_v2`), one objectness channel and four box channels "
@@ -691,7 +698,28 @@ def package():
         shutil.copyfile(RELEASE / name, PUBLIC / name)
 
 
-def upload():
+def refresh_card():
+    """Regenerate README.md from the packaged BENCHMARK.json and PROVENANCE.json and update only its
+    manifest entry; the weights and every other packaged file stay byte for byte."""
+    benchmark = load(RELEASE / "BENCHMARK.json")
+    provenance = load(RELEASE / "PROVENANCE.json")
+    (RELEASE / "README.md").write_text(card(benchmark, provenance))
+    manifest = load(RELEASE / "MODEL_MANIFEST.json")
+    manifest["files_sha256"]["README.md"] = digest(RELEASE / "README.md")
+    manifest["files_bytes"]["README.md"] = (RELEASE / "README.md").stat().st_size
+    (RELEASE / "MODEL_MANIFEST.json").write_text(encode(manifest))
+    for name in ("MODEL_MANIFEST.json", "README.md"):
+        shutil.copyfile(RELEASE / name, PUBLIC / name)
+    print(f"README.md {manifest['files_bytes']['README.md']} bytes, sha256 {manifest['files_sha256']['README.md']}")
+
+
+def upload_card():
+    """Upload README.md and MODEL_MANIFEST.json in one Hub commit and refresh the hub.json receipt."""
+    upload(names=("README.md", "MODEL_MANIFEST.json"),
+           message="Report screen-bbox-v1 alone and with computer-use-2b-v1")
+
+
+def upload(names=None, message="Replace screen-bbox-v1 with the trained yolox_s_ui_v2 detector"):
     from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
 
     manifest = load(RELEASE / "MODEL_MANIFEST.json")
@@ -699,13 +727,9 @@ def upload():
     api = HfApi(token=os.environ["HF_TOKEN"])
     before = api.model_info(REPO_ID).sha
     remote = set(api.list_repo_files(REPO_ID))
-    ops = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(RELEASE / n)) for n in local]
+    ops = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(RELEASE / n)) for n in (names or local)]
     ops += [CommitOperationDelete(path_in_repo=n) for n in sorted(remote - set(local) - {".gitattributes"})]
-    commit = api.create_commit(
-        repo_id=REPO_ID,
-        operations=ops,
-        commit_message="Replace screen-bbox-v1 with the trained yolox_s_ui_v2 detector",
-    )
+    commit = api.create_commit(repo_id=REPO_ID, operations=ops, commit_message=message)
     info = api.model_info(REPO_ID, files_metadata=True)
     receipt = dict(
         repo_id=REPO_ID,
@@ -725,6 +749,7 @@ def upload():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", choices=["lock", "train", "final", "report", "package", "upload"])
+    parser.add_argument("stage", choices=["lock", "train", "final", "report", "package", "refresh_card",
+                                          "upload", "upload_card"])
     stage = parser.parse_args().stage
     globals()[stage]()

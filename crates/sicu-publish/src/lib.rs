@@ -1144,6 +1144,10 @@ This derivative model modifies `vllm-sr/d3.1-nano` via the pure-Rust tuning engi
     {
         md.push_str(include_str!("../../../reports/wcd87/card-results.md"));
         md.push('\n');
+        // Detector alone, decision model alone (perfect candidates) and the two combined, rendered by
+        // scripts/render_integrated_eval.py and shared byte for byte with README.md and screen-bbox-v1.
+        md.push_str(include_str!("../../../reports/integrated-v1/card.md"));
+        md.push('\n');
     }
 
     md.push_str(&format!(
