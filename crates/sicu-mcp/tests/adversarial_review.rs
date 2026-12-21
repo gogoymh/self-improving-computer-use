@@ -21,7 +21,11 @@ fn masks_json_credential_fields() {
 
 #[test]
 fn masks_padded_basic_credentials() {
-    for input in ["Basic eDo=", "Authorization: Basic eDo=", "auth Basic YWI=, next"] {
+    for input in [
+        "Basic eDo=",
+        "Authorization: Basic eDo=",
+        "auth Basic YWI=, next",
+    ] {
         let masked = mask(input);
         for secret in ["eDo", "YWI"] {
             assert!(!masked.contains(secret), "{input:?} -> {masked:?}");
@@ -67,7 +71,10 @@ fn saves_lessons_from_overlapping_sessions() {
     second.remember(&b, "Switch to 2", &b_button);
     first.save(&state).unwrap();
     second.save(&state).unwrap();
-    assert!(remembers(&state, 1), "the first session's lesson was overwritten");
+    assert!(
+        remembers(&state, 1),
+        "the first session's lesson was overwritten"
+    );
     assert!(remembers(&state, 2));
 
     // A session that forgets a step removes only that step, not what others confirmed since.
@@ -80,7 +87,10 @@ fn saves_lessons_from_overlapping_sessions() {
     third.save(&state).unwrap();
     assert!(!remembers(&state, 1), "a forgotten step came back");
     assert!(remembers(&state, 2));
-    assert!(remembers(&state, 3), "the forgetting session dropped a newer lesson");
+    assert!(
+        remembers(&state, 3),
+        "the forgetting session dropped a newer lesson"
+    );
 }
 
 const CHILD_ENV: &str = "SICU_ADVERSARIAL_CHILD";

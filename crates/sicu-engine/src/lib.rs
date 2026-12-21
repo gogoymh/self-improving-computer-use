@@ -22,7 +22,7 @@ pub mod vision;
 
 pub use cache::CacheStats;
 pub use config::{AttentionMode, DecisionConfig, ModelConfig, TextConfig, VisionConfig};
-pub use fingerprint::{checkpoint_fingerprint, sha256_file};
+pub use fingerprint::{checkpoint_fingerprint, fingerprint_from_hashes, sha256_file};
 pub use image_prep::{preprocess_image, ImageProfile, PreparedImage};
 pub use model::muon::MuonConfig;
 pub use model::optim::{Optimizer, OptimizerConfig, OptimizerKind};

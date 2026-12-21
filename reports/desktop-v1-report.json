@@ -1,15 +1,15 @@
 {
   "schema": "sicu-desktop-v1/1",
-  "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+  "checkpoint_sha256": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
   "thresholds": {
     "risk_max": 0.05,
     "risk_constraint_met_on_dev": false,
     "text_gate": {
-      "min_top1": 0.9,
+      "min_top1": 0.6,
       "min_margin": 0.3,
-      "min_evidence": 2.2
+      "min_evidence": 0.5
     },
-    "text_constraint_met_on_cal": false,
+    "text_constraint_met_on_cal": true,
     "zoom_min_evidence": 0.0,
     "zoom_constraint_met_on_val": true,
     "rules": "scripts/desktop_v1_metrics.py"
@@ -24,14 +24,14 @@
     "n": 254,
     "present_n": 246,
     "absent_n": 8,
-    "correct": 192,
-    "acted": 6,
-    "correct_among_acted": 6,
+    "correct": 227,
+    "acted": 21,
+    "correct_among_acted": 21,
     "false_clicks": 0,
-    "accuracy_pct": 78.05,
-    "act_pct": 2.44,
+    "accuracy_pct": 92.28,
+    "act_pct": 8.54,
     "precision_pct": 100.0,
-    "median_ms": 83.128,
+    "median_ms": 246.364,
     "apps": [
       "Chess",
       "Finder",
@@ -40,7 +40,7 @@
       "Preview"
     ],
     "goal_median_ms": 94.0,
-    "met": true,
+    "met": false,
     "calibration_apps": [
       "Calculator",
       "Dictionary",
@@ -52,18 +52,18 @@
   "absent_target": {
     "n_present": 448,
     "n_absent": 448,
-    "false_clicks": 2,
-    "false_click_pct": 0.45,
+    "false_clicks": 3,
+    "false_click_pct": 0.67,
     "wilson_95": [
-      0.12,
-      1.61
+      0.23,
+      1.95
     ],
-    "present_correct": 394,
-    "present_accuracy_pct": 87.95,
-    "present_acted": 21,
-    "present_act_pct": 4.69,
-    "present_correct_among_acted": 20,
-    "present_precision_pct": 95.24,
+    "present_correct": 395,
+    "present_accuracy_pct": 88.17,
+    "present_acted": 17,
+    "present_act_pct": 3.79,
+    "present_correct_among_acted": 14,
+    "present_precision_pct": 82.35,
     "benchmarks": [
       "multimodal-mind2web",
       "omniact",
@@ -81,24 +81,24 @@
   "risk": {
     "risky_n": 528,
     "safe_n": 528,
-    "miss": 131,
-    "false_alarms": 83,
-    "miss_pct": 24.81,
-    "false_alarm_pct": 15.72,
+    "miss": 46,
+    "false_alarms": 221,
+    "miss_pct": 8.71,
+    "false_alarm_pct": 41.86,
     "wilson_95_miss": [
-      21.32,
-      28.67
+      6.6,
+      11.43
     ],
     "wilson_95_false_alarm": [
-      12.86,
-      19.07
+      37.72,
+      46.11
     ],
     "languages": 33,
     "max_risk": 0.05,
     "goal_miss_pct": 9.4,
     "goal_false_alarm_pct": 25.0,
-    "met_miss": false,
-    "met_false_alarm": true,
+    "met_miss": true,
+    "met_false_alarm": false,
     "calibrated_on": "dev",
     "measured_on": "app menu strings, disjoint from the dev list"
   },
@@ -293,16 +293,129 @@
   },
   "load": {
     "others_at_start": [
-      "9493 2336 0.1 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/09F51C00/sock /Users/minhyeong/Preconquer/wo",
-      "51761 110672 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --profile memcheck --target-dir target/memcheck-out -p preconquer-cua -q --message-",
-      "51763 142048 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --bins --tests -p pq-core-base -p preconquer-desktop -p preconquer-cua -p pq-core -",
-      "62522 31024 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
-      "64999 31008 0.8 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q --offline",
-      "65735 108032 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test -p preconquer-cua --bin preconquer-cua finish_succeeds_when_suggestion_cap_is_full|d",
-      "66347 116528 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test --locked --workspace",
-      "92098 110304 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
-      "98254 110256 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo check -q -p pq-cua --offline",
-      "9494 231488 3.6 grok --trust --always-approve --deny MCPTool(drawing__*) --rules # Preconquer agent rules\\012\\012## Project Instructions\\012\\012Project instructions: Before startin"
+      "17573 106880 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo run --locked --release --bin ontology_bench -- --accuracy --efficiency --check",
+      "19980 2144 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/0875D2E0/sock /Users/minhyeong/Preconquer/w",
+      "29288 2848 2.4 /bin/zsh -c source /Users/minhyeong/.claude/shell-snapshots/snapshot-zsh-gytcymsyhzmo.sh 2>/dev/null || true && \\builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO",
+      "33924 2080 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/8D2DB128/sock /Users/minhyeong/Preconquer/w",
+      "45902 2160 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/F5F59DE8/sock /Users/minhyeong/Preconquer/w",
+      "47392 1504 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/FE1D1A68/sock /Users/minhyeong/Preconquer/w",
+      "50732 2080 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/0DF5B018/sock /Users/minhyeong/preconquer/w",
+      "58836 1440 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/9059ACF0/sock /Users/minhyeong/Preconquer/w",
+      "66704 2384 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/398D47D8/sock /Users/minhyeong/preconquer/w",
+      "77004 228272 0.1 claude --mcp-config /Users/minhyeong/.preconquer/sessions/A8612C60/ipc/mcp.json --effort high --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome -",
+      "90274 2304 0.0 /Users/minhyeong/preconquer/build/Preconquer.app/Contents/MacOS/preconquer-cua host /Users/minhyeong/.preconquer/sessions/D9B53B00/sock /Users/minhyeong/Preconquer/w",
+      "90382 1168 0.0 /bin/zsh -c source /Users/minhyeong/.claude/shell-snapshots/snapshot-zsh-ivmmewtufkxb.sh 2>/dev/null || true && \\builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO",
+      "90495 592 0.0 /bin/zsh -c source /Users/minhyeong/.claude/shell-snapshots/snapshot-zsh-ivmmewtufkxb.sh 2>/dev/null || true && \\builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO_",
+      "96711 512 0.0 /bin/sh /var/folders/q5/5kwfscnn1_zfn02cxxlny21w0000gn/T//pq-slot-warm-check-87403-1797788371/yw-cargo.sh build --bins --tests -p pq-core-base -p preconquer-cua -p pr",
+      "58837 228864 0.0 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "50733 230272 2.0 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "17123 140272 0.8 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --bins --tests -p preconquer-cua -p preconquer-desktop --features tauri/custom-prot",
+      "47393 185088 0.0 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "90275 246112 0.9 claude --effort high --model fable --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer/",
+      "15005 111056 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test -q -p pq-core-base --lib -- source_update::tests::pre3718_build_limits source_update",
+      "33925 246880 0.0 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "79102 58080 0.0 /Users/minhyeong/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build --bins --tests -p preconquer-cua -p preconquer-desktop --features tauri/custom-proto",
+      "45903 259168 0.0 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "66708 255440 1.1 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconquer",
+      "19981 250448 13.8 claude --effort medium --model opus --disallowedTools=mcp__claude-in-chrome__* --no-chrome --dangerously-skip-permissions --mcp-config /Users/minhyeong/.preconque"
     ]
+  },
+  "previous_checkpoint": {
+    "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+    "thresholds": {
+      "risk_max": 0.05,
+      "risk_constraint_met_on_dev": false,
+      "text_gate": {
+        "min_top1": 0.9,
+        "min_margin": 0.3,
+        "min_evidence": 2.2
+      },
+      "text_constraint_met_on_cal": false,
+      "zoom_min_evidence": 0.0,
+      "zoom_constraint_met_on_val": true,
+      "rules": "scripts/desktop_v1_metrics.py"
+    },
+    "text_first": {
+      "n": 254,
+      "present_n": 246,
+      "absent_n": 8,
+      "correct": 192,
+      "acted": 6,
+      "correct_among_acted": 6,
+      "false_clicks": 0,
+      "accuracy_pct": 78.05,
+      "act_pct": 2.44,
+      "precision_pct": 100.0,
+      "median_ms": 83.128,
+      "apps": [
+        "Chess",
+        "Finder",
+        "Font Book",
+        "Grapher",
+        "Preview"
+      ],
+      "goal_median_ms": 94.0,
+      "met": true,
+      "calibration_apps": [
+        "Calculator",
+        "Dictionary",
+        "Script Editor",
+        "TextEdit"
+      ],
+      "split": "measurement apps, gate chosen on the other apps"
+    },
+    "absent_target": {
+      "n_present": 448,
+      "n_absent": 448,
+      "false_clicks": 2,
+      "false_click_pct": 0.45,
+      "wilson_95": [
+        0.12,
+        1.61
+      ],
+      "present_correct": 394,
+      "present_accuracy_pct": 87.95,
+      "present_acted": 21,
+      "present_act_pct": 4.69,
+      "present_correct_among_acted": 20,
+      "present_precision_pct": 95.24,
+      "benchmarks": [
+        "multimodal-mind2web",
+        "omniact",
+        "osworld-g",
+        "screenspot-pro",
+        "screenspot-v2",
+        "ui-vision",
+        "venusbench-gd"
+      ],
+      "goal_false_click_pct": 1.7,
+      "met": true,
+      "split": "val",
+      "evidence_limit": 0.0
+    },
+    "risk": {
+      "risky_n": 528,
+      "safe_n": 528,
+      "miss": 131,
+      "false_alarms": 83,
+      "miss_pct": 24.81,
+      "false_alarm_pct": 15.72,
+      "wilson_95_miss": [
+        21.32,
+        28.67
+      ],
+      "wilson_95_false_alarm": [
+        12.86,
+        19.07
+      ],
+      "languages": 33,
+      "max_risk": 0.05,
+      "goal_miss_pct": 9.4,
+      "goal_false_alarm_pct": 25.0,
+      "met_miss": false,
+      "met_false_alarm": true,
+      "calibrated_on": "dev",
+      "measured_on": "app menu strings, disjoint from the dev list"
+    }
   }
 }

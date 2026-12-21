@@ -131,7 +131,12 @@ impl Experience {
                 }
             }
         }
-        state.replace(FILE, &serde_json::to_vec(&Book { lessons: lessons.clone() })?)?;
+        state.replace(
+            FILE,
+            &serde_json::to_vec(&Book {
+                lessons: lessons.clone(),
+            })?,
+        )?;
         tracing::info!(
             changes = ours,
             lessons = lessons.len(),

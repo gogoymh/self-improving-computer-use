@@ -36,17 +36,36 @@ pub fn sha256_file(path: &Path) -> Result<String> {
 /// decision. Two checkpoints that differ in a single weight, or only in the readout or the
 /// temperature, get different fingerprints.
 pub fn checkpoint_fingerprint(dir: &Path) -> Result<String> {
-    let mut lines = String::new();
+    let mut hashes = Vec::new();
     for name in FINGERPRINT_FILES {
         let path = dir.join(name);
         if path.is_file() {
-            lines.push_str(&format!("{}  {name}\n", sha256_file(&path)?));
+            hashes.push((*name, sha256_file(&path)?));
         }
     }
     anyhow::ensure!(
-        !lines.is_empty(),
+        !hashes.is_empty(),
         "no checkpoint files found in {}",
         dir.display()
     );
+    fingerprint_from_hashes(|name| {
+        hashes
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, h)| h.clone())
+    })
+}
+
+/// The same fingerprint from recorded file hashes (a `MODEL_MANIFEST.json`), without the
+/// weights. `hash_of` returns the SHA-256 of a file name, or `None` when the checkpoint has no
+/// such file.
+pub fn fingerprint_from_hashes(hash_of: impl Fn(&str) -> Option<String>) -> Result<String> {
+    let mut lines = String::new();
+    for name in FINGERPRINT_FILES {
+        if let Some(hash) = hash_of(name) {
+            lines.push_str(&format!("{hash}  {name}\n"));
+        }
+    }
+    anyhow::ensure!(!lines.is_empty(), "no checkpoint file hashes given");
     Ok(hex::encode(Sha256::digest(lines.as_bytes())))
 }
