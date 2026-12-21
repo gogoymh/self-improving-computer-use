@@ -267,7 +267,8 @@ def report_readme(report, card):
         "Files: [lock.json](lock.json) (split, checkpoints, binary, leakage audit, pinned before inference), "
         "[predictions.jsonl](predictions.jsonl) (sealed per-screen predictions, no image paths), "
         "[seal.json](seal.json) (prediction hash written before any label was read), "
-        "[report.json](report.json) (scores), [card.md](card.md) (the section shared by README.md and both model cards).",
+        "[report.json](report.json) (scores), [card.md](card.md) (the section shared by README.md and both model cards), "
+        "[hub.json](hub.json) (the Hugging Face commits that carry it).",
         "",
         "## Checkpoints",
         "",
