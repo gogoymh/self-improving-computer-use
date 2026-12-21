@@ -63,7 +63,7 @@ type Candidate = (f32, Rect);
 
 impl YoloxS {
     pub fn detect(&self, image: &DynamicImage, budget: usize) -> Result<Vec<Detection>> {
-        self.detect_with_tiles(image, budget, self.ui_v2)
+        self.detect_with_tiles(image, budget, false)
     }
 
     pub fn detect_with_tiles(

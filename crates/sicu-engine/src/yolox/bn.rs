@@ -4,6 +4,7 @@ use candle_core::{CpuStorage, CustomOp3, Layout, Result, Shape, Tensor};
 pub(super) struct BatchNorm {
     pub mean: Tensor,
     pub inv: Tensor,
+    pub per_sample: bool,
 }
 
 impl CustomOp3 for BatchNorm {
@@ -22,6 +23,7 @@ impl CustomOp3 for BatchNorm {
     ) -> Result<(CpuStorage, Shape)> {
         let mean = self.mean.flatten_all()?.to_vec1::<f32>()?;
         let inv = self.inv.flatten_all()?.to_vec1::<f32>()?;
+        let stat_planes = mean.len();
         let x = &x.as_slice::<f32>()?[l.start_offset()..][..l.shape().elem_count()];
         let w = &w.as_slice::<f32>()?[lw.start_offset()..];
         let b = &b.as_slice::<f32>()?[lb.start_offset()..];
@@ -29,7 +31,8 @@ impl CustomOp3 for BatchNorm {
         let mut out = Vec::with_capacity(x.len());
         for (plane, values) in x.chunks_exact(h * width).enumerate() {
             let k = plane % c;
-            out.extend(values.iter().map(|v| (v - mean[k]) * inv[k] * w[k] + b[k]));
+            let s = plane % stat_planes;
+            out.extend(values.iter().map(|v| (v - mean[s]) * inv[s] * w[k] + b[k]));
         }
         Ok((CpuStorage::F32(out), l.shape().clone()))
     }
@@ -93,6 +96,7 @@ impl CustomOp3 for BatchNorm {
         enc.set_output_buffer(5, Some(&out), 0);
         enc.set_bytes(6, &(c as u32));
         enc.set_bytes(7, &((h * width) as u32));
+        enc.set_bytes(8, &(self.mean.elem_count() as u32));
         let size = |width| MTLSize {
             width,
             height: 1,
@@ -119,19 +123,35 @@ impl CustomOp3 for BatchNorm {
         _: &Tensor,
         g: &Tensor,
     ) -> Result<(Option<Tensor>, Option<Tensor>, Option<Tensor>)> {
-        let axes = (0, 2, 3);
         let normalized = x.broadcast_sub(&self.mean)?.broadcast_mul(&self.inv)?;
-        let dw = (g * &normalized)?.sum_keepdim(axes)?;
-        let db = g.sum_keepdim(axes)?;
-        let count = (x.elem_count() / x.dim(1)?) as f64;
-        let centered = g.broadcast_sub(&(&db / count)?)?;
-        let dx = (centered - normalized.broadcast_mul(&(&dw / count)?)?)?
-            .broadcast_mul(&(&self.inv * w.reshape((1, (), 1, 1))?)?)?;
-        Ok((
-            Some(dx),
-            Some(dw.reshape(w.shape())?),
-            Some(db.reshape(b.shape())?),
-        ))
+        if self.per_sample {
+            let dw_plane = (g * &normalized)?.sum_keepdim((2, 3))?;
+            let db_plane = g.sum_keepdim((2, 3))?;
+            let count = (x.dim(2)? * x.dim(3)?) as f64;
+            let centered = g.broadcast_sub(&(&db_plane / count)?)?;
+            let dx = (centered - normalized.broadcast_mul(&(&dw_plane / count)?)?)?
+                .broadcast_mul(&self.inv.broadcast_mul(&w.reshape((1, (), 1, 1))?)?)?;
+            let dw = dw_plane.sum_keepdim(0)?;
+            let db = db_plane.sum_keepdim(0)?;
+            Ok((
+                Some(dx),
+                Some(dw.reshape(w.shape())?),
+                Some(db.reshape(b.shape())?),
+            ))
+        } else {
+            let axes = (0, 2, 3);
+            let dw = (g * &normalized)?.sum_keepdim(axes)?;
+            let db = g.sum_keepdim(axes)?;
+            let count = (x.elem_count() / x.dim(1)?) as f64;
+            let centered = g.broadcast_sub(&(&db / count)?)?;
+            let dx = (centered - normalized.broadcast_mul(&(&dw / count)?)?)?
+                .broadcast_mul(&(&self.inv * w.reshape((1, (), 1, 1))?)?)?;
+            Ok((
+                Some(dx),
+                Some(dw.reshape(w.shape())?),
+                Some(db.reshape(b.shape())?),
+            ))
+        }
     }
 }
 
@@ -149,58 +169,73 @@ mod tests {
             (2, 2, 1, 2),
             &device,
         )?;
-        let run = |data: &[f32], weights: &[f32], bias: &[f32], fused: bool| -> Result<_> {
-            let x = Var::from_slice(data, (2, 2, 1, 2), &device)?;
-            let w = Var::from_slice(weights, 2, &device)?;
-            let b = Var::from_slice(bias, 2, &device)?;
-            let mean = x.mean_keepdim((0, 2, 3))?;
-            let centered = x.broadcast_sub(&mean)?;
-            let inv = (centered.sqr()?.mean_keepdim((0, 2, 3))? + 0.001)?
-                .sqrt()?
-                .recip()?;
-            let y = if fused {
-                x.apply_op3(
-                    &w,
-                    &b,
-                    BatchNorm {
-                        mean: mean.detach(),
-                        inv: inv.detach(),
-                    },
-                )?
-            } else {
-                centered
-                    .broadcast_mul(&inv)?
-                    .broadcast_mul(&w.reshape((1, 2, 1, 1))?)?
-                    .broadcast_add(&b.reshape((1, 2, 1, 1))?)?
-            };
-            let loss = (&y * &upstream)?.sum_all()?;
-            Ok((y, loss, [x, w, b]))
-        };
-        let (y, loss, vars) = run(&data, &weights, &bias, true)?;
-        let (reference, rloss, rvars) = run(&data, &weights, &bias, false)?;
-        let max_diff =
-            |a: &Tensor, b: &Tensor| (a - b)?.abs()?.flatten_all()?.max(0)?.to_scalar::<f32>();
-        assert!(max_diff(&y, &reference)? < 1e-5);
-        let grads = loss.backward()?;
-        let rgrads = rloss.backward()?;
-        for j in 0..3 {
-            let grad = grads.get(&vars[j]).unwrap();
-            assert!(max_diff(grad, rgrads.get(&rvars[j]).unwrap())? < 1e-5);
-            for (i, g) in grad
-                .flatten_all()?
-                .to_vec1::<f32>()?
-                .into_iter()
-                .enumerate()
-            {
-                let eval = |delta| {
-                    let mut args = [data.clone(), weights.clone(), bias.clone()];
-                    args[j][i] += delta;
-                    run(&args[0], &args[1], &args[2], false)?
-                        .1
-                        .to_scalar::<f32>()
+        let run =
+            |data: &[f32], weights: &[f32], bias: &[f32], fused: bool, per_sample: bool| -> Result<_> {
+                let x = Var::from_slice(data, (2, 2, 1, 2), &device)?;
+                let w = Var::from_slice(weights, 2, &device)?;
+                let b = Var::from_slice(bias, 2, &device)?;
+                let mean = if per_sample {
+                    x.mean_keepdim((2, 3))?
+                } else {
+                    x.mean_keepdim((0, 2, 3))?
                 };
-                let numerical = (eval(0.002)? - eval(-0.002)?) / 0.004;
-                assert!((g - numerical).abs() < 3e-4, "{j}:{i} {g} vs {numerical}");
+                let centered = x.broadcast_sub(&mean)?;
+                let var = if per_sample {
+                    centered.sqr()?.mean_keepdim((2, 3))?
+                } else {
+                    centered.sqr()?.mean_keepdim((0, 2, 3))?
+                };
+                let inv = (var + 0.001)?.sqrt()?.recip()?;
+                let y = if fused {
+                    x.apply_op3(
+                        &w,
+                        &b,
+                        BatchNorm {
+                            mean: mean.detach(),
+                            inv: inv.detach(),
+                            per_sample,
+                        },
+                    )?
+                } else {
+                    centered
+                        .broadcast_mul(&inv)?
+                        .broadcast_mul(&w.reshape((1, 2, 1, 1))?)?
+                        .broadcast_add(&b.reshape((1, 2, 1, 1))?)?
+                };
+                let loss = (&y * &upstream)?.sum_all()?;
+                Ok((y, loss, [x, w, b]))
+            };
+        for per_sample in [false, true] {
+            let (y, loss, vars) = run(&data, &weights, &bias, true, per_sample)?;
+            let (reference, rloss, rvars) = run(&data, &weights, &bias, false, per_sample)?;
+            let max_diff = |a: &Tensor, b: &Tensor| {
+                (a - b)?.abs()?.flatten_all()?.max(0)?.to_scalar::<f32>()
+            };
+            assert!(max_diff(&y, &reference)? < 1e-5);
+            let grads = loss.backward()?;
+            let rgrads = rloss.backward()?;
+            for j in 0..3 {
+                let grad = grads.get(&vars[j]).unwrap();
+                assert!(max_diff(grad, rgrads.get(&rvars[j]).unwrap())? < 1e-5);
+                for (i, g) in grad
+                    .flatten_all()?
+                    .to_vec1::<f32>()?
+                    .into_iter()
+                    .enumerate()
+                {
+                    let eval = |delta| {
+                        let mut args = [data.clone(), weights.clone(), bias.clone()];
+                        args[j][i] += delta;
+                        run(&args[0], &args[1], &args[2], false, per_sample)?
+                            .1
+                            .to_scalar::<f32>()
+                    };
+                    let numerical = (eval(0.002)? - eval(-0.002)?) / 0.004;
+                    assert!(
+                        (g - numerical).abs() < 3e-4,
+                        "per_sample={per_sample} {j}:{i} {g} vs {numerical}"
+                    );
+                }
             }
         }
         Ok(())

@@ -71,6 +71,29 @@ fn giou_loss(pred: &Tensor, grid: &Tensor, target: &Tensor) -> Result<Tensor> {
     Ok(((iou.affine(-1., 1.)? + ((&enclosing - union)? / enclosing)?)?).mean_all()?)
 }
 
+/// Weight of the objectness negative on screen area no annotation covers.
+const UNLABELED_WEIGHT: f64 = 0.1;
+
+/// YOLOX's auxiliary L1 on raw outputs: center offsets and log size per stride.
+/// Unlike GIoU through the clamped `exp`, its gradient never vanishes, so a cell
+/// whose size output saturated beyond ±8 is still pulled back toward its label.
+fn raw_l1_loss(pred: &Tensor, grid: &Tensor, target: &Tensor) -> Result<Tensor> {
+    let col = |t: &Tensor, i| t.narrow(1, i, 1);
+    let stride = col(grid, 2)?;
+    let (x1, y1, x2, y2) = (
+        col(target, 0)?,
+        col(target, 1)?,
+        col(target, 2)?,
+        col(target, 3)?,
+    );
+    let tx = ((((&x1 + &x2)? * 0.5)? / &stride)? - col(grid, 0)?)?;
+    let ty = ((((&y1 + &y2)? * 0.5)? / &stride)? - col(grid, 1)?)?;
+    let tw = ((&x2 - &x1)?.maximum(1e-3)? / &stride)?.log()?;
+    let th = ((&y2 - &y1)?.maximum(1e-3)? / &stride)?.log()?;
+    let raw = Tensor::cat(&[tx, ty, tw, th], 1)?.detach();
+    Ok((pred.narrow(1, 0, 4)? - raw)?.abs()?.sum(1)?.mean_all()?)
+}
+
 // Assign a distinct primary to each label where the candidate graph permits it.
 fn assign(
     label: usize,
@@ -202,6 +225,8 @@ pub(super) fn loss(
     let mut targets = Vec::new();
     let mut grid = Vec::new();
     let mut neg = Vec::new();
+    let mut soft = Vec::new();
+    let mut unlabeled = Vec::new();
     for (i, &cell) in cells.iter().enumerate() {
         if let Some(label) = owners[i] {
             pos.push(i as u32);
@@ -227,21 +252,18 @@ pub(super) fn loss(
             neg.push((1, i));
             continue;
         }
-        // Both the anchor and the prediction center must lie on the same reviewed
-        // object. Require meaningful overlap with that object and reject matches
-        // to every label. An arbitrary cell in a partial screen is never eligible.
-        let (px, py) = ((pred[0] + pred[2]) / 2., (pred[1] + pred[3]) / 2.);
-        if data[i][4] >= -5.3
-            && inside_gt
-            && gt.iter().any(|&b| {
-                contains(b, x, y)
-                    && contains(b, px, py)
-                    && intersection(pred, b) >= 0.1 * area(pred)
-                    && iou(pred, b) >= 0.01
-            })
-            && gt.iter().all(|&b| iou(pred, b) < 0.25)
-        {
-            neg.push((2, i));
+        // Partial annotations: a non-primary cell on a reviewed object learns how good its
+        // own box is (soft IoU target) instead of being pushed to zero, which ranked every
+        // well-placed duplicate below arbitrary cells. Elsewhere unlabeled screen area is a
+        // weak negative, so blank regions rank below the objects the labels resemble.
+        let quality = gt
+            .iter()
+            .filter(|&&b| contains(b, x, y))
+            .map(|&b| iou(pred, b))
+            .fold(None, |a: Option<f32>, v| Some(a.map_or(v, |a| a.max(v))));
+        match quality {
+            Some(q) => soft.push((i as u32, q)),
+            None => unlabeled.push(i as u32),
         }
     }
     neg.sort_unstable_by(|&(ap, a), &(bp, b)| {
@@ -250,12 +272,13 @@ pub(super) fn loss(
             .then(a.cmp(&b))
     });
     neg.truncate(pos.len().saturating_mul(3).max(16));
-    if pos.is_empty() && neg.is_empty() {
+    if pos.is_empty() && neg.is_empty() && soft.is_empty() {
         return Ok(None);
     }
     let device = out.device();
     let mut cls = Tensor::zeros((), DType::F32, device)?;
     let mut reg = cls.clone();
+    let mut l1 = cls.clone();
     let select = |ids: Vec<u32>| -> Result<Tensor> {
         let n = ids.len();
         Ok(out.index_select(&Tensor::from_vec(ids, n, device)?, 0)?)
@@ -263,24 +286,35 @@ pub(super) fn loss(
     let positives = pos.len();
     if positives > 0 {
         let pred = select(pos)?;
-        reg = giou_loss(
-            &pred,
-            &Tensor::from_vec(grid, (positives, 3), device)?,
-            &Tensor::from_vec(targets, (positives, 4), device)?,
-        )?;
+        let grid = Tensor::from_vec(grid, (positives, 3), device)?;
+        let targets = Tensor::from_vec(targets, (positives, 4), device)?;
+        reg = giou_loss(&pred, &grid, &targets)?;
+        l1 = raw_l1_loss(&pred, &grid, &targets)?;
         cls = softplus(&pred.narrow(1, 4, 1)?.neg()?)?.mean_all()?;
     }
     if !neg.is_empty() {
         let bg = select(neg.iter().map(|&(_, i)| i as u32).collect())?.narrow(1, 4, 1)?;
         cls = (cls + softplus(&bg)?.mean_all()?)?;
     }
+    let background = neg.len() + unlabeled.len();
+    if !soft.is_empty() {
+        let n = soft.len();
+        let (ids, quality): (Vec<u32>, Vec<f32>) = soft.into_iter().unzip();
+        let score = select(ids)?.narrow(1, 4, 1)?;
+        let target = Tensor::from_vec(quality, (n, 1), device)?;
+        cls = (cls + (softplus(&score)? - (score * target)?)?.mean_all()?)?;
+    }
+    if !unlabeled.is_empty() {
+        let score = select(unlabeled)?.narrow(1, 4, 1)?;
+        cls = (cls + (softplus(&score)?.mean_all()? * UNLABELED_WEIGHT)?)?;
+    }
     used_labels.sort_unstable();
     Ok(Some(ScreenLoss {
         classification: cls.to_scalar()?,
         regression: reg.to_scalar()?,
-        total: (cls + (reg * 5.)?)?,
+        total: ((cls + (reg * 5.)?)? + l1)?,
         positives,
-        background: neg.len(),
+        background,
         label_indices: used_labels,
         label_outcomes: vec![],
     }))
@@ -328,6 +362,26 @@ mod tests {
     }
 
     #[test]
+    fn raw_l1_keeps_gradient_where_clamped_giou_saturates() -> Result<()> {
+        let dev = &Device::Cpu;
+        let grid = Tensor::new(&[[2f32, 3., 8.]], dev)?;
+        // Center (20, 28) on stride 8 is offset (0.5, 0.5); a 16 x 8 box is log 2, log 1.
+        let target = Tensor::new(&[[12f32, 24., 28., 32.]], dev)?;
+        let exact = Var::new(&[[0.5f32, 0.5, 2f32.ln(), 0., 0.]], dev)?;
+        assert!(raw_l1_loss(&exact, &grid, &target)?.to_scalar::<f32>()?.abs() < 1e-6);
+        // Size outputs past the ±8 clamp: GIoU has no size gradient, L1 still does.
+        let saturated = Var::new(&[[0.5f32, 0.5, 12., 12., 0.]], dev)?;
+        let giou = giou_loss(&saturated, &grid, &target)?.backward()?;
+        let g = giou.get(&saturated).unwrap().to_vec2::<f32>()?[0].clone();
+        assert_eq!((g[2], g[3]), (0., 0.));
+        let l1 = raw_l1_loss(&saturated, &grid, &target)?;
+        assert!((l1.to_scalar::<f32>()? - (24. - 2f32.ln())).abs() < 1e-4);
+        let g = l1.backward()?.get(&saturated).unwrap().to_vec2::<f32>()?[0].clone();
+        assert_eq!((g[2], g[3]), (1., 1.));
+        Ok(())
+    }
+
+    #[test]
     fn matches_multiple_cells_and_limits_partial_background_to_gt_duplicates() -> Result<()> {
         let dev = &Device::Cpu;
         let cells: Vec<_> = (0..8)
@@ -351,13 +405,36 @@ mod tests {
             Ok(loss.total.backward()?.get(&out).unwrap().to_vec2()?)
         };
         let partial_grad = grad(partial)?;
-        assert_eq!(partial_grad[7][4], 0.);
+        // Unlabeled area is a weak negative; ignored area receives nothing.
+        let weak = partial_grad[7][4];
+        assert!(weak > 0. && weak < 1e-3, "{weak}");
         assert_eq!(partial_grad[56][4], 0.);
+        // Strong push-down only where a duplicate on a labeled object predicts a poor box.
         assert!(partial_grad
             .iter()
             .enumerate()
-            .filter(|(_, v)| v[4] > 0.)
+            .filter(|(_, v)| v[4] > 2. * weak)
             .all(|(i, _)| (1..5).contains(&(i % 8)) && (1..5).contains(&(i / 8))));
+        // A duplicate whose box matches the label is not pushed below its quality.
+        let good = Var::from_vec(
+            (0..64)
+                .flat_map(|i| {
+                    let (x, y) = ((i % 8) as f32, (i / 8) as f32);
+                    // Cell (3, 3) predicts exactly label 0: center 375, size 500 on 64 px.
+                    if (x, y) == (3., 3.) {
+                        [0.5, 0.5, 4f32.ln(), 4f32.ln(), 3.]
+                    } else {
+                        [0.5, 0.5, 0., 0., -2.]
+                    }
+                })
+                .collect(),
+            (64, 5),
+            dev,
+        )?;
+        let one = [[125., 125., 625., 625.]];
+        let soft = loss(&good, &cells, (64., 64.), &one, &[], &[], &[])?.unwrap();
+        let g = soft.total.backward()?.get(&good).unwrap().to_vec2::<f32>()?;
+        assert!(g[27][4] <= 0., "a perfect box must not be pushed down: {}", g[27][4]);
         let complete = loss(
             &out,
             &cells,

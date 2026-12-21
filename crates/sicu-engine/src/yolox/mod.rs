@@ -230,6 +230,26 @@ impl YoloxS {
         self.ui_v2
     }
 
+    pub const fn architecture(&self) -> &'static str {
+        if self.ui_v2 {
+            UI_V2_ARCHITECTURE
+        } else {
+            self.activation.architecture()
+        }
+    }
+
+    pub const fn model_kind(&self) -> &'static str {
+        if self.ui_v2 {
+            "yolox-s-ui-v2"
+        } else {
+            self.activation.model_kind()
+        }
+    }
+
+    pub(crate) fn device(&self) -> &Device {
+        &self.device
+    }
+
     pub fn into_ui_v2(mut self) -> Result<Self> {
         if !self.ui_v2 {
             self.graph = self.graph.without_class();
@@ -416,9 +436,8 @@ impl YoloxS {
     }
     fn inference_activation(&self, normalized: &Tensor) -> candle_core::Result<Tensor> {
         if self.ui_v2 {
-            // Bound outliers from running BN statistics before repeated squaring.
-            // Activation remains squared ReLU across the retained affine range.
-            self.activation.apply(&normalized.clamp(-8., 8.)?)
+            // Bound outliers in a single fused buffer before repeated squaring.
+            act::squared_relu_bounded(normalized)
         } else {
             self.activation.apply(normalized)
         }
@@ -427,6 +446,59 @@ impl YoloxS {
     fn norm(&self, x: Tensor, name: &str, train: bool) -> Result<Tensor> {
         let rm = self.var(name, "bn.running_mean")?;
         let rv = self.var(name, "bn.running_var")?;
+        if self.ui_v2 {
+            // Degree-2 Squared ReLU amplifies cross-image variance mismatch doubly-exponentially
+            // across depth (alpha^(2^L) -> 0 or Inf). Normalize each frame over its spatial plane
+            // (H, W) identically in training and inference so feature scale is invariant to image
+            // contrast and microbatch composition.
+            let stats = if train && x.device().is_cuda() {
+                x.clone()
+            } else {
+                x.detach()
+            };
+            let m = stats.mean_keepdim((2, 3))?;
+            let v = stats.broadcast_sub(&m)?.sqr()?.mean_keepdim((2, 3))?;
+            if train {
+                let spatial = (x.dim(2)? * x.dim(3)?) as f64;
+                let m_avg = m.mean(0)?.flatten_all()?.detach();
+                let v_avg = v.mean(0)?.flatten_all()?.detach();
+                rm.set(&((rm.as_tensor() * 0.97)? + (m_avg * 0.03)?)?)?;
+                rv.set(
+                    &((rv.as_tensor() * 0.97)?
+                        + (v_avg * (0.03 * spatial / (spatial - 1.).max(1.)))?)?,
+                )?;
+                if !x.device().is_cuda() {
+                    let op = bn::BatchNorm {
+                        mean: m,
+                        inv: (v + 0.001)?.sqrt()?.recip()?,
+                        per_sample: true,
+                    };
+                    let y = x.contiguous()?.apply_op3(
+                        self.var(name, "bn.weight")?,
+                        self.var(name, "bn.bias")?,
+                        op,
+                    )?;
+                    return Ok(act::squared_relu_bounded(&y.to_dtype(self.compute_dtype)?)?);
+                }
+            }
+            let affine = |key| -> Result<Tensor> {
+                let v = self.var(name, key)?.reshape((1, (), 1, 1))?;
+                Ok(if train { v } else { v.detach() })
+            };
+            let inv = (v + 0.001)?.sqrt()?.recip()?;
+            let normalized = x
+                .broadcast_sub(&m)?
+                .broadcast_mul(&inv)?
+                .broadcast_mul(&affine("bn.weight")?)?
+                .broadcast_add(&affine("bn.bias")?)?;
+            return if train {
+                Ok(act::squared_relu_bounded(
+                    &normalized.to_dtype(self.compute_dtype)?,
+                )?)
+            } else {
+                Ok(self.inference_activation(&normalized)?)
+            };
+        }
         let (mean, var) = if train {
             let stats = if x.device().is_cuda() {
                 x.clone()
@@ -449,6 +521,7 @@ impl YoloxS {
             let op = bn::BatchNorm {
                 mean,
                 inv: (var + 0.001)?.sqrt()?.recip()?,
+                per_sample: false,
             };
             let y = x.contiguous()?.apply_op3(
                 self.var(name, "bn.weight")?,
@@ -542,24 +615,33 @@ impl YoloxS {
         }
         Ok(self.graph.outputs.map(|i| nodes[i].clone()))
     }
-    pub(crate) fn frame(&self, image: &DynamicImage) -> Result<(Tensor, f32, f32)> {
+    pub(crate) fn frame_vec(image: &DynamicImage, ui_v2: bool) -> Result<(Vec<f32>, f32, f32)> {
         ensure!(image.width() > 0 && image.height() > 0, "empty frame");
         let scale = SIDE as f64 / image.width().max(image.height()) as f64;
         let (w, h) = (
             (image.width() as f64 * scale).floor().max(1.) as u32,
             (image.height() as f64 * scale).floor().max(1.) as u32,
         );
-        let im = image.resize_exact(w, h, FilterType::Triangle).into_rgb8();
+        let im = if ui_v2 && (w, h) == (image.width(), image.height()) {
+            image.to_rgb8()
+        } else {
+            image.resize_exact(w, h, FilterType::Triangle).into_rgb8()
+        };
         let mut bgr = vec![114f32; 3 * SIDE * SIDE];
         for (x, y, p) in im.enumerate_pixels() {
             for c in 0..3 {
                 bgr[c * SIDE * SIDE + y as usize * SIDE + x as usize] = f32::from(p[2 - c]);
             }
         }
+        Ok((bgr, w as f32, h as f32))
+    }
+
+    pub(crate) fn frame(&self, image: &DynamicImage) -> Result<(Tensor, f32, f32)> {
+        let (bgr, w, h) = Self::frame_vec(image, self.ui_v2)?;
         Ok((
             Tensor::from_vec(bgr, (1, 3, SIDE, SIDE), &self.device)?,
-            w as f32,
-            h as f32,
+            w,
+            h,
         ))
     }
 }
@@ -623,6 +705,41 @@ mod tests {
                         .to_scalar::<f32>()?
                         .is_finite());
                 }
+                // Regression check: low-contrast and high-contrast frames evaluated singly must
+                // match train-mode outputs and must not collapse to a constant objectness map
+                // even after high-variance updates inflate running_var.
+                let low: Vec<f32> = (0..3 * 64 * 64)
+                    .map(|i| 220.0 + ((i * 19 + 3) % 7) as f32)
+                    .collect();
+                let high: Vec<f32> = (0..3 * 64 * 64)
+                    .map(|i| ((i * 73 + 11) % 256) as f32)
+                    .collect();
+                let mut pair = low.clone();
+                pair.extend_from_slice(&high);
+                let batch2 = Tensor::from_slice(&pair, (2, 3, 64, 64), &device)?;
+                let train_heads = loaded.raw(&batch2, true)?;
+                let low_eval = loaded.raw(&Tensor::from_slice(&low, (1, 3, 64, 64), &device)?, false)?;
+                let high_eval = loaded.raw(&Tensor::from_slice(&high, (1, 3, 64, 64), &device)?, false)?;
+                for l in 0..3 {
+                    let diff_low = (train_heads[l].narrow(0, 0, 1)? - &low_eval[l])?
+                        .abs()?
+                        .max_all()?
+                        .to_scalar::<f32>()?;
+                    let diff_high = (train_heads[l].narrow(0, 1, 1)? - &high_eval[l])?
+                        .abs()?
+                        .max_all()?
+                        .to_scalar::<f32>()?;
+                    let tol = if device.is_cpu() { 1e-5 } else { 5e-4 };
+                    assert!(
+                        diff_low < tol && diff_high < tol,
+                        "train/eval mismatch on {device:?}: {diff_low}, {diff_high}"
+                    );
+                }
+                let cross = (&low_eval[0] - &high_eval[0])?
+                    .abs()?
+                    .max_all()?
+                    .to_scalar::<f32>()?;
+                assert!(cross > 1e-3, "eval outputs collapsed to image-independent constants ({cross})");
                 Ok(())
             })?;
         }

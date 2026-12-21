@@ -59,50 +59,69 @@ impl Dataset {
             Option<Vec<(usize, usize)>>,
         )>,
     > {
-        let mut batch = Vec::with_capacity(indices.len());
-        let mut frames = Vec::with_capacity(indices.len());
-        for (offset, &index) in indices.iter().enumerate() {
-            let step = first + offset;
-            let is_mosaic = mosaic_from.is_some_and(|s| step >= s && (step - s) % 2 == 0);
-            let mut sample = if is_mosaic {
-                self.mosaic_with_tiles(index, step, aug, model.is_ui_v2())?
-            } else {
-                let tile_seed =
-                    (model.is_ui_v2() && aug.enabled && aug.crop && (step / 2) % 2 == 0)
+        use rayon::prelude::*;
+        let ui_v2 = model.is_ui_v2();
+        let prepared = indices
+            .par_iter()
+            .enumerate()
+            .map(|(offset, &index)| -> Result<_> {
+                let step = first + offset;
+                let is_mosaic = mosaic_from.is_some_and(|s| step >= s && (step - s) % 2 == 0);
+                let mut sample = if is_mosaic {
+                    self.mosaic_with_tiles(index, step, aug, ui_v2)?
+                } else {
+                    let tile_seed = (ui_v2 && aug.enabled && aug.crop && (step / 2) % 2 == 0)
                         .then_some(step.wrapping_add(index).wrapping_add(aug.seed as usize));
-                let (row, image, kept, outcomes, complete) =
-                    self.augmented_example(index, aug.sample(step, index), tile_seed)?;
-                let review = row
-                    .review
-                    .context("YOLOX training requires reviewed regions")?;
-                Mosaic {
-                    image,
-                    labels: row.boxes.iter().map(|r| r.bbox).collect(),
-                    background: review.background.iter().map(|r| r.bbox).collect(),
-                    ignore: review.ignore,
-                    complete_regions: complete.into_iter().collect(),
-                    sources: vec![],
-                    kept,
-                    outcomes,
-                }
-            };
-            let image = std::mem::take(&mut sample.image);
-            let frame = if sample.labels.is_empty()
-                && sample.background.is_empty()
-                && (!model.is_ui_v2() || sample.complete_regions.is_empty())
-            {
-                None
-            } else {
-                let (tensor, w, h) = model.frame(&image)?;
-                frames.push(tensor);
-                Some((frames.len() - 1, w, h))
-            };
-            batch.push((frame, sample));
+                    let (row, image, kept, outcomes, complete) =
+                        self.augmented_example(index, aug.sample(step, index), tile_seed)?;
+                    let review = row
+                        .review
+                        .context("YOLOX training requires reviewed regions")?;
+                    Mosaic {
+                        image,
+                        labels: row.boxes.iter().map(|r| r.bbox).collect(),
+                        background: review.background.iter().map(|r| r.bbox).collect(),
+                        ignore: review.ignore,
+                        complete_regions: complete.into_iter().collect(),
+                        sources: vec![],
+                        kept,
+                        outcomes,
+                    }
+                };
+                let image = std::mem::take(&mut sample.image);
+                let frame = if sample.labels.is_empty()
+                    && sample.background.is_empty()
+                    && (!ui_v2 || sample.complete_regions.is_empty())
+                {
+                    None
+                } else {
+                    Some(crate::yolox::YoloxS::frame_vec(&image, ui_v2)?)
+                };
+                Ok((frame, sample))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut batch = Vec::with_capacity(prepared.len());
+        let mut flat_frames = Vec::new();
+        let mut frame_count = 0usize;
+        for (frame, sample) in prepared {
+            let meta = frame.map(|(bgr, w, h)| {
+                let idx = frame_count;
+                frame_count += 1;
+                flat_frames.extend_from_slice(&bgr);
+                (idx, w, h)
+            });
+            batch.push((meta, sample));
         }
-        let heads = if frames.is_empty() {
+        let heads = if frame_count == 0 {
             None
         } else {
-            Some(model.raw(&candle_core::Tensor::cat(&frames, 0)?, true)?)
+            let side = crate::yolox::SIDE;
+            let stacked = candle_core::Tensor::from_vec(
+                flat_frames,
+                (frame_count, 3, side, side),
+                model.device(),
+            )?;
+            Some(model.raw(&stacked, true)?)
         };
         let mut result = Vec::with_capacity(batch.len());
         for (frame, sample) in batch {
