@@ -3,6 +3,28 @@
   "entries": [
     {
       "procedure": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
+      "checkpoint_sha256": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+      "min_top1": 0.69,
+      "min_margin": 0.62,
+      "calibrated_on": "val",
+      "samples": 448,
+      "val_precision_pct": 95.03,
+      "val_coverage_pct": 67.41,
+      "note": "computer-use-2b-v1 (published 1-epoch LoRA merge, artifacts/v1); reports/mcp-v3-report.json"
+    },
+    {
+      "procedure": "som=true,vision=true,profile=FastCpu",
+      "checkpoint_sha256": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+      "min_top1": 0.85,
+      "min_margin": 0.75,
+      "calibrated_on": "val",
+      "samples": 448,
+      "val_precision_pct": 95.3,
+      "val_coverage_pct": 52.23,
+      "note": "computer-use-2b-v1 (published 1-epoch LoRA merge, artifacts/v1); reports/mcp-v3-report.json"
+    },
+    {
+      "procedure": "som=true,vision=true,profile=FastCpu,grounding=zoom_shortlist,zoom_w=0.70,zoom_k=8,early_exit=1.01,verify_cap=0.75",
       "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
       "min_top1": 0.44,
       "min_margin": 0.31,
@@ -33,12 +55,30 @@
       "calibrated_on": "val",
       "samples": 204,
       "note": "text procedure; thresholds chosen on the calibration apps only"
+    },
+    {
+      "procedure": "text=v1,options=labels",
+      "checkpoint_sha256": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
+      "min_top1": 0.6,
+      "min_margin": 0.3,
+      "min_evidence": 0.5,
+      "calibrated_on": "val",
+      "samples": 204,
+      "note": "text procedure; thresholds chosen on the calibration apps only"
     }
   ],
   "risk": [
     {
       "procedure": "risk=v1,orders=2",
       "checkpoint_sha256": "69f914ca9790853e84cd87f23bc660379530056b759e8d3013531024a64d86dd",
+      "max_risk": 0.05,
+      "calibrated_on": "dev",
+      "samples": 285,
+      "note": "limit chosen on the dev list; the menu-string list was not used"
+    },
+    {
+      "procedure": "risk=v1,orders=2",
+      "checkpoint_sha256": "124d90360b79124918c138681ca9ef9d7997c43f96017cfe6711b564a73587aa",
       "max_risk": 0.05,
       "calibrated_on": "dev",
       "samples": 285,

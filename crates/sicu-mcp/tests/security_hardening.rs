@@ -741,7 +741,8 @@ fn security_hardening_experience_blocks_private_screens_and_locks_concurrent_sav
     );
     let raw = std::fs::read_to_string(state.root().join("experience.json")).unwrap();
     let parsed: Value = serde_json::from_str(&raw).expect("experience.json must stay valid JSON");
-    assert_eq!(parsed["lessons"].as_array().unwrap().len(), 1);
+    // Every thread's lesson survives: a save merges into the record instead of replacing it.
+    assert_eq!(parsed["lessons"].as_array().unwrap().len(), 8);
 }
 
 #[test]
@@ -904,4 +905,414 @@ for line in sys.stdin:
         );
         assert_eq!(out["steps"][0]["verification"], "screen_changed", "{out}");
     }
+}
+
+/// Whether any four-character piece of `secret` is still readable in `masked`. A piece that also
+/// appears in the text around the secret (a key name, a scheme) does not count.
+fn leaked(input: &str, secret: &str, masked: &str) -> Option<String> {
+    let around = input.replace(secret, " ");
+    let chars: Vec<char> = secret.chars().collect();
+    if chars.len() < 4 {
+        return masked.contains(secret).then(|| secret.to_string());
+    }
+    chars
+        .windows(4)
+        .map(|w| w.iter().collect::<String>())
+        .find(|piece| {
+            masked.contains(piece.as_str())
+                && !around.contains(piece.as_str())
+                && !"[SECRET][QUERY][EMAIL][NUMBER]".contains(piece.as_str())
+        })
+}
+
+#[test]
+fn credential_corpus() {
+    let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmaXh0dXJlIn0.c2lnbmF0dXJlRml4dHVyZQ";
+    let pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAfixtureKeyBody\nQ29udGludWVkS2V5\n-----END RSA PRIVATE KEY-----";
+    let ssh = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAfixture\n-----END OPENSSH PRIVATE KEY-----";
+    let pgp = "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGfixturePgpBody\n-----END PGP PRIVATE KEY BLOCK-----";
+    let corpus: Vec<(&str, String, &str)> = vec![
+        // JSON, quoted keys
+        (
+            "json access_token",
+            r#"{"access_token":"fixtureAccess","session_id":"fixtureSession"}"#.into(),
+            "fixtureAccess",
+        ),
+        (
+            "json session_id",
+            r#"{"access_token":"fixtureAccess","session_id":"fixtureSession"}"#.into(),
+            "fixtureSession",
+        ),
+        (
+            "json password spaced",
+            r#"{ "password" : "Tr0ub4dor&3" }"#.into(),
+            "Tr0ub4dor&3",
+        ),
+        (
+            "json camelCase",
+            r#"{"apiKey": "abcdEfgh1234"}"#.into(),
+            "abcdEfgh1234",
+        ),
+        (
+            "json clientSecret",
+            r#"{"clientSecret":"cs-fixture-value"}"#.into(),
+            "cs-fixture-value",
+        ),
+        (
+            "json refreshToken",
+            r#"{"refreshToken":"rtFixtureValue"}"#.into(),
+            "rtFixtureValue",
+        ),
+        (
+            "json dbPassword",
+            r#"{"dbPassword":"plainword"}"#.into(),
+            "plainword",
+        ),
+        ("json numeric pin", r#"{"pin":482913}"#.into(), "482913"),
+        (
+            "json single quotes",
+            r#"{'secret': 'singleQuoted'}"#.into(),
+            "singleQuoted",
+        ),
+        (
+            "json nested",
+            r#"{"auth":{"id_token":"idTokenFixture"}}"#.into(),
+            "idTokenFixture",
+        ),
+        // YAML / TOML / INI
+        (
+            "yaml password",
+            "password: yamlSecretValue".into(),
+            "yamlSecretValue",
+        ),
+        (
+            "yaml nested api_key",
+            "  api_key: yamlApiKeyValue".into(),
+            "yamlApiKeyValue",
+        ),
+        (
+            "yaml quoted",
+            "client_secret: \"yamlQuoted\"".into(),
+            "yamlQuoted",
+        ),
+        (
+            "toml quoted",
+            "token = \"tomlTokenValue\"".into(),
+            "tomlTokenValue",
+        ),
+        (
+            "toml spaces",
+            "secret_key = 'toml secret with spaces'".into(),
+            "toml secret with spaces",
+        ),
+        ("ini", "passwd=iniValueHere".into(), "iniValueHere"),
+        // Environment
+        (
+            "env DB_PASSWORD",
+            "DB_PASSWORD=envDbSecret".into(),
+            "envDbSecret",
+        ),
+        (
+            "env export",
+            "export GITHUB_TOKEN=envGhValue".into(),
+            "envGhValue",
+        ),
+        (
+            "env AWS secret",
+            "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        ),
+        (
+            "env quoted",
+            "STRIPE_SECRET='envQuotedSecret'".into(),
+            "envQuotedSecret",
+        ),
+        ("env HF_TOKEN", "HF_TOKEN=envHfValue".into(), "envHfValue"),
+        (
+            "env private key name",
+            "SIGNING_KEY=signingValue".into(),
+            "signingValue",
+        ),
+        // Query strings, URLs
+        (
+            "query string",
+            "token=queryTokenValue&page=2".into(),
+            "queryTokenValue",
+        ),
+        (
+            "url query",
+            "https://api.example.com/v1?api_key=urlKeyValue&x=1".into(),
+            "urlKeyValue",
+        ),
+        (
+            "url fragment",
+            "https://app.example.com/cb#access_token=fragValue".into(),
+            "fragValue",
+        ),
+        (
+            "url userinfo",
+            "postgres://admin:s3cretPw@db.example.com:5432/app".into(),
+            "s3cretPw",
+        ),
+        (
+            "url userinfo https",
+            "https://deploy:hunterPass@git.example.com/repo.git".into(),
+            "hunterPass",
+        ),
+        (
+            "slack webhook",
+            "https://hooks.slack.com/services/T0000/B0000/XXXXwebhookXXXX".into(),
+            "XXXXwebhookXXXX",
+        ),
+        // Headers
+        (
+            "authorization bearer",
+            "Authorization: Bearer opaqueBearerValue".into(),
+            "opaqueBearerValue",
+        ),
+        ("bearer alone", "Bearer abc.def.ghi".into(), "abc.def.ghi"),
+        (
+            "authorization basic",
+            "Authorization: Basic dXNlcjpwYXNzd29yZA==".into(),
+            "dXNlcjpwYXNzd29yZA==",
+        ),
+        ("basic padded short", "Basic eDo=".into(), "eDo="),
+        (
+            "basic padded in text",
+            "sent Basic YWI=, then waited".into(),
+            "YWI=",
+        ),
+        (
+            "x-api-key header",
+            "X-Api-Key: headerKeyValue".into(),
+            "headerKeyValue",
+        ),
+        (
+            "x-auth-token header",
+            "X-Auth-Token: authTokenValue".into(),
+            "authTokenValue",
+        ),
+        (
+            "proxy authorization",
+            "Proxy-Authorization: Digest digestValue".into(),
+            "digestValue",
+        ),
+        // Cookies
+        (
+            "cookie",
+            "Cookie: sid=cookieSidValue; theme=dark".into(),
+            "cookieSidValue",
+        ),
+        (
+            "set-cookie",
+            "Set-Cookie: session=setCookieValue; HttpOnly".into(),
+            "setCookieValue",
+        ),
+        (
+            "csrftoken",
+            "csrftoken=csrfValueHere".into(),
+            "csrfValueHere",
+        ),
+        // Token formats
+        ("jwt", format!("id {jwt}"), jwt),
+        (
+            "aws access key",
+            "key AKIAIOSFODNN7EXAMPLE".into(),
+            "AKIAIOSFODNN7EXAMPLE",
+        ),
+        (
+            "aws session key",
+            "ASIAY34FZKBOKMUTVV7A".into(),
+            "ASIAY34FZKBOKMUTVV7A",
+        ),
+        (
+            "github ghp",
+            "ghp_0123456789abcdefghijABCDEFGHIJ".into(),
+            "ghp_0123456789abcdefghijABCDEFGHIJ",
+        ),
+        (
+            "github pat",
+            "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuv".into(),
+            "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuv",
+        ),
+        (
+            "github gho",
+            "gho_16C7e42F292c6912E7710c838347Ae178B4a".into(),
+            "gho_16C7e42F292c6912E7710c838347Ae178B4a",
+        ),
+        (
+            "huggingface",
+            "hf_AbCdEfGhIjKlMnOpQrStUvWxYz".into(),
+            "hf_AbCdEfGhIjKlMnOpQrStUvWxYz",
+        ),
+        (
+            "slack bot",
+            "xoxb-123456789012-1234567890123-AbCdEfGhIjKl".into(),
+            "xoxb-123456789012-1234567890123-AbCdEfGhIjKl",
+        ),
+        (
+            "slack user",
+            "xoxp-11111111-22222222-abcdefghij".into(),
+            "xoxp-11111111-22222222-abcdefghij",
+        ),
+        (
+            "openai sk",
+            "sk-proj-AbCdEf0123456789GhIjKl".into(),
+            "sk-proj-AbCdEf0123456789GhIjKl",
+        ),
+        (
+            "anthropic sk",
+            "sk-ant-api03-AbCdEf0123456789".into(),
+            "sk-ant-api03-AbCdEf0123456789",
+        ),
+        (
+            "stripe live",
+            "sk_live_51HfixtureValue0000".into(),
+            "sk_live_51HfixtureValue0000",
+        ),
+        (
+            "google api",
+            "AIzaSyA-fixture0123456789abcdefghij".into(),
+            "AIzaSyA-fixture0123456789abcdefghij",
+        ),
+        (
+            "gitlab",
+            concat!("glpat", "-AbCdEfGhIj0123456789").into(),
+            concat!("glpat", "-AbCdEfGhIj0123456789"),
+        ),
+        (
+            "npm",
+            "npm_1234567890abcdefABCDEF123456".into(),
+            "npm_1234567890abcdefABCDEF123456",
+        ),
+        (
+            "sendgrid",
+            "SG.abcdefghijklmnop0123.qrstuvwxyzABCDEF4567".into(),
+            "SG.abcdefghijklmnop0123.qrstuvwxyzABCDEF4567",
+        ),
+        (
+            "telegram bot",
+            "123456789:AAHfixtureTelegramBotToken0123456789".into(),
+            "AAHfixtureTelegramBotToken0123456789",
+        ),
+        // Private key blocks
+        ("pem rsa", pem.into(), "MIIEowIBAAKCAQEAfixtureKeyBody"),
+        ("pem rsa second line", pem.into(), "Q29udGludWVkS2V5"),
+        ("pem openssh", ssh.into(), "b3BlbnNzaC1rZXktdjEAfixture"),
+        ("pem pgp", pgp.into(), "lQOYBGfixturePgpBody"),
+        // Sentences
+        ("password is", "the password is hunter2".into(), "hunter2"),
+        ("password space", "password hunter2".into(), "hunter2"),
+        ("pin space", "PIN 4829".into(), "4829"),
+        ("otp space", "otp 839201".into(), "839201"),
+        (
+            "seed phrase",
+            "seed phrase: witch collapse practice feed".into(),
+            "witch collapse practice feed",
+        ),
+        // Korean, Japanese, Chinese labels
+        ("ko password", "비밀번호: 바나나1234".into(), "바나나1234"),
+        (
+            "ko password spaced",
+            "비밀 번호 = tiger77!".into(),
+            "tiger77!",
+        ),
+        (
+            "ko password particle",
+            "비밀번호는 qwer1234".into(),
+            "qwer1234",
+        ),
+        ("ko token", "토큰: koTokenValue".into(), "koTokenValue"),
+        (
+            "ko api key",
+            "API 키: koApiKeyValue".into(),
+            "koApiKeyValue",
+        ),
+        ("ko auth number", "인증번호: 582013".into(), "582013"),
+        ("ko security code", "보안코드: 742".into(), "742"),
+        ("ja password", "パスワード：jaSecret99".into(), "jaSecret99"),
+        ("ja pin", "暗証番号：4829".into(), "4829"),
+        ("ja token", "トークン: jaTokenValue".into(), "jaTokenValue"),
+        (
+            "ja private key",
+            "秘密鍵：jaPrivValue".into(),
+            "jaPrivValue",
+        ),
+        ("zh password", "密码：zhSecret88".into(), "zhSecret88"),
+        ("zh password particle", "密码是 abc12345".into(), "abc12345"),
+        ("zh token", "令牌: zhTokenValue".into(), "zhTokenValue"),
+        ("zh key", "密钥=zhKeyValue".into(), "zhKeyValue"),
+        ("zh-tw code", "驗證碼：839201".into(), "839201"),
+    ];
+    let mut missed = Vec::new();
+    for (name, input, secret) in &corpus {
+        let masked = mask(input);
+        if let Some(piece) = leaked(input, secret, &masked) {
+            missed.push(format!("{name}: {piece:?} left in {masked:?}"));
+        }
+    }
+    let formats: std::collections::BTreeSet<&str> = corpus.iter().map(|c| c.0).collect();
+
+    let labels = [
+        "Basic settings",
+        "Basic information",
+        "Basic plan",
+        "token count",
+        "Token usage",
+        "Tokens remaining: 1,200",
+        "Password",
+        "Change password",
+        "Forgot password?",
+        "Show password",
+        "Password must be at least 8 characters",
+        "Password Manager",
+        "Secret Santa",
+        "API key management",
+        "Create API key",
+        "Session expired",
+        "Pin to taskbar",
+        "Pinned messages",
+        "Spin the wheel",
+        "Authorization required",
+        "Bearer token",
+        "Security code sent",
+        "Open the Network tab at 10:30 and choose item 42",
+        "Save draft",
+        "Sign in with Google",
+        "비밀번호 변경",
+        "비밀번호를 잊으셨나요?",
+        "비밀번호는 8자 이상",
+        "토큰 사용량",
+        "パスワードを忘れた場合",
+        "パスワード変更",
+        "密码错误",
+        "忘记密码",
+        "Download report.pdf",
+        "Settings > Privacy",
+        "Version 2.4.1",
+    ];
+    let false_positives: Vec<(String, String)> = labels
+        .iter()
+        .map(|l| (l.to_string(), mask(l)))
+        .filter(|(l, m)| l != m)
+        .collect();
+    println!(
+        "credential_corpus: {} cases over {} formats, {} missed; {} plain labels, {} false positives",
+        corpus.len(),
+        formats.len(),
+        missed.len(),
+        labels.len(),
+        false_positives.len()
+    );
+    assert!(formats.len() >= 60, "only {} formats", formats.len());
+    assert!(labels.len() >= 30);
+    assert!(
+        missed.is_empty(),
+        "secrets survived:\n{}",
+        missed.join("\n")
+    );
+    assert!(
+        false_positives.is_empty(),
+        "plain labels changed: {false_positives:?}"
+    );
 }

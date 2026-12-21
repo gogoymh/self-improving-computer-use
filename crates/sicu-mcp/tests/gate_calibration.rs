@@ -137,3 +137,67 @@ fn gate_calibration_of_the_demo_and_unknown_files() {
     let err = Book::load(Some(&test_split)).unwrap_err();
     assert!(format!("{err:#}").contains("only val"), "{err:#}");
 }
+
+/// The published weights (`artifacts/v1`) must have their own calibration in the bundled file:
+/// without it the server falls back to the conservative gate and warns in cu_status. The
+/// fingerprint comes from the file hashes in `MODEL_MANIFEST.json`, so this runs without the
+/// weights, and replacing them without recalibrating fails here.
+#[test]
+fn published_checkpoint_is_calibrated() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |path: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(root.join(path)).unwrap()).unwrap()
+    };
+    let manifest = read("artifacts/v1/MODEL_MANIFEST.json");
+    let hashes = &manifest["files_sha256"];
+    let published =
+        sicu_engine::fingerprint_from_hashes(|name| hashes[name].as_str().map(str::to_string))
+            .unwrap();
+
+    let path = root.join("recipes/gate-calibration.json");
+    Book::load(Some(&path)).expect("the bundled calibration loads");
+    let book = read("recipes/gate-calibration.json");
+    let of = |list: &str| -> Vec<Value> { book[list].as_array().cloned().unwrap_or_default() };
+    let procedures = |list: &str, checkpoint: Option<&str>| -> std::collections::BTreeSet<String> {
+        of(list)
+            .iter()
+            .filter(|e| checkpoint.is_none_or(|c| e["checkpoint_sha256"] == c))
+            .map(|e| e["procedure"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let verified = VerifySettings::SHORTLIST_V2.procedure(true, true, ImageProfile::FastCpu);
+    let calibrated = procedures("entries", Some(&published));
+    for needed in [verified.as_str(), sicu_mcp::decide::TEXT_PROCEDURE] {
+        assert!(
+            calibrated.contains(needed),
+            "no '{needed}' gate for the published checkpoint {published}; recalibrate \
+             (MEMORY.md 8 and 20) after replacing the weights"
+        );
+    }
+    // Every decision procedure calibrated for an earlier checkpoint is calibrated for this one.
+    let missing: Vec<_> = procedures("entries", None)
+        .difference(&calibrated)
+        .cloned()
+        .collect();
+    assert!(missing.is_empty(), "published checkpoint lacks {missing:?}");
+    for entry in of("entries")
+        .iter()
+        .filter(|e| e["checkpoint_sha256"] == published.as_str())
+    {
+        assert_eq!(entry["calibrated_on"], "val", "{entry}");
+    }
+
+    let risk: Vec<Value> = of("risk")
+        .into_iter()
+        .filter(|e| e["checkpoint_sha256"] == published.as_str())
+        .collect();
+    assert!(
+        risk.iter()
+            .any(|e| e["procedure"] == sicu_mcp::risk::PROCEDURE),
+        "no risk limit for the published checkpoint {published}"
+    );
+    for entry in &risk {
+        assert_eq!(entry["calibrated_on"], "dev", "{entry}");
+    }
+}

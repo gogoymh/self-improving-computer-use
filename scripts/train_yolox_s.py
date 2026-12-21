@@ -38,6 +38,36 @@ def expected_model_kind(activation):
     raise ValueError(f"unsupported YOLOX activation: {activation}")
 
 
+def within(path, root):
+    """Whether `path` is `root` or lies beneath it, after links are resolved."""
+    path, root = Path(path).resolve(), Path(root).resolve()
+    return path == root or root in path.parents
+
+
+def frozen_records():
+    """Directories that hold sealed records and must never be written again."""
+    return [o / "yolox-mosaic-batched"]
+
+
+def refuse_frozen(path):
+    for root in frozen_records():
+        if within(path, root):
+            raise ValueError(f"refusing to write {path}: it lies in the frozen record {root}")
+
+
+def check_activation(path, activation):
+    """Refuse an existing checkpoint that was trained with another activation."""
+    state_path = path / "state.json"
+    state = json.loads(state_path.read_bytes()) if state_path.is_file() else {}
+    saved = state.get("activation") or state.get("config", {}).get("activation")
+    kind = state.get("model_kind")
+    if saved != activation or kind != expected_model_kind(activation):
+        raise ValueError(
+            f"existing checkpoint {path} has activation {saved!r} ({kind!r}), "
+            f"not {activation!r}; choose another --output-dir"
+        )
+
+
 def default_output_dir(activation):
     if activation == "squared-relu":
         return o / "yolox-relu2-batched"
@@ -52,10 +82,7 @@ def run(resume, activation="squared-relu", output_dir=None, micro_batch=None,
         raise ValueError("expected a positive accumulation and a micro-batch within it")
     model_kind = expected_model_kind(activation)
     directory = output_dir if output_dir is not None else default_output_dir(activation)
-    frozen_dir = (o / "yolox-mosaic-batched").resolve()
-    frozen_step = (o / "yolox-mosaic-batched/8").resolve()
-    if directory.resolve() in (frozen_dir, frozen_step):
-        raise ValueError("refusing to write into frozen WCD-95 yolox-mosaic-batched record")
+    refuse_frozen(directory)
     directory.mkdir(parents=True, exist_ok=True)
     binary = Path(__file__).resolve().parents[1] / "target/release/sicu"
     cursor = 0
@@ -78,8 +105,8 @@ def run(resume, activation="squared-relu", output_dir=None, micro_batch=None,
                 cursor + accumulation if cursor == origin else (cursor // 1024 + 1) * 1024, end
             )
             path = directory / str(target)
-            if path.resolve() == frozen_step:
-                raise ValueError("refusing to overwrite frozen WCD-95 first-batch record")
+            for written in (path, directory / f"{target}-command.json", directory / f"{target}.log"):
+                refuse_frozen(written)
             command = [
                 str(binary),
                 "screen_bbox",
@@ -121,7 +148,9 @@ def run(resume, activation="squared-relu", output_dir=None, micro_batch=None,
             if resume:
                 command += ["--resume", str(resume)]
             seal(directory / f"{target}-command.json", json.dumps(command).encode())
-            if not path.exists():
+            if path.exists():
+                check_activation(path, activation)
+            else:
                 print(f"Training {cursor} to {target}", flush=True)
                 with (directory / f"{target}.log").open("a") as log:
                     subprocess.run(command, stdout=log, stderr=log, check=True)

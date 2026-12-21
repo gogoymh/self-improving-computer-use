@@ -65,6 +65,13 @@ def score(binary: Path, model: str, questions: Path, device: str, dest: Path) ->
             f"scorer device is {got!r}, expected {device!r}; rebuild desktop_measure with that feature"
         )
     checkpoint = ready["checkpoint"]
+    stale = {r.get("checkpoint") for r in rows} - {checkpoint}
+    if stale:
+        proc.kill()
+        raise SystemExit(
+            f"{dest} holds rows of another checkpoint {sorted(map(str, stale))}; "
+            "move it away before scoring this checkpoint"
+        )
     warmup = {
         "op": "text",
         "id": "warmup",
@@ -159,7 +166,11 @@ def _install_text_risk_gate(rows: list) -> None:
     max_risk, risk_ok = metrics.choose_risk_limit(dev)
     text_gate, text_ok = metrics.choose_text_gate(cal, max_risk)
     book = json.loads(GATE.read_text(encoding="utf-8"))
-    book["entries"] = [e for e in book["entries"] if e.get("procedure") != metrics.TEXT_PROCEDURE]
+    # Keyed by procedure and checkpoint: other checkpoints' entries are records and stay.
+    def other(e, procedure):
+        return (e.get("procedure"), e.get("checkpoint_sha256")) != (procedure, checkpoint)
+
+    book["entries"] = [e for e in book["entries"] if other(e, metrics.TEXT_PROCEDURE)]
     book["entries"].append({
         "procedure": metrics.TEXT_PROCEDURE,
         "checkpoint_sha256": checkpoint,
@@ -170,7 +181,7 @@ def _install_text_risk_gate(rows: list) -> None:
         "samples": len(cal),
         "note": "text procedure; thresholds chosen on the calibration apps only",
     })
-    book["risk"] = [r for r in book.get("risk", []) if r.get("procedure") != RISK_PROCEDURE]
+    book["risk"] = [r for r in book.get("risk", []) if other(r, RISK_PROCEDURE)]
     book["risk"].append({
         "procedure": RISK_PROCEDURE,
         "checkpoint_sha256": checkpoint,
@@ -243,13 +254,18 @@ def main() -> int:
             raise SystemExit(f"missing {path}; run scripts/prepare_desktop_v1.py first")
         print(f"scoring {name}", file=sys.stderr, flush=True)
         early.extend(score(binary, args.model_dir, path, args.device, OUT / f"partial-{name}"))
+    checkpoints = {r.get("checkpoint") for r in early}
+    if len(checkpoints) != 1:
+        raise SystemExit(f"scored rows come from several checkpoints {sorted(map(str, checkpoints))}")
     _install_text_risk_gate(early)
     _rebuild()
     bench = OUT / BENCH
     if not bench.is_file():
         raise SystemExit(f"missing {bench}; run scripts/prepare_desktop_v1.py first")
     print(f"scoring {BENCH}", file=sys.stderr, flush=True)
-    score(binary, args.model_dir, bench, args.device, OUT / f"partial-{BENCH}")
+    bench_rows = score(binary, args.model_dir, bench, args.device, OUT / f"partial-{BENCH}")
+    if {r.get("checkpoint") for r in bench_rows} != checkpoints:
+        raise SystemExit("benchmark rows come from another checkpoint than the gate rows")
     _merge([*BEFORE_BENCH, BENCH])
     return 0
 
