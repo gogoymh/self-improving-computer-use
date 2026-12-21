@@ -632,7 +632,7 @@ fn locate_with_provider(
             match &detector.model {
                 DetectorModel::Anchor(_) => "screen-bbox-v1",
                 DetectorModel::Dense(_) => "dense-bbox-v1",
-                DetectorModel::YoloxS(m) => m.activation().model_kind(),
+                DetectorModel::YoloxS(m) => m.model_kind(),
             },
             detector.fingerprint()
         ),
@@ -681,7 +681,7 @@ fn locate_with_provider(
                     match &detector.model {
                         DetectorModel::Anchor(_) => "screen_bbox_v1",
                         DetectorModel::Dense(_) => "dense_bbox_v1",
-                        DetectorModel::YoloxS(m) => m.activation().architecture(),
+                        DetectorModel::YoloxS(m) => m.architecture(),
                     }
                     .to_string(),
                 ))

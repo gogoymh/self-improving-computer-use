@@ -1,0 +1,118 @@
+{
+  "architecture": "yolox_s_ui_v2",
+  "binaries_sha256": {
+    "bbox_standalone": "4328ca1ab7f07b40926f6125462a337288701c55af4426a3b160f3651e3758ef",
+    "sicu": "3cc95a0cc677220fb6d1e9ee7cf29d9066f17074a7c23ca905e3252844d77840"
+  },
+  "commit": "e7c1a5f6b8013422806a1ba78d7037dafaccfcc3",
+  "engine_changes_since_commit_sha256": "25147daac9cf5cc9c1a6660239b345b466d926775bc30fbaaeda3cdabf515f11",
+  "files": {
+    "model.safetensors": {
+      "bytes": 32332540,
+      "sha256": "c275679ab847da95141e4e050ee563dc94ad1319f43871edbafa55027e659d4d"
+    }
+  },
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "machine": "arm64",
+    "memory_bytes": 38654705664,
+    "os": "macOS 26.7.3"
+  },
+  "initialization": {
+    "kind": "Seeded random initialization of official Megvii YOLOX-S 0.3.0 topology, class head removed; no pretrained weights",
+    "seed": 42,
+    "sha256": "29e69e618192724b4a13cc3910c6ee97b9e62e6e33c0764debcf3b9b54ee206e"
+  },
+  "license": "apache-2.0",
+  "model_kind": "yolox-s-ui-v2",
+  "parameters": 8051023,
+  "protocol": "reports/yolox-release/protocol.json",
+  "repo_id": "preconquer/screen-bbox-v1",
+  "training": {
+    "command": [
+      "data/cache/wcd103/bin-v2/sicu",
+      "screen_bbox",
+      "experiment-train",
+      "--dataset",
+      "data/cache/wcd95/D.json",
+      "--yolox-checkpoint",
+      "data/cache/wcd102/ui-init.safetensors",
+      "--output",
+      "data/cache/wcd103/main/epoch4",
+      "--device",
+      "metal",
+      "--threads",
+      "4",
+      "--micro-batch",
+      "4",
+      "--dtype",
+      "f32",
+      "--accumulation",
+      "8",
+      "--seed",
+      "42",
+      "--learning-rate",
+      "0.001",
+      "--exposures",
+      "40000",
+      "--schedule-exposures",
+      "50000",
+      "--warmup",
+      "200",
+      "--mosaic-from",
+      "0",
+      "--memory-mib",
+      "4096",
+      "--resume",
+      "data/cache/wcd103/main/epoch3"
+    ],
+    "config": {
+      "activation": "squared-relu",
+      "architecture": "yolox_s_ui_v2",
+      "augmentation": {
+        "brightness": true,
+        "contrast": true,
+        "crop": true,
+        "enabled": true,
+        "resolutions": [],
+        "scale": true,
+        "seed": 42,
+        "translate": true
+      },
+      "concurrent_images": 4,
+      "dataset": "7b5ab0da273389568a52e89dad1692d2c897a5a3c835e9f378542aa866edbe7f",
+      "device": "metal",
+      "device_reason": "metal (bf16)",
+      "dtype": "F32",
+      "effective_batch": 8,
+      "image_fingerprint": "fd5c7502d381462262428f5cbd85ecd0eaa590287901ec3c5c7947eede34adbe",
+      "initial_yolox_sha256": "29e69e618192724b4a13cc3910c6ee97b9e62e6e33c0764debcf3b9b54ee206e",
+      "learning_rate": 0.001,
+      "memory_mib": 4096,
+      "mosaic_from": 0,
+      "order_seed": 42,
+      "schedule_exposures": 50000,
+      "seed": 42,
+      "threads": 4,
+      "version": 1,
+      "warmup": 200
+    },
+    "dataset": {
+      "identities": "reports/wcd90/train-identities.jsonl",
+      "identities_sha256": "6911e529db067af23387dde2a6166308adc44f4e92370fe81b990455cbcd5f6a",
+      "manifest": "data/cache/wcd95/D.json",
+      "name": "WCD-95 frozen training split D",
+      "screens": 10000,
+      "sha256": "7b5ab0da273389568a52e89dad1692d2c897a5a3c835e9f378542aa866edbe7f",
+      "sources_and_licenses": "reports/wcd90/source-audit.json"
+    },
+    "epochs_trained": 4,
+    "exposures": 20000,
+    "learning_rate": 0.001,
+    "optimizer_steps": 2500,
+    "seed": 42,
+    "selected_epoch": 2,
+    "state_sha256": "e586968f8c05b4e8a7493fe7cf44a4b28758491d0120b7390a6f0389eaa0deb8",
+    "training_log_sha256": "cc7d416087f88072dbe319d5d4257084ff8eb9df4fe2a565db36393bca35fa68"
+  }
+}

@@ -13,6 +13,7 @@ use rayon::prelude::*;
 use std::sync::{Arc, OnceLock};
 
 const PARALLEL_THRESHOLD: usize = 16_384;
+const UI_V2_ACTIVATION_CAP: f32 = 8.0;
 
 /// Compute `max(x, 0)^2` with a fused forward/backward custom op on CPU and Metal,
 /// falling back to `x.relu()?.sqr()` on other backends (such as CUDA).
@@ -22,6 +23,17 @@ pub fn squared_relu(x: &Tensor) -> Result<Tensor> {
         x.apply_op1_arc(fwd_op())
     } else {
         x.relu()?.sqr()
+    }
+}
+
+/// Compute `clamp(x, 0, 8)^2` in a single buffer for `yolox_s_ui_v2` so training and
+/// inference share the exact same outlier bound without allocating clamp intermediates.
+pub fn squared_relu_bounded(x: &Tensor) -> Result<Tensor> {
+    if supports_fused_device(x.device()) {
+        let x = x.contiguous()?;
+        x.apply_op1_arc(bounded_fwd_op())
+    } else {
+        x.clamp(0.0, f64::from(UI_V2_ACTIVATION_CAP))?.sqr()
     }
 }
 
@@ -38,37 +50,51 @@ fn supports_fused_device(device: &candle_core::Device) -> bool {
 
 fn fwd_op() -> Arc<Box<dyn CustomOp1 + Send + Sync>> {
     static OP: OnceLock<Arc<Box<dyn CustomOp1 + Send + Sync>>> = OnceLock::new();
-    OP.get_or_init(|| Arc::new(Box::new(SquaredReluFwd)))
+    OP.get_or_init(|| Arc::new(Box::new(SquaredReluFwd(None))))
+        .clone()
+}
+
+fn bounded_fwd_op() -> Arc<Box<dyn CustomOp1 + Send + Sync>> {
+    static OP: OnceLock<Arc<Box<dyn CustomOp1 + Send + Sync>>> = OnceLock::new();
+    OP.get_or_init(|| Arc::new(Box::new(SquaredReluFwd(Some(UI_V2_ACTIVATION_CAP)))))
         .clone()
 }
 
 #[inline(always)]
-fn fwd_f32(x: f32) -> f32 {
+fn fwd_f32(x: f32, cap: Option<f32>) -> f32 {
     if x.is_nan() {
         f32::NAN
     } else if x > 0.0 {
-        x * x
+        let v = match cap {
+            Some(c) => x.min(c),
+            None => x,
+        };
+        v * v
     } else {
         0.0
     }
 }
 
 #[inline(always)]
-fn fwd_f64(x: f64) -> f64 {
+fn fwd_f64(x: f64, cap: Option<f32>) -> f64 {
     if x.is_nan() {
         f64::NAN
     } else if x > 0.0 {
-        x * x
+        let v = match cap {
+            Some(c) => x.min(f64::from(c)),
+            None => x,
+        };
+        v * v
     } else {
         0.0
     }
 }
 
 #[inline(always)]
-fn bwd_f32(x: f32, g: f32) -> f32 {
+fn bwd_f32(x: f32, g: f32, cap: Option<f32>) -> f32 {
     if x.is_nan() || g.is_nan() {
         f32::NAN
-    } else if x > 0.0 {
+    } else if x > 0.0 && cap.is_none_or(|c| x < c) {
         2.0 * x * g
     } else {
         0.0
@@ -76,10 +102,10 @@ fn bwd_f32(x: f32, g: f32) -> f32 {
 }
 
 #[inline(always)]
-fn bwd_f64(x: f64, g: f64) -> f64 {
+fn bwd_f64(x: f64, g: f64, cap: Option<f32>) -> f64 {
     if x.is_nan() || g.is_nan() {
         f64::NAN
-    } else if x > 0.0 {
+    } else if x > 0.0 && cap.is_none_or(|c| x < f64::from(c)) {
         2.0 * x * g
     } else {
         0.0
@@ -113,11 +139,15 @@ where
     }
 }
 
-struct SquaredReluFwd;
+struct SquaredReluFwd(Option<f32>);
 
 impl CustomOp1 for SquaredReluFwd {
     fn name(&self) -> &'static str {
-        "squared-relu"
+        if self.0.is_some() {
+            "squared-relu-bounded"
+        } else {
+            "squared-relu"
+        }
     }
 
     fn cpu_fwd(&self, storage: &CpuStorage, layout: &Layout) -> Result<(CpuStorage, Shape)> {
@@ -127,14 +157,15 @@ impl CustomOp1 for SquaredReluFwd {
         let start = layout.start_offset();
         let len = layout.shape().elem_count();
         let end = start + len;
+        let cap = self.0;
         let out = match storage {
-            CpuStorage::F32(v) => CpuStorage::F32(map_unary(&v[start..end], fwd_f32)),
-            CpuStorage::F64(v) => CpuStorage::F64(map_unary(&v[start..end], fwd_f64)),
+            CpuStorage::F32(v) => CpuStorage::F32(map_unary(&v[start..end], |x| fwd_f32(x, cap))),
+            CpuStorage::F64(v) => CpuStorage::F64(map_unary(&v[start..end], |x| fwd_f64(x, cap))),
             CpuStorage::F16(v) => CpuStorage::F16(map_unary(&v[start..end], |x| {
-                f16::from_f32(fwd_f32(x.to_f32()))
+                f16::from_f32(fwd_f32(x.to_f32(), cap))
             })),
             CpuStorage::BF16(v) => CpuStorage::BF16(map_unary(&v[start..end], |x| {
-                bf16::from_f32(fwd_f32(x.to_f32()))
+                bf16::from_f32(fwd_f32(x.to_f32(), cap))
             })),
             _ => candle_core::bail!("squared-relu: unsupported dtype {:?}", storage.dtype()),
         };
@@ -147,21 +178,25 @@ impl CustomOp1 for SquaredReluFwd {
         storage: &candle_core::MetalStorage,
         layout: &Layout,
     ) -> Result<(candle_core::MetalStorage, Shape)> {
-        metal::forward(storage, layout)
+        metal::forward(storage, layout, self.0)
     }
 
     fn bwd(&self, arg: &Tensor, _res: &Tensor, grad_res: &Tensor) -> Result<Option<Tensor>> {
         let arg = arg.contiguous()?;
         let grad = grad_res.contiguous()?;
-        Ok(Some(arg.apply_op2_no_bwd(&grad, &SquaredReluBwd)?))
+        Ok(Some(arg.apply_op2_no_bwd(&grad, &SquaredReluBwd(self.0))?))
     }
 }
 
-struct SquaredReluBwd;
+struct SquaredReluBwd(Option<f32>);
 
 impl CustomOp2 for SquaredReluBwd {
     fn name(&self) -> &'static str {
-        "squared-relu-bwd"
+        if self.0.is_some() {
+            "squared-relu-bounded-bwd"
+        } else {
+            "squared-relu-bwd"
+        }
     }
 
     fn cpu_fwd(
@@ -183,21 +218,26 @@ impl CustomOp2 for SquaredReluBwd {
         }
         let len = l1.shape().elem_count();
         let (o1, o2) = (l1.start_offset(), l2.start_offset());
+        let cap = self.0;
         let out = match (s1, s2) {
-            (CpuStorage::F32(x), CpuStorage::F32(g)) => {
-                CpuStorage::F32(map_binary(&x[o1..o1 + len], &g[o2..o2 + len], bwd_f32))
-            }
-            (CpuStorage::F64(x), CpuStorage::F64(g)) => {
-                CpuStorage::F64(map_binary(&x[o1..o1 + len], &g[o2..o2 + len], bwd_f64))
-            }
+            (CpuStorage::F32(x), CpuStorage::F32(g)) => CpuStorage::F32(map_binary(
+                &x[o1..o1 + len],
+                &g[o2..o2 + len],
+                |xv, gv| bwd_f32(xv, gv, cap),
+            )),
+            (CpuStorage::F64(x), CpuStorage::F64(g)) => CpuStorage::F64(map_binary(
+                &x[o1..o1 + len],
+                &g[o2..o2 + len],
+                |xv, gv| bwd_f64(xv, gv, cap),
+            )),
             (CpuStorage::F16(x), CpuStorage::F16(g)) => {
                 CpuStorage::F16(map_binary(&x[o1..o1 + len], &g[o2..o2 + len], |xv, gv| {
-                    f16::from_f32(bwd_f32(xv.to_f32(), gv.to_f32()))
+                    f16::from_f32(bwd_f32(xv.to_f32(), gv.to_f32(), cap))
                 }))
             }
             (CpuStorage::BF16(x), CpuStorage::BF16(g)) => {
                 CpuStorage::BF16(map_binary(&x[o1..o1 + len], &g[o2..o2 + len], |xv, gv| {
-                    bf16::from_f32(bwd_f32(xv.to_f32(), gv.to_f32()))
+                    bf16::from_f32(bwd_f32(xv.to_f32(), gv.to_f32(), cap))
                 }))
             }
             _ => candle_core::bail!(
@@ -217,7 +257,7 @@ impl CustomOp2 for SquaredReluBwd {
         s2: &candle_core::MetalStorage,
         l2: &Layout,
     ) -> Result<(candle_core::MetalStorage, Shape)> {
-        metal::backward(s1, l1, s2, l2)
+        metal::backward(s1, l1, s2, l2, self.0)
     }
 }
 
@@ -242,10 +282,13 @@ kernel void squared_relu_fwd(
     device const T* x [[buffer(0)]],
     device T* y [[buffer(1)]],
     constant uint& n [[buffer(2)]],
+    constant uint& has_cap [[buffer(3)]],
+    constant float& cap [[buffer(4)]],
     uint gid [[thread_position_in_grid]]) {
     if (gid >= n) return;
     const float v = float(x[gid]);
-    const float out = is_nan_bits(v) ? as_type<float>(0x7fc00000u) : (v > 0.0f ? v * v : 0.0f);
+    const float c = (has_cap != 0u && v > cap) ? cap : v;
+    const float out = is_nan_bits(v) ? as_type<float>(0x7fc00000u) : (v > 0.0f ? c * c : 0.0f);
     y[gid] = T(out);
 }
 
@@ -254,13 +297,16 @@ kernel void squared_relu_bwd(
     device const T* g [[buffer(1)]],
     device T* dx [[buffer(2)]],
     constant uint& n [[buffer(3)]],
+    constant uint& has_cap [[buffer(4)]],
+    constant float& cap [[buffer(5)]],
     uint gid [[thread_position_in_grid]]) {
     if (gid >= n) return;
     const float xv = float(x[gid]);
     const float gv = float(g[gid]);
+    const bool active = xv > 0.0f && (has_cap == 0u || xv < cap);
     const float out = (is_nan_bits(xv) || is_nan_bits(gv))
         ? as_type<float>(0x7fc00000u)
-        : (xv > 0.0f ? 2.0f * xv * gv : 0.0f);
+        : (active ? 2.0f * xv * gv : 0.0f);
     dx[gid] = T(out);
 }
 "#;
@@ -320,7 +366,11 @@ kernel void squared_relu_bwd(
         })
     }
 
-    pub(super) fn forward(src: &MetalStorage, layout: &Layout) -> Result<(MetalStorage, Shape)> {
+    pub(super) fn forward(
+        src: &MetalStorage,
+        layout: &Layout,
+        cap: Option<f32>,
+    ) -> Result<(MetalStorage, Shape)> {
         if !layout.is_contiguous() {
             candle_core::bail!("squared-relu: Metal input must be contiguous");
         }
@@ -329,6 +379,8 @@ kernel void squared_relu_bwd(
         let k = kernels(device, dtype)?;
         let len = layout.shape().elem_count();
         let n = check_len(len)?;
+        let has_cap = u32::from(cap.is_some());
+        let cap_val = cap.unwrap_or(0.0);
         let out = device.new_buffer(len.max(1), dtype, "squared-relu-fwd")?;
         if len > 0 {
             let elem_bytes = dtype.size_in_bytes();
@@ -339,6 +391,8 @@ kernel void squared_relu_bwd(
             enc.set_input_buffer(0, Some(src.buffer()), layout.start_offset() * elem_bytes);
             enc.set_output_buffer(1, Some(&out), 0);
             enc.set_bytes(2, &n);
+            enc.set_bytes(3, &has_cap);
+            enc.set_bytes(4, &cap_val);
             let group = k
                 .forward
                 .max_total_threads_per_threadgroup()
@@ -368,6 +422,7 @@ kernel void squared_relu_bwd(
         lx: &Layout,
         g: &MetalStorage,
         lg: &Layout,
+        cap: Option<f32>,
     ) -> Result<(MetalStorage, Shape)> {
         if !lx.is_contiguous() || !lg.is_contiguous() {
             candle_core::bail!("squared-relu-bwd: Metal inputs must be contiguous");
@@ -391,6 +446,8 @@ kernel void squared_relu_bwd(
         let k = kernels(device, dtype)?;
         let len = lx.shape().elem_count();
         let n = check_len(len)?;
+        let has_cap = u32::from(cap.is_some());
+        let cap_val = cap.unwrap_or(0.0);
         let out = device.new_buffer(len.max(1), dtype, "squared-relu-bwd")?;
         if len > 0 {
             let elem_bytes = dtype.size_in_bytes();
@@ -402,6 +459,8 @@ kernel void squared_relu_bwd(
             enc.set_input_buffer(1, Some(g.buffer()), lg.start_offset() * elem_bytes);
             enc.set_output_buffer(2, Some(&out), 0);
             enc.set_bytes(3, &n);
+            enc.set_bytes(4, &has_cap);
+            enc.set_bytes(5, &cap_val);
             let group = k
                 .backward
                 .max_total_threads_per_threadgroup()
@@ -681,6 +740,15 @@ mod tests {
             assert!(
                 squared_relu(&bad).is_err(),
                 "integer tensor should fail cleanly on {dev:?}"
+            );
+
+            let xb = Var::from_slice(&[-2.0f32, 0.5, 4.0, 9.5, f32::INFINITY], 5, &dev)?;
+            let yb = super::squared_relu_bounded(xb.as_tensor())?;
+            assert_eq!(yb.to_vec1::<f32>()?, [0.0, 0.25, 16.0, 64.0, 64.0]);
+            let gb = yb.sum_all()?.backward()?;
+            assert_eq!(
+                gb.get(xb.as_tensor()).unwrap().to_vec1::<f32>()?,
+                [0.0, 1.0, 8.0, 0.0, 0.0]
             );
         }
         Ok(())

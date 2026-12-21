@@ -1,0 +1,99 @@
+{
+  "attempts": [
+    {
+      "cache": "data/cache/wcd103/main-attempt1",
+      "development_recall48": 0.0033,
+      "name": "attempt 1",
+      "reason": "Inverted objectness ranking (see rationale.objectness); stopped before epoch 2.",
+      "stopped_after_epoch": 1
+    }
+  ],
+  "binaries": {
+    "bbox_standalone": "4328ca1ab7f07b40926f6125462a337288701c55af4426a3b160f3651e3758ef",
+    "sicu": "3cc95a0cc677220fb6d1e9ee7cf29d9066f17074a7c23ca905e3252844d77840"
+  },
+  "cohorts": {
+    "development": {
+      "inputs_sha256": "1f732a581311ca74714ec9896f01ff1857927f9e96bcb7175a4b4cc143f144ad",
+      "screens": 300,
+      "truth_sha256": "55e6b1ff41b96af85ae781729063aa20dce19c863c185352832d6e6742c886f8"
+    },
+    "extension": {
+      "inputs_sha256": "828ebac0027a23937d760b0f04a31e2ff17200987a6ff348f968b2cae5060c39",
+      "screens": 50,
+      "truth_sha256": "522678e42d5e307576f055f73dc587a93b47e10866cfc73ef6806d295ce082cc"
+    },
+    "holdout": {
+      "inputs_sha256": "983317dcb3154c4f330fc5d5ef1508e7104717bd9265335b50f35895df05c25e",
+      "screens": 6,
+      "truth_sha256": "e58ed2e8985a4edc002ad75170623d79e9293985378b94e5a80b2943a9d7189b"
+    }
+  },
+  "commit": "e7c1a5f6b8013422806a1ba78d7037dafaccfcc3",
+  "config": {
+    "accumulation": 8,
+    "architecture": "yolox_s_ui_v2",
+    "box_budget": 48,
+    "device": "metal",
+    "dtype": "f32",
+    "inference_dtype": "F32",
+    "inference_tiled": false,
+    "learning_rate": 0.001,
+    "memory_mib": 4096,
+    "micro_batch": 4,
+    "mosaic_from": 0,
+    "schedule_exposures": 50000,
+    "seed": 42,
+    "threads": 4,
+    "warmup": 200
+  },
+  "dataset_sha256": "7b5ab0da273389568a52e89dad1692d2c897a5a3c835e9f378542aa866edbe7f",
+  "early_stop": "Stop after 2 consecutive epochs without a development Recall@48 gain.",
+  "initial_weights_sha256": "29e69e618192724b4a13cc3910c6ee97b9e62e6e33c0764debcf3b9b54ee206e",
+  "inputs_only": "Screenshot pixels. No 2B model, selector, instruction, OCR or DOM hint.",
+  "rationale": {
+    "device": "Metal is the verified GPU path (MEMORY 24); no CPU fallback was needed.",
+    "effective_batch": "8 screens per optimizer step (micro-batch 4 x 2), MEMORY 24 default.",
+    "epochs": "At most 5 epochs of D.json (50,000 exposures, 6,250 optimizer steps); stop after 2 epochs without a development Recall@48 gain.",
+    "learning_rate": "1e-3, the rate of the WCD-95 anchor and wide baselines including C-87. The 8-screen, 16-update precheck ended at loss 8.494 (3e-4), 8.439 (1e-3) and 8.325 (3e-3); 3e-3 was never run longer, so the baseline rate was kept.",
+    "micro_batch_and_dtype": "reports/yolox-memory-opt.json: F32 micro-batch 4 was the fastest arm (508.7 ms/image vs 566.4 for F32-8 and 815.4 for BF16-8) at 11.9 GB Metal allocation, and resumed bit-identically; BF16 was slower and used more memory.",
+    "objectness": "Positives target 1; approved background and complete regions are hard negatives; other cells on a labeled object take their own box IoU as a soft target; remaining unlabeled area is a 0.1-weighted negative. Attempt 1 trained non-primary cells on labeled objects as hard negatives (up to 3 per positive) and left unlabeled area unsupervised: after one epoch development Recall@48 was 0.33% and, on 30 development screens, the first box with IoU >= 0.5 sat at confidence rank 270-4,379 of about 4,700 although 26.7% of screens had such a box. After 2,000 exposures the redesigned loss moved the median first matching rank on those screens from 318 to 124.",
+    "regression_loss": "5 x GIoU + YOLOX raw L1 + objectness BCE. In a 512-update overfit on 8 training screens without L1, GIoU loss stayed at 0.93 and 168 of 426 confident cells were full-screen boxes: size outputs beyond the +/-8 clamp receive no GIoU gradient. With L1 the same run reached GIoU 0.77 and was still falling when the schedule ended.",
+    "tiling": "Single 640 view. reports/yolox-v2-architecture-pilot.json measured tiled inference at 0% development Recall@48 vs 0.67% single view with a 10x p95 latency.",
+    "warmup_and_schedule": "200-exposure warmup and a 50,000-exposure cosine horizon as in the WCD-95 YOLOX protocol."
+  },
+  "selection": "Highest development Recall@48 (IoU >= 0.5); ties by mean best IoU, then lower p50 ms.",
+  "split_audit": {
+    "held_out": {
+      "development": {
+        "hash_overlap": 0,
+        "id_overlap": 0,
+        "near_overlap": 0,
+        "screens": 300
+      },
+      "extension": {
+        "hash_overlap": 0,
+        "id_overlap": 0,
+        "near_overlap": 0,
+        "screens": 50
+      },
+      "holdout": {
+        "hash_overlap": 0,
+        "id_overlap": 0,
+        "near_overlap": 0,
+        "screens": 6
+      }
+    },
+    "screens_with_approved_background": 162,
+    "training_screens": 10000
+  },
+  "test_isolation": {
+    "overlap": {
+      "development": 0,
+      "extension": 0,
+      "holdout": 0,
+      "training": 0
+    },
+    "test_screens": 1664
+  }
+}

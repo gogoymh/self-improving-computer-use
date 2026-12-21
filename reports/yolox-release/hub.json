@@ -1,0 +1,42 @@
+{
+  "commit": "ea43ac57ff3e6967b088907772cb0b39201cacd0",
+  "commit_url": "https://huggingface.co/preconquer/screen-bbox-v1/commit/ea43ac57ff3e6967b088907772cb0b39201cacd0",
+  "deleted": [],
+  "files": {
+    ".gitattributes": {
+      "bytes": 1519,
+      "lfs_sha256": null
+    },
+    "BENCHMARK.json": {
+      "bytes": 10307,
+      "lfs_sha256": null
+    },
+    "LICENSE": {
+      "bytes": 8645,
+      "lfs_sha256": null
+    },
+    "MODEL_MANIFEST.json": {
+      "bytes": 876,
+      "lfs_sha256": null
+    },
+    "NOTICE": {
+      "bytes": 489,
+      "lfs_sha256": null
+    },
+    "PROVENANCE.json": {
+      "bytes": 3646,
+      "lfs_sha256": null
+    },
+    "README.md": {
+      "bytes": 4848,
+      "lfs_sha256": null
+    },
+    "model.safetensors": {
+      "bytes": 32332540,
+      "lfs_sha256": "c275679ab847da95141e4e050ee563dc94ad1319f43871edbafa55027e659d4d"
+    }
+  },
+  "previous_commit": "a5560085dca2bb187b99f9ff98919d2536757646",
+  "repo_id": "preconquer/screen-bbox-v1",
+  "uploaded_at": "2026-12-21T04:11:35Z"
+}

@@ -132,4 +132,16 @@ fn bbox_detector_loads_both_yolox_v1_and_yolox_relu2_checkpoints() {
     let boxes_relu2 = det_relu2.detect(&image, 8).unwrap();
     let boxes_silu = det_silu.detect(&image, 8).unwrap();
     assert!(boxes_relu2.len() <= 8 && boxes_silu.len() <= 8);
+
+    let ui_v2_path = dir.path().join("yolox-ui-v2.safetensors");
+    YoloxS::seeded(&cpu, 17, Activation::SquaredRelu)
+        .unwrap()
+        .into_ui_v2()
+        .unwrap()
+        .save(&ui_v2_path)
+        .unwrap();
+    let det_ui_v2 = BboxDetector::load(&ui_v2_path, DeviceChoice::Cpu).unwrap();
+    assert_ne!(det_ui_v2.fingerprint(), det_relu2.fingerprint());
+    let boxes_ui_v2 = det_ui_v2.detect(&image, 8).unwrap();
+    assert!(boxes_ui_v2.len() <= 8);
 }

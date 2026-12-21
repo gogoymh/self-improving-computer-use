@@ -212,6 +212,8 @@ enum Command {
         budget: u32,
         #[arg(long, default_value = "cpu")]
         device: String,
+        #[arg(long)]
+        tiled: Option<bool>,
     },
     /// Generate boxes and have the 2B model select a click point.
     Locate {
@@ -914,6 +916,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
             image,
             budget,
             device,
+            tiled,
         } => {
             let image = open_screenshot(&image)?;
             let detector = BboxDetector::load(&checkpoint, DeviceChoice::from_str_name(&device)?)?;
@@ -921,7 +924,7 @@ pub fn run(args: ScreenBboxCommand) -> Result<()> {
                 "{}",
                 json!({
                     "detector_checkpoint": detector.fingerprint(),
-                    "candidates": detector.detect(&image, budget as usize)?,
+                    "candidates": detector.detect_with_tiles(&image, budget as usize, tiled)?,
                 })
             );
         }
