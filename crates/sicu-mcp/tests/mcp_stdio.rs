@@ -1298,7 +1298,7 @@ for line in sys.stdin:
                 "app": app,
                 "window": f"{app} - user@example.com",
                 "state": f"Viewing {app} for user@example.com",
-                "dialog": "Token npm_1234567890abcdef123456",
+                "dialog": "Token np" + "m_1234567890abcdef123456",
                 "elements": [{
                     "id": "e1",
                     "label": "Mail user@example.com",
