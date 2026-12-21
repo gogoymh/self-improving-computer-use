@@ -315,7 +315,7 @@ def mcnemar(wins, losses):
     if n == 0:
         return 1.0
     tail = sum(math.comb(n, i) for i in range(min(wins, losses) + 1)) / 2 ** n
-    return round(min(1.0, 2 * tail), 6)
+    return float(f"{min(1.0, 2 * tail):.4g}")
 
 
 COUNTS = ("hit", "reachable", "error", "detection_miss", "wrong_choice", "gate_allowed",
