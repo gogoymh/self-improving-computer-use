@@ -1,0 +1,6 @@
+# Each checkout builds into its own ./target. A parent folder's Cargo config (for example a
+# Preconquer checkout above the worktrees) may point target-dir at a shared directory; cargo
+# hashes workspace crates by their path relative to the workspace, so worktrees of this project
+# would overwrite each other's builds and run tests against another branch's code.
+[build]
+target-dir = "target"

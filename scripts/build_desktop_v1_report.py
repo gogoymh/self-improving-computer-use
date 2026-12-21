@@ -104,6 +104,15 @@ def main() -> int:
         if (OUT / "load.json").is_file()
         else None,
     }
+    previous = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.is_file() else {}
+    if previous.get("checkpoint_sha256") not in (None, checkpoint):
+        # Figures of the checkpoint measured before, kept as measured for comparison.
+        report["previous_checkpoint"] = {
+            key: previous.get(key)
+            for key in ("checkpoint_sha256", "thresholds", "text_first", "absent_target", "risk")
+        }
+    elif "previous_checkpoint" in previous:
+        report["previous_checkpoint"] = previous["previous_checkpoint"]
     REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     _write_gate(checkpoint, text_gate, evidence_limit, max_risk, len(cal), len(dev), risk)
     _write_readme(report)
@@ -121,10 +130,15 @@ def main() -> int:
 
 def _write_gate(checkpoint, text_gate, evidence_limit, max_risk, cal_n, dev_n, risk) -> None:
     book = json.loads(GATE.read_text(encoding="utf-8"))
+    # Only this checkpoint's entries change; other checkpoints' entries are records and stay.
+    def other(e, procedure):
+        return (e.get("procedure"), e.get("checkpoint_sha256")) != (procedure, checkpoint)
+
     for entry in book["entries"]:
-        if entry["procedure"] != metrics.TEXT_PROCEDURE and "zoom" in entry["procedure"]:
+        if (entry.get("checkpoint_sha256") == checkpoint
+                and entry["procedure"] != metrics.TEXT_PROCEDURE and "zoom" in entry["procedure"]):
             entry["min_evidence"] = evidence_limit
-    book["entries"] = [e for e in book["entries"] if e["procedure"] != metrics.TEXT_PROCEDURE]
+    book["entries"] = [e for e in book["entries"] if other(e, metrics.TEXT_PROCEDURE)]
     book["entries"].append({
         "procedure": metrics.TEXT_PROCEDURE,
         "checkpoint_sha256": checkpoint,
@@ -135,7 +149,7 @@ def _write_gate(checkpoint, text_gate, evidence_limit, max_risk, cal_n, dev_n, r
         "samples": cal_n,
         "note": "text procedure; thresholds chosen on the calibration apps only",
     })
-    book["risk"] = [r for r in book.get("risk", []) if r.get("procedure") != "risk=v1,orders=2"]
+    book["risk"] = [r for r in book.get("risk", []) if other(r, "risk=v1,orders=2")]
     book["risk"].append({
         "procedure": "risk=v1,orders=2",
         "checkpoint_sha256": checkpoint,

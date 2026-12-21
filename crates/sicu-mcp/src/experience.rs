@@ -30,11 +30,31 @@ struct Book {
     lessons: Vec<Lesson>,
 }
 
+/// The screen, app and instruction a lesson is about.
+type Key = (String, String, String);
+
+impl Lesson {
+    fn key(&self) -> Key {
+        (
+            self.app.clone(),
+            self.structure.clone(),
+            self.instruction.clone(),
+        )
+    }
+}
+
+/// What this session changed, replayed onto the record on disk when it is saved.
+#[derive(Debug, Clone)]
+enum Change {
+    Keep(Lesson),
+    Forget(Key, DateTime<Utc>),
+}
+
 /// Confirmed steps of one state directory.
 #[derive(Debug, Default)]
 pub struct Experience {
     lessons: Vec<Lesson>,
-    dirty: bool,
+    changes: Vec<Change>,
 }
 
 /// Times and ticking counters are not part of what a screen is.
@@ -78,34 +98,51 @@ fn app_of(screen: &Observation) -> String {
 
 impl Experience {
     pub fn load(state: &StateDir) -> Result<Self> {
-        let path = state.file(FILE)?;
-        let lessons = if path.exists() {
-            let text = std::fs::read_to_string(&path)?;
-            let book: Book = serde_json::from_str(&text).unwrap_or_default();
-            let cutoff = Utc::now() - Duration::days(TTL_DAYS);
-            book.lessons
-                .into_iter()
-                .filter(|l| l.at_utc >= cutoff)
-                .collect()
-        } else {
-            Vec::new()
-        };
         Ok(Self {
-            lessons,
-            dirty: false,
+            lessons: read(state)?,
+            changes: Vec::new(),
         })
     }
 
+    /// Write this session's changes. Under the lock the record is read again and only what this
+    /// session kept or forgot is replayed onto it, so steps that other sessions saved since this
+    /// one loaded stay. For the same screen and instruction the later confirmation wins.
     pub fn save(&mut self, state: &StateDir) -> Result<()> {
-        if !self.dirty {
+        if self.changes.is_empty() {
             return Ok(());
         }
-        let bytes = serde_json::to_vec(&Book {
-            lessons: self.lessons.clone(),
-        })?;
         let _lock = state.lock()?;
-        state.replace(FILE, &bytes)?;
-        self.dirty = false;
+        let mut lessons = read(state)?;
+        let ours = self.changes.len();
+        for change in self.changes.drain(..) {
+            match change {
+                Change::Keep(lesson) => {
+                    let key = lesson.key();
+                    let newer = lessons
+                        .iter()
+                        .any(|l| l.key() == key && l.at_utc > lesson.at_utc);
+                    if !newer {
+                        lessons.retain(|l| l.key() != key);
+                        lessons.push(lesson);
+                    }
+                }
+                Change::Forget(key, at) => {
+                    lessons.retain(|l| !(l.key() == key && l.at_utc <= at));
+                }
+            }
+        }
+        state.replace(
+            FILE,
+            &serde_json::to_vec(&Book {
+                lessons: lessons.clone(),
+            })?,
+        )?;
+        tracing::info!(
+            changes = ours,
+            lessons = lessons.len(),
+            "experience: merged this session's changes into the saved record"
+        );
+        self.lessons = lessons;
         Ok(())
     }
 
@@ -154,15 +191,16 @@ impl Experience {
         self.lessons.retain(|l| {
             !(l.app == app && l.structure == structure && l.instruction == instruction)
         });
-        self.lessons.push(Lesson {
+        let lesson = Lesson {
             app,
             structure,
             instruction,
             label,
             role: element.role.clone(),
             at_utc: Utc::now(),
-        });
-        self.dirty = true;
+        };
+        self.lessons.push(lesson.clone());
+        self.changes.push(Change::Keep(lesson));
         tracing::info!("experience: kept a confirmed step");
     }
 
@@ -175,10 +213,27 @@ impl Experience {
             !(l.app == app && l.structure == structure && l.instruction == instruction)
         });
         if self.lessons.len() != before {
-            self.dirty = true;
+            self.changes
+                .push(Change::Forget((app, structure, instruction), Utc::now()));
             tracing::info!("experience: forgot a step after it failed");
         }
     }
+}
+
+/// The unexpired lessons on disk.
+fn read(state: &StateDir) -> Result<Vec<Lesson>> {
+    let path = state.file(FILE)?;
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&path)?;
+    let book: Book = serde_json::from_str(&text).unwrap_or_default();
+    let cutoff = Utc::now() - Duration::days(TTL_DAYS);
+    Ok(book
+        .lessons
+        .into_iter()
+        .filter(|l| l.at_utc >= cutoff)
+        .collect())
 }
 
 fn policy_private(text: &str) -> bool {

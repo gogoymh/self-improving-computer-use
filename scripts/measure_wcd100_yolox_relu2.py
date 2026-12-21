@@ -15,6 +15,22 @@ from pathlib import Path
 
 from wcd90_paths import PROJECT, main_project
 
+# Measurement runs live apart from training outputs (data/cache/wcd95/yolox-*-batched).
+MEASURE_DIR = Path("data/cache/wcd100-measure")
+
+
+def within(path: Path, root: Path) -> bool:
+    path, root = Path(path).resolve(), Path(root).resolve()
+    return path == root or root in path.parents
+
+
+def refuse_shared(path: Path, data_root: Path) -> None:
+    """Refuse a path inside a training output or a frozen record, after links are resolved."""
+    for name in ("yolox-mosaic-batched", "yolox-relu2-batched", "yolox-silu-batched"):
+        for base in {data_root, PROJECT / "data/cache/wcd95"}:
+            if within(path, base / name):
+                raise ValueError(f"refusing to write {path}: it lies in {base / name}")
+
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -213,12 +229,17 @@ def main():
     frozen_wcd95 = data_root / "yolox-mosaic-batched/8/state.json"
     frozen_before = sha256_file(frozen_wcd95) if frozen_wcd95.is_file() else None
 
-    silu_out = PROJECT / "data/cache/wcd95/wcd100-silu-batched/8"
-    relu2_out = PROJECT / "data/cache/wcd95/yolox-relu2-batched/8"
+    # A run of its own under a measurement-only directory: never the training output
+    # (train_yolox_s.default_output_dir), never a frozen record, and nothing existing is removed.
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    run_root = PROJECT / MEASURE_DIR / stamp
+    silu_out = run_root / "silu/8"
+    relu2_out = run_root / "relu2/8"
     for target in (silu_out, relu2_out):
+        refuse_shared(target, data_root)
         if target.exists():
-            shutil.rmtree(target)
-        target.parent.mkdir(parents=True, exist_ok=True)
+            raise FileExistsError(f"measurement output already exists: {target}")
+    print(f"Measurement checkpoints go to {run_root}", flush=True)
 
     # Wait for host available unified memory before each 21 GiB Metal subprocess and retry
     # cleanly if concurrent host builds cause transient memory pressure (SIGTERM).
@@ -236,6 +257,9 @@ def main():
             time.sleep(1.5)
 
     def run_checked(cmd: list[str], output_dir: Path):
+        # Only partial runs inside the scratch directory are ever removed.
+        if not within(output_dir, tmp_path):
+            raise ValueError(f"refusing to train outside the scratch directory: {output_dir}")
         for attempt in range(4):
             if output_dir.exists():
                 shutil.rmtree(output_dir)
@@ -247,6 +271,12 @@ def main():
             if proc.returncode != -15 or attempt == 3:
                 raise subprocess.CalledProcessError(proc.returncode, cmd)
             time.sleep(4.0)
+
+    def keep(cmd: list[str], scratch: Path, target: Path):
+        """Train in the scratch directory, then copy the finished run to its own new place."""
+        run_checked(build_command(binary, dataset, init_weights, scratch, cmd), scratch)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(scratch, target)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -260,8 +290,8 @@ def main():
         silu_mem = []
         relu2_mem = []
 
-        run_checked(build_command(binary, dataset, init_weights, silu_out, "silu"), silu_out)
-        run_checked(build_command(binary, dataset, init_weights, relu2_out, "default"), relu2_out)
+        keep("silu", tmp_path / "canonical-silu", silu_out)
+        keep("default", tmp_path / "canonical-relu2", relu2_out)
 
         silu_summary = inspect_run(silu_out, init_weights, "yolox_s_v1.")
         relu2_summary = inspect_run(relu2_out, init_weights, "yolox_s_relu2_v1.")

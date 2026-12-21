@@ -8,10 +8,18 @@ Inputs (written by the Rust CLI, never edited by hand):
 
 Gate thresholds are chosen on val only (highest coverage with precision >= 95%) and then
 reported once on confirm. A missing input is reported with measured=false and the reason.
+
+    python3 scripts/build_mcp_v3_report.py --checkpoint-name "computer-use-2b-v1 (published)"
+
+Calibration entries are keyed by procedure and checkpoint fingerprint: entries of other
+checkpoints are records and stay. When the fingerprint differs from the previous report, the
+previous decision and gate figures are kept under `previous_checkpoint` for comparison, and a
+locate run that was not repeated is carried over with the checkpoint it was measured on.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import platform
@@ -192,6 +200,13 @@ def data_check() -> dict:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint-name", default="computer-use-2b-v1 (published weights)",
+                        help="how the measured checkpoint is described in the report")
+    args = parser.parse_args()
+    name = args.checkpoint_name
+    report_path = Path("reports/mcp-v3-report.json")
+    previous_report = json.loads(report_path.read_text()) if report_path.is_file() else {}
     report: dict = {
         "schema_version": "sicu-mcp-report/3",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -213,7 +228,7 @@ def main() -> int:
             "measured": True,
             "path": "sicu_mcp::decide::decide, the code behind cu_decide / cu_rank / "
                     "cu_choose_action / cu_run_task, with an EngineBackend (not the harness)",
-            "checkpoint": "d3.1-nano + recipes/wsp-v2-recipe.json (v2 option pointer)",
+            "checkpoint": name,
             "checkpoint_sha256": val_sum["checkpoint_sha256"],
             "procedures": val_sum["procedures"],
             "task": "choice between each sample's candidate boxes (up to 8), not the official "
@@ -267,11 +282,11 @@ def main() -> int:
             "note": "precision was targeted on val; the confirm figure is reported as measured",
         }
         report["gate"] = gate
-        for name, (t, m), proc in (
+        for arm_name, (t, m), proc in (
             ("verified", (new_t, new_m), val_sum["procedures"]["verified"]),
             ("single", (single_t, single_m), val_sum["procedures"]["single"]),
         ):
-            stats = gate_stats(arm(val, name), t, m)
+            stats = gate_stats(arm(val, arm_name), t, m)
             calibration_entries.append({
                 "procedure": proc,
                 "checkpoint_sha256": val_sum["checkpoint_sha256"],
@@ -281,15 +296,34 @@ def main() -> int:
                 "samples": stats["n"],
                 "val_precision_pct": stats["precision_pct"],
                 "val_coverage_pct": stats["coverage_pct"],
-                "note": "d3.1-nano + wsp-v2 pointer; reports/mcp-v3-report.json",
+                "note": f"{name}; reports/mcp-v3-report.json",
             })
     else:
         reason = "missing " + ", ".join(str(p) for p in (val_path, confirm_path) if not p.is_file())
         report["mcp_decide"] = {"measured": False, "reason": reason}
         report["gate"] = {"measured": False, "reason": reason}
 
+    prev_sha = previous_report.get("mcp_decide", {}).get("checkpoint_sha256")
+    new_sha = report["mcp_decide"].get("checkpoint_sha256")
+    if prev_sha and new_sha and prev_sha != new_sha:
+        report["previous_checkpoint"] = {
+            "checkpoint": previous_report["mcp_decide"].get("checkpoint"),
+            "checkpoint_sha256": prev_sha,
+            "mcp_decide": {k: previous_report["mcp_decide"].get(k) for k in ("val", "confirm")},
+            "new_verified_gate": previous_report.get("gate", {}).get("new_verified_gate"),
+            "recalibrated_single_pass_gate":
+                previous_report.get("gate", {}).get("recalibrated_single_pass_gate"),
+        }
+    elif "previous_checkpoint" in previous_report:
+        report["previous_checkpoint"] = previous_report["previous_checkpoint"]
+
     loc_path = CACHE / "locate.jsonl"
-    if loc_path.is_file():
+    if not loc_path.is_file() and previous_report.get("locate", {}).get("measured"):
+        report["locate"] = dict(previous_report["locate"])
+        report["locate"]["carried_over"] = (
+            "not measured again in this run; the figures are from the checkpoint named here")
+        peaks.append(previous_report.get("peak_rss_mb") or 0)
+    elif loc_path.is_file():
         rows, summary = read(loc_path)
         assert summary, "the locate run did not finish"
         peaks.append(summary["peak_rss_mb"])
@@ -307,7 +341,7 @@ def main() -> int:
             "metric": "official point-in-box: the click point lies inside the ground-truth box",
             "sample": "64 val samples (desktop + web) of the v2 split and 136 mobile samples "
                       "(seed 2026) that no v2 step used; no train or confirm sample",
-            "checkpoint": "d3.1-nano + wsp-v2 pointer",
+            "checkpoint": name,
             "verify": summary["verify"],
             "n": n,
             "point_in_box": k,
@@ -333,12 +367,14 @@ def main() -> int:
     report["peak_rss_mb"] = round(max(peaks), 1) if peaks else None
     report["measured"] = all(report[k].get("measured") for k in ("mcp_decide", "gate", "locate"))
 
-    Path("reports/mcp-v3-report.json").write_text(json.dumps(report, indent=1) + "\n")
+    report_path.write_text(json.dumps(report, indent=1) + "\n")
     if calibration_entries:
         path = Path("recipes/gate-calibration.json")
         previous = json.loads(path.read_text()) if path.is_file() else {}
-        written = {e["procedure"] for e in calibration_entries}
-        kept = [e for e in previous.get("entries", []) if e.get("procedure") not in written]
+        # Keyed by procedure and checkpoint: other checkpoints' entries are records and stay.
+        written = {(e["procedure"], e["checkpoint_sha256"]) for e in calibration_entries}
+        kept = [e for e in previous.get("entries", [])
+                if (e.get("procedure"), e.get("checkpoint_sha256")) not in written]
         book = {
             "schema": "sicu-gate-calibration/1",
             "entries": calibration_entries + kept,

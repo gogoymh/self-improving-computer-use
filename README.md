@@ -563,19 +563,19 @@ For GPU selection, training batches, UI augmentation and checkpoint resume, see 
 
 ### Measured through MCP ([`reports/mcp-v3-report.json`](reports/mcp-v3-report.json))
 
-The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), d3.1-nano + the v2 pointer (the v1 weights before 2026-12-18), Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).
+The decision code behind `cu_decide`, `cu_rank`, `cu_choose_action` and `cu_run_task` (not the benchmark harness), the published `computer-use-2b-v1` weights, Apple M5 Max, Metal. Choice between each sample's candidate boxes on 7 benchmarks; gate thresholds chosen on `val` only, then measured once on the confirm split (1,050 samples).
 
 | Confirm split | Before: single pass | Now: shortlist verification |
 |---|---:|---:|
-| Accuracy (macro, 7 benchmarks) | 58.8% | **83.4%** |
-| Forward passes / latency | 1.00 / 0.45 s | 3.67 / 0.94 s |
-| Gate thresholds (top-1 / margin) | 0.70 / 0.15 | 0.44 / 0.31 |
-| Decisions the gate lets the server act on | 28.4% | **76.7%** |
-| Precision of those decisions | 90.3% | 92.3% |
+| Accuracy (macro, 7 benchmarks) | 70.5% | **87.7%** |
+| Forward passes / latency | 1.00 / 0.52 s | 2.76 / 0.99 s |
+| Gate thresholds (top-1 / margin) | 0.70 / 0.15 | 0.69 / 0.62 |
+| Decisions the gate lets the server act on | 63.4% | 63.3% |
+| Precision of those decisions | 88.0% | **94.3%** |
 
-- The verified gate reached 95.0% precision on `val` (76.3% coverage) but **92.3% on confirm**: below the 95% target. The same verifier in the harness scores 88.4% on `val` and 83.4% on confirm, so the confirm split is harder than `val` for this checkpoint.
+- The verified gate reached 95.0% precision on `val` (67.4% coverage) and **94.3% on confirm** (95% Wilson 92.3–95.8%): just below the 95% target. The weights published before 2026-12-18 (d3.1-nano + v2 pointer) acted on more decisions with lower precision: 76.3% coverage on `val`, 76.7% coverage and 92.3% precision on confirm.
 - The verifier is one function (`sicu_engine::verify`) that the harness and the server both call; a test asserts bit-identical probabilities between `cu_decide` and the harness on the same sample.
-- **`cu_locate`** on ScreenSpot-v2 (official point-in-box metric, 200 val-side samples: 64 `val` + 136 never-used mobile): **45.5%** (95% Wilson 38.8–52.4%), 6.9 passes, 1.95 s on average. Its confidence never cleared the conservative gate, so every point went back to the caller. Peak memory of all runs: 4,320 MB, one model resident.
+- **`cu_locate`** on ScreenSpot-v2 (official point-in-box metric, 200 val-side samples: 64 `val` + 136 never-used mobile; measured with the weights published before 2026-12-18 and not repeated): **45.5%** (95% Wilson 38.8–52.4%), 6.9 passes, 1.95 s on average. Its confidence never cleared the conservative gate, so every point went back to the caller. Peak memory of all runs: 4,320 MB, one model resident.
 - [ScreenSpot-v2 proposal experiment](reports/locate/README.md) measures candidate coverage and final clicks separately with the published v1. Set `proposal_strategy` to `screen` (local English Tesseract and overlapping crops) or `icons` (local OmniParser) in `cu_locate` for diagnostic points. The default remains `tile` with a 48-candidate limit. Experimental settings always return `act=false`.
 
 ---
@@ -643,7 +643,7 @@ Each kind of product takes the faster side, from the same report (`matmul.per_op
 - **Training is slow on a laptop**: about 2.5 s per example on an M5 Max with Metal (one epoch of 5,826 examples took 4 h), and many times that on the CPU. CUDA kernels are written but have not been compiled or run.
 - **Pointer-readout models (`VLX-Decide`) are WSP only.** The fine-tune path refuses them.
 - **Memory estimates are estimates.** Layer LoRA landed within ±8.2% of the measured peak in the runs above. Screenshots matter: a 1280×58,079 page costs about 0.86 GiB to decode and mark. The in-run budget check and the OOM step-down cover what the estimate misses.
-- **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers d3.1-nano with the v2 pointer, the weights published before 2026-12-18 (`tune_apply` with [`recipes/wsp-v2-recipe.json`](recipes/wsp-v2-recipe.json)); the LoRA release and plain d3.1-nano use the conservative gate. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
+- **Gate thresholds hold for one procedure on one checkpoint.** The bundled calibration covers the published `computer-use-2b-v1` weights and, as a record, d3.1-nano with the v2 pointer (the weights published before 2026-12-18); plain d3.1-nano uses the conservative gate. A test (`published_checkpoint_is_calibrated`) fails when the published weights change without a new calibration. Thresholds are stored with the procedure string and the checkpoint fingerprint in [`recipes/gate-calibration.json`](recipes/gate-calibration.json), chosen on `val` only. After `tune_apply`, `tune_rollback`, another `--model-dir`, rotations or other verify settings, the server falls back to top-1 ≥ 0.90 and margin ≥ 0.30 and `cu_status` shows a warning until the gate is recalibrated (`sicu mcp_measure --split val`, then [`scripts/build_mcp_v3_report.py`](scripts/build_mcp_v3_report.py)).
 - **Verification costs passes.** A verified decision takes several forward passes instead of one (averages in [`reports/mcp-v3-report.json`](reports/mcp-v3-report.json)). With more candidates than the model has answer codes, only the final round between group winners is verified. `verify: "off"` restores the single pass.
 - **`cu_locate` is weak and has no calibrated gate**: 45.5% point-in-box on ScreenSpot-v2, and its confidence is gated with the conservative thresholds, so in the measured run every point went back to the caller. A wrong first tile cannot be recovered. Its proposals come from image edges, so elements without visible edges (flat text on flat background at low contrast) can be missed.
 - **Scores are 8-way multiple choice**, not the official metric of each benchmark. Do not compare them with leaderboards.
@@ -663,20 +663,20 @@ For live tasks, the driver returns candidates and their paired image in one resp
 <!-- desktop-v1-numbers -->
 ```json
 {
-  "text_first_median_ms": 83.128,
-  "text_first_met": true,
+  "text_first_median_ms": 246.364,
+  "text_first_met": false,
   "text_first_n": 254,
-  "text_first_accuracy_pct": 78.05,
-  "text_first_act_pct": 2.44,
-  "absent_false_click_pct": 0.45,
+  "text_first_accuracy_pct": 92.28,
+  "text_first_act_pct": 8.54,
+  "absent_false_click_pct": 0.67,
   "absent_met": true,
   "absent_n": 448,
-  "present_accuracy_pct": 87.95,
-  "present_act_pct": 4.69,
-  "risk_miss_pct": 24.81,
-  "risk_false_alarm_pct": 15.72,
-  "risk_miss_met": false,
-  "risk_false_alarm_met": true,
+  "present_accuracy_pct": 88.17,
+  "present_act_pct": 3.79,
+  "risk_miss_pct": 8.71,
+  "risk_false_alarm_pct": 41.86,
+  "risk_miss_met": true,
+  "risk_false_alarm_met": false,
   "risk_languages": 33,
   "risk_risky_n": 528,
   "risk_safe_n": 528,
