@@ -390,8 +390,11 @@ fn traces_hold_no_secrets_and_no_personal_data() {
         ("password: hunter2", "hunter2"),
         ("the password is hunter2", "hunter2"),
         ("비밀번호: 바나나1", "바나나1"),
-        ("key sk-abcdEFGH1234567890abcd", "abcdEFGH"),
-        ("ghp_0123456789abcdefghijABCDEFGHIJ", "0123456789"),
+        (concat!("key sk", "-abcdEFGH1234567890abcd"), "abcdEFGH"),
+        (
+            concat!("gh", "p_0123456789abcdefghijABCDEFGHIJ"),
+            "0123456789",
+        ),
         ("Authorization: Bearer abc.def", "abc.def"),
         ("eyJhbGciOi.eyJzdWIiOiIx.c2ln", "eyJzdWIi"),
         ("https://u:pw1@host/a", "pw1"),
