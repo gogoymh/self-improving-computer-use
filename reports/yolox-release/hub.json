@@ -1,6 +1,6 @@
 {
-  "commit": "ea43ac57ff3e6967b088907772cb0b39201cacd0",
-  "commit_url": "https://huggingface.co/preconquer/screen-bbox-v1/commit/ea43ac57ff3e6967b088907772cb0b39201cacd0",
+  "commit": "5f00b8f39aa4f88b53a84cb710cc411eb48f75e6",
+  "commit_url": "https://huggingface.co/preconquer/screen-bbox-v1/commit/5f00b8f39aa4f88b53a84cb710cc411eb48f75e6",
   "deleted": [],
   "files": {
     ".gitattributes": {
@@ -16,7 +16,7 @@
       "lfs_sha256": null
     },
     "MODEL_MANIFEST.json": {
-      "bytes": 876,
+      "bytes": 877,
       "lfs_sha256": null
     },
     "NOTICE": {
@@ -28,7 +28,7 @@
       "lfs_sha256": null
     },
     "README.md": {
-      "bytes": 4848,
+      "bytes": 13019,
       "lfs_sha256": null
     },
     "model.safetensors": {
@@ -36,7 +36,7 @@
       "lfs_sha256": "c275679ab847da95141e4e050ee563dc94ad1319f43871edbafa55027e659d4d"
     }
   },
-  "previous_commit": "a5560085dca2bb187b99f9ff98919d2536757646",
+  "previous_commit": "ea43ac57ff3e6967b088907772cb0b39201cacd0",
   "repo_id": "preconquer/screen-bbox-v1",
-  "uploaded_at": "2026-12-21T04:11:35Z"
+  "uploaded_at": "2026-12-21T05:10:46Z"
 }
